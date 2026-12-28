@@ -1,0 +1,27 @@
+# TommyFlex Media local data — never commit your own library setup
+config.json
+index.json
+posters/
+cache/
+logs/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Build outputs
+build/
+dist/
+build-work/
+*.spec
+TommyFlex-Media-Setup.exe
+
+# OS / editor noise
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
