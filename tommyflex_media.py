@@ -53,7 +53,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.1"
+VERSION = "1.2"
 GITHUB_REPO = "Juggernaut1406/TommyFlex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -78,6 +78,7 @@ DEFAULT_CONFIG = {
     "sections": {'home': True, 'tv': True, 'movies': True, 'shows': True, 'games': True, 'archive': True, 'music': True, 'musicvid': True, 'audiobooks': True, 'podcasts': True, 'books': True, 'gallery': True, 'verticals': True, 'watchlist': True},
     "lan_enabled": False,
     "lan_pin": "",
+    "install_token": "",
     "libraries": {
         "movies": "",
         "shows": "",
@@ -161,6 +162,8 @@ def load_config():
                     cfg["lan_enabled"] = saved["lan_enabled"]
                 if isinstance(saved.get("lan_pin"), str):
                     cfg["lan_pin"] = saved["lan_pin"]
+                if isinstance(saved.get("install_token"), str):
+                    cfg["install_token"] = saved["install_token"]
                 if isinstance(saved.get("player"), dict):
                     cfg["player"]["autoplay_next"] = bool(
                         saved["player"].get("autoplay_next", True))
@@ -4154,7 +4157,7 @@ fetch("/api/watchlist").then(r=>r.json()).then(j=>{
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3400)}
-async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})});return r.json()}
+const TF_TOKEN="__TF_TOKEN__";async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-TF-Token":TF_TOKEN},body:JSON.stringify(body||{})});return r.json()}
 function setTheme(name,save=true){
   if(!THEME_LIST.some(t=>t[0]===name))name="graphite";
   document.documentElement.dataset.theme=name;
@@ -5333,7 +5336,7 @@ let genSubPoll=null;
 async function generateSubtitles(path,onReady){
   try{
     const r=await (await fetch("/api/subtitles/generate",{method:"POST",
-      headers:{"Content-Type":"application/json"},
+      headers:{"Content-Type":"application/json","X-TF-Token":TF_TOKEN},
       body:JSON.stringify({path})})).json();
     if(!r.ok){toast(r.error||"Generate failed");return}
   }catch(e){toast("Generate failed");return}
@@ -6557,6 +6560,17 @@ def ensure_pin():
         save_config()
     return pin
 
+def ensure_install_token():
+    """Random per-install token proving a request came from this app's
+    own UI. Generated once, kept in the app config (never published)."""
+    tok = str(CONFIG.get("install_token") or "")
+    if len(tok) < 32:
+        import secrets
+        tok = secrets.token_urlsafe(32)
+        CONFIG["install_token"] = tok
+        save_config()
+    return tok
+
 WATCHLIST_PATH = APP_DIR / "watchlist.json"
 def load_watchlist():
     try:
@@ -6705,8 +6719,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        if getattr(self, "_set_cookie", None):
-            self.send_header("Set-Cookie", self._set_cookie)
+        cookies = getattr(self, "_set_cookie", None)
+        if cookies:
+            if isinstance(cookies, str):
+                cookies = [cookies]
+            for _cookie in cookies:
+                self.send_header("Set-Cookie", _cookie)
         self.end_headers()
         self.wfile.write(data)
 
@@ -6734,6 +6752,66 @@ class Handler(BaseHTTPRequestHandler):
         cookie = self.headers.get("Cookie", "")
         return ("tf_pin=" + pin) in cookie
 
+    def _token_cookie(self):
+        cookie = ("tf_token=%s; Path=/; SameSite=Strict; HttpOnly"
+                  % ensure_install_token())
+        existing = getattr(self, "_set_cookie", None)
+        self._set_cookie = [existing, cookie] if existing else cookie
+
+    def _allowed_hosts(self):
+        port = CONFIG.get("port", DEFAULT_PORT)
+        hosts = {"127.0.0.1:%d" % port, "localhost:%d" % port,
+                 "[::1]:%d" % port, "127.0.0.1", "localhost", "[::1]"}
+        if CONFIG.get("lan_enabled"):
+            ip = lan_ip()
+            if ip:
+                hosts.add("%s:%d" % (ip, port))
+                hosts.add(ip)
+        return hosts
+
+    def host_ok(self):
+        host = (self.headers.get("Host") or "").strip().lower()
+        return host in self._allowed_hosts()
+
+    def origin_ok(self):
+        # Browsers send Origin/Referer; a foreign website's value can
+        # never be our own origin, so reject the request outright.
+        for hdr in ("Origin", "Referer"):
+            val = self.headers.get(hdr)
+            if val:
+                try:
+                    netloc = urlparse(val).netloc.lower()
+                except Exception:
+                    return False
+                if netloc not in self._allowed_hosts():
+                    return False
+        return True
+
+    def token_ok(self):
+        tok = ensure_install_token()
+        given = self.headers.get("X-TF-Token", "")
+        if given and given == tok:
+            return True
+        cookie = self.headers.get("Cookie", "")
+        return ("tf_token=" + tok) in cookie
+
+    def security_gate(self, parsed, sensitive=False):
+        """True = proceed. Host check on every request (DNS rebinding),
+        Origin/Referer check whenever a browser sends one (CSRF), and
+        the per-install token on state-changing requests from this PC.
+        LAN clients are covered by the PIN gate in auth_gate instead."""
+        if not self.host_ok():
+            self.send_json({"ok": False, "error": "bad host"}, 403)
+            return False
+        if not self.origin_ok():
+            self.send_json({"ok": False, "error": "foreign origin"}, 403)
+            return False
+        if sensitive and self.is_loopback() and not self.token_ok():
+            self.send_json({"ok": False, "error": "app token required"},
+                           403)
+            return False
+        return True
+
     def auth_gate(self, parsed):
         """True = proceed. Loopback always; LAN needs opt-in + PIN."""
         if self.is_loopback():
@@ -6753,10 +6831,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if not self.security_gate(
+                parsed, sensitive=path in ("/api/restart",
+                                           "/api/window/fullscreen")):
+            return
         if not self.auth_gate(parsed):
             return
         if path in ("/", "/index.html"):
-            self.send_bytes(PAGE.encode("utf-8"), "text/html; charset=utf-8")
+            self._token_cookie()
+            self.send_bytes(PAGE.replace(
+                "__TF_TOKEN__", ensure_install_token()).encode("utf-8"),
+                "text/html; charset=utf-8")
         elif path == "/popout":
             self.send_bytes(POPOUT_PAGE.encode("utf-8"),
                             "text/html; charset=utf-8")
@@ -7054,6 +7139,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
+        if not self.security_gate(parsed, sensitive=True):
+            return
         if not self.auth_gate(parsed):
             return
         body = self.read_json()
