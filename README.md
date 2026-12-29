@@ -41,6 +41,15 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.8
+
+- Every console on its own old-style TV screen with its real logo, and a
+  banner in the console's own colors on its page
+- More lifelike opening boxes and cases, including Nintendo 64 and Switch
+- Hide doubles, and a button that looks for missing artwork
+- Sleeker Live TV and player, a proper volume control, and clearer subtitles
+- Faster scans and pages, a Top button, and Back returns to your spot
+
 ## What's new in 1.7
 
 - Opening cases for Dreamcast, PS2, Xbox, Xbox 360, GameCube, Wii, Saturn,
