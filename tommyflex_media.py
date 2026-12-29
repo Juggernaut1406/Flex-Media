@@ -56,7 +56,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.4"
+VERSION = "1.5"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -413,6 +413,9 @@ SYSTEM_ORDER = [
 ]
 
 
+_DISC_OWNER = {}  # disc entry id -> merged library entry id (v1.5)
+
+
 def annotate_library(library):
     """Add collection/genre/studio fields (also to a cached index)."""
     if not library:
@@ -455,16 +458,55 @@ def annotate_library(library):
             g["label"] = 1
         if (POSTER_DIR / "cartcache" / (g["id"] + ".png")).is_file():
             g["cart"] = 1
+    # Multi-disc grouping (v1.5): a disc marker may be "(Disc N)" in the
+    # file name, a trailing bare "Disc N", or only in the parent folder
+    # name. Tags after the marker ("(Disc 1) (Leon)") describe the disc,
+    # not the game, so they are stripped from the grouping base.
     _disc_re = re.compile(r"\((?:disc|disk|cd)\s*(\d+)\)", re.I)
+    _bare_re = re.compile(r"[\s\-]+(?:disc|disk|cd)\s*(\d+)\s*$", re.I)
+    _paren_re = re.compile(r"\([^)]*\)")
+
+    def _disc_base_num(g):
+        stem = g.get("rom_stem") or g.get("title") or ""
+        _m = _disc_re.search(stem)
+        if _m:
+            _base = stem[:_m.start()] + _paren_re.sub("", stem[_m.end():])
+            return (re.sub(r"\s+", " ", _base).strip(" -").lower(),
+                    int(_m.group(1)))
+        _m = _bare_re.search(stem)
+        if _m:
+            return (re.sub(r"\s+", " ", stem[:_m.start()]).strip(" -").lower(),
+                    int(_m.group(1)))
+        _folder = Path(g.get("folder") or "").name
+        _fm = _disc_re.search(_folder)
+        if _fm:
+            _fbase = (_folder[:_fm.start()] +
+                      _paren_re.sub("", _folder[_fm.end():]))
+            _fbase = re.sub(r"\s+", " ", _fbase).strip(" -").lower()
+            return (stem.lower() + "||" + _fbase, int(_fm.group(1)))
+        return None, None
+
+    # Stale disc fields from a previous annotate pass: entries whose
+    # whole set is present get recomputed below; an entry whose set is
+    # partly absent is an already-collapsed one from a cached index and
+    # keeps its fields (and is skipped by the grouping).
+    _present_ids = {g["id"] for g in kept_games}
+    for g in kept_games:
+        _ds = g.get("discset")
+        if _ds and all(_sid in _present_ids for _sid in _ds):
+            g.pop("discs", None)
+            g.pop("discset", None)
+            g.pop("disc_items", None)
+            g.pop("discnums", None)
     _disc_sets = {}
     for g in kept_games:
-        _m = _disc_re.search(g.get("rom_stem") or "") or \
-            _disc_re.search(g.get("title") or "")
-        if _m:
-            _base = _disc_re.sub(
-                "", g.get("rom_stem") or g.get("title") or "").strip(" -")
+        if g.get("discset"):
+            continue
+        _base, _num = _disc_base_num(g)
+        if _base and _num is not None:
             _disc_sets.setdefault(
-                (g.get("system"), _base), []).append((int(_m.group(1)), g))
+                (g.get("system"), _base), []).append((_num, g))
+    _merged_away = set()
     for _members in _disc_sets.values():
         if len(_members) > 1:
             _members.sort(key=lambda t: t[0])
@@ -472,6 +514,31 @@ def annotate_library(library):
             for _n, g in _members:
                 g["discs"] = len(_members)
                 g["discset"] = _ids
+            # Collapse the set into ONE library entry (the lowest
+            # disc): one case in the grid, opening to a flip-tray of
+            # every disc, each with its own art; the detail view gets
+            # one launch button per disc. Files are never touched.
+            _rep = _members[0][1]
+            _rep["discnums"] = [_n for _n, g in _members]
+            _rep["disc_items"] = [{"n": _n, "id": g["id"],
+                                   "path": g["path"]}
+                                  for _n, g in _members]
+            try:
+                _rep["size"] = sum(int(g.get("size") or 0)
+                                   for _n, g in _members)
+            except Exception:
+                pass
+            for _n, g in _members[1:]:
+                _merged_away.add(g["id"])
+    if _merged_away:
+        kept_games = [g for g in kept_games if g["id"] not in _merged_away]
+        systems = {}
+        for g in kept_games:
+            systems[g["system"]] = systems.get(g["system"], 0) + 1
+    _DISC_OWNER.clear()
+    for g in kept_games:
+        for _sid in (g.get("discset") or []):
+            _DISC_OWNER[_sid] = g["id"]
     library["games"] = kept_games
     _order = {name: i for i, name in enumerate(SYSTEM_ORDER)}
     library["game_systems"] = [
@@ -3037,7 +3104,7 @@ def game_boxart_counts():
 # image downloads exactly once. Cover art itself comes from the
 # existing libretro-thumbnails fetcher (also cached, once per game).
 TEMPLATE_BASE = ("https://raw.githubusercontent.com/Juggernaut1406/"
-                 "Flex-Media/main/templates/")
+                 "Flex-Media/main/templates/v1.5/")
 MEDIA_TEMPLATES = {   # posters/media/<slug>.png -> system name
     "nes": "Nintendo Entertainment System", "snes": "Super Nintendo",
     "n64": "Nintendo 64", "genesis": "Sega Genesis",
@@ -3049,26 +3116,30 @@ MEDIA_TEMPLATES = {   # posters/media/<slug>.png -> system name
 }
 CASE_TEMPLATES = {    # posters/cases/<name>.jpg -> system name
     "int-ps2-tray": "PlayStation 2", "int-ps2-lid": "PlayStation 2",
+    "int-dvd-tray": "Wii", "int-dvd-lid": "Wii",
+    "int-jewel-tray": "PlayStation", "int-ps1-dbl": "PlayStation",
+    "int-wii-tray": "Wii", "int-wii-lid": "Wii",
+    "int-gen-tray": "Sega Genesis", "int-gen-lid": "Sega Genesis",
 }
 CART_QUADS = {  # label corners (TL, TR, BR, BL), fractions of photo
-    "snes": [(0.150, 0.015), (0.845, 0.015), (0.845, 0.430),
-             (0.150, 0.430)],
+    "snes": [(0.228, 0.049), (0.789, 0.049), (0.789, 0.415),
+             (0.228, 0.415)],
     "nes": [(0.405, 0.025), (0.875, 0.025), (0.875, 0.715),
             (0.405, 0.715)],
-    "n64": [(0.300, 0.030), (0.705, 0.030), (0.705, 0.870),
-            (0.300, 0.870)],
-    "genesis": [(0.215, 0.115), (0.785, 0.115), (0.785, 0.625),
-                (0.215, 0.625)],
+    "n64": [(0.284, 0.258), (0.739, 0.262), (0.736, 0.765),
+            (0.282, 0.762)],
+    "genesis": [(0.12, 0.023), (0.864, 0.023), (0.864, 0.909),
+                (0.12, 0.909)],
     "gg": [(0.085, 0.155), (0.915, 0.155), (0.915, 0.765),
            (0.085, 0.765)],
-    "gb": [(0.315, 0.295), (0.825, 0.375), (0.725, 0.785),
-           (0.205, 0.685)],
-    "gbc": [(0.270, 0.315), (0.815, 0.345), (0.715, 0.830),
-            (0.165, 0.755)],
-    "gba": [(0.118, 0.236), (0.813, 0.373), (0.736, 0.815),
-            (0.063, 0.589)],
-    "switch": [(0.205, 0.235), (0.885, 0.095), (0.745, 0.715),
-               (0.075, 0.595)],
+    "gb": [(0.228, 0.344), (0.774, 0.344), (0.774, 0.769),
+           (0.228, 0.769)],
+    "gbc": [(0.228, 0.344), (0.774, 0.344), (0.774, 0.769),
+            (0.228, 0.769)],
+    "gba": [(0.155, 0.220), (0.8455, 0.220), (0.8455, 0.787),
+            (0.155, 0.787)],
+    "switch": [(0.234, 0.312), (0.841, 0.439), (0.713, 0.812),
+               (0.082, 0.672)],
 }
 _art_lock = threading.Lock()
 
@@ -3174,8 +3245,32 @@ def ensure_art_templates(systems):
                                dst)
 
 
-VHS_QUAD = [(0.325, 0.368), (0.671, 0.368), (0.671, 0.700),
-            (0.325, 0.700)]
+VHS_QUAD = [(0.698, 0.373), (0.848, 0.373), (0.848, 0.622),
+            (0.698, 0.622)]
+
+# Photo-case composite quads (fractions of the template photo).
+DBL_INSERT = [(0.510, 0.030), (0.995, 0.030), (0.995, 0.970),
+              (0.510, 0.970)]
+DBL_LDISC = [(0.0117, 0.0676), (0.4746, 0.0676), (0.4746, 0.9264),
+             (0.0117, 0.9264)]
+DBL_RDISC = [(0.5394, 0.0946), (0.9414, 0.0946), (0.9414, 0.8885),
+             (0.5394, 0.8885)]
+N64C_BOOKLET = [(0.140, 0.223), (0.458, 0.224), (0.448, 0.786),
+                (0.078, 0.788)]
+N64C_LABEL = [(0.640, 0.398), (0.801, 0.401), (0.817, 0.725),
+              (0.648, 0.724)]
+SAT_MANUAL = [(0.178, 0.203), (0.478, 0.206), (0.477, 0.811),
+              (0.178, 0.819)]
+SAT_DISC = [(0.542, 0.373), (0.894, 0.373), (0.894, 0.655),
+            (0.542, 0.655)]
+PSP_MANUAL = [(0.0525, 0.0156), (0.4035, 0.0344), (0.3669, 0.9131),
+              (-0.0617, 0.8862)]
+PSP_DISC = [(0.5672, 0.3152), (0.8816, 0.3152), (0.8816, 0.6592),
+            (0.5672, 0.6592)]
+X360_MANUAL = [(0.113, 0.213), (0.458, 0.237), (0.455, 0.812),
+               (0.126, 0.833)]
+X360_DISC = [(0.5297, 0.2757), (0.8662, 0.2757), (0.8662, 0.7243),
+             (0.5297, 0.7243)]
 
 
 def _build_one_composite(ffmpeg, slug, cover, out):
@@ -3258,6 +3353,256 @@ def auto_art_pipeline():
                 _build_one_composite(ffmpeg, slug, cover, out)
             except Exception:
                 pass
+        # Photo-case composites: PS1 double jewel, N64 clamshell,
+        # Saturn longbox (per-game art warped onto the case photos).
+        try:
+            dbl_t = POSTER_DIR / "cases" / "int-ps1-dbl.jpg"
+            n64c_t = POSTER_DIR / "media" / "n64case.jpg"
+            sat_t = POSTER_DIR / "media" / "satcase.jpg"
+            psp_t = POSTER_DIR / "media" / "pspcase.jpg"
+            x360_t = POSTER_DIR / "media" / "x360case.jpg"
+            if not psp_t.is_file():
+                _download_template(TEMPLATE_BASE + "media/pspcase.jpg",
+                                   psp_t)
+            if not x360_t.is_file():
+                _download_template(TEMPLATE_BASE + "media/x360case.jpg",
+                                   x360_t)
+            if not n64c_t.is_file():
+                _download_template(TEMPLATE_BASE + "media/n64case.jpg",
+                                   n64c_t)
+            if not sat_t.is_file():
+                _download_template(TEMPLATE_BASE + "media/satcase.jpg",
+                                   sat_t)
+            for _sub in ("dblcache", "n64casecache", "satcache",
+                         "pspcache", "x360cache", "x360front"):
+                (POSTER_DIR / _sub).mkdir(parents=True, exist_ok=True)
+
+            def _topband(path):
+                """(mean brightness, white fraction) of a cover's top
+                band, via ffmpeg; used to detect the XBOX 360 banner."""
+                try:
+                    sz = _image_size(path)
+                    if not sz:
+                        return (0.0, 0.0)
+                    w, h = sz
+                    bh = max(4, int(h * 0.09))
+                    vf = ("crop=%d:%d:0:%d,scale=64:8,format=gray"
+                          % (w, bh, int(h * 0.015)))
+                    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    data = subprocess.run(
+                        [ffmpeg, "-v", "error", "-i", str(path),
+                         "-vf", vf, "-f", "rawvideo", "-"],
+                        capture_output=True, creationflags=flags).stdout
+                    if not data:
+                        return (0.0, 0.0)
+                    mean = sum(data) / len(data)
+                    white = sum(1 for b in data if b > 215) / len(data)
+                    return (mean, white)
+                except Exception:
+                    return (0.0, 0.0)
+
+            def _banner360(cover, out):
+                """Composite the standard white XBOX 360 / XBOX LIVE
+                banner onto a cover that is missing it."""
+                try:
+                    sz = _image_size(cover)
+                    if not sz:
+                        return False
+                    w, h = sz
+                    bh = max(8, int(h * 0.115))
+                    fs = max(8, int(bh * 0.46))
+                    font = "C\\:/Windows/Fonts/arialbd.ttf"
+                    filt = (
+                        "color=c=white:s=%dx%d[bg];"
+                        "[0:v]scale=%d:%d[art];"
+                        "[bg][art]overlay=0:%d[v];[v]"
+                        "drawtext=fontfile='%s':text='XBOX 360':"
+                        "fontcolor=0x1E1E1E:fontsize=%d:x=%d:y=%d,"
+                        "drawtext=fontfile='%s':text='XBOX LIVE':"
+                        "fontcolor=0x1E1E1E:fontsize=%d:"
+                        "x=w-tw-%d:y=%d[out]"
+                        % (w, h, w, h - bh, bh, font, fs,
+                           int(w * 0.03), int(bh * 0.26), font, fs,
+                           int(w * 0.03), int(bh * 0.26)))
+                    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    r = subprocess.run(
+                        [ffmpeg, "-v", "error", "-i", str(cover),
+                         "-filter_complex", filt, "-map", "[out]",
+                         "-y", str(out)], capture_output=True,
+                        creationflags=flags)
+                    return (r.returncode == 0 and out.is_file()
+                            and out.stat().st_size > 3000)
+                except Exception:
+                    return False
+
+            # Uniform Xbox 360 fronts first (composites use them).
+            for g in games:
+                if g.get("system") != "Xbox 360":
+                    continue
+                try:
+                    gid = g["id"]
+                    cover = GAME_POSTER_DIR / (gid + ".png")
+                    if not (cover.is_file()
+                            and cover.stat().st_size > 3000):
+                        continue
+                    out = POSTER_DIR / "x360front" / (gid + ".png")
+                    if (out.is_file() and out.stat().st_mtime
+                            >= cover.stat().st_mtime):
+                        continue
+                    mean, white = _topband(cover)
+                    if mean > 175 and white > 0.60:
+                        shutil.copyfile(cover, out)
+                    elif not _banner360(cover, out):
+                        try:
+                            out.unlink()
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
+
+            def _disc_art(sid):
+                lp = POSTER_DIR / "labels" / (sid + ".png")
+                if lp.is_file() and lp.stat().st_size > 3000:
+                    return lp
+                return GAME_POSTER_DIR / (sid + ".png")
+
+            def _stale(out, srcs):
+                if not out.is_file():
+                    return True
+                m = out.stat().st_mtime
+                return any(s.is_file() and s.stat().st_mtime > m
+                           for s in srcs)
+
+            for g in games:
+                try:
+                    gsys = g.get("system")
+                    gid = g["id"]
+                    gposter = GAME_POSTER_DIR / (gid + ".png")
+                    if not (gposter.is_file() and
+                            gposter.stat().st_size > 3000):
+                        continue
+                    if gsys == "Nintendo 64" and n64c_t.is_file():
+                        out = (POSTER_DIR / "n64casecache" /
+                               (gid + ".png"))
+                        if _stale(out, (gposter, n64c_t)):
+                            tmp = (POSTER_DIR / "n64casecache" /
+                                   (".tmp-" + gid + ".png"))
+                            if _warp_to_template(ffmpeg, n64c_t,
+                                                 N64C_BOOKLET,
+                                                 gposter, tmp):
+                                _warp_to_template(ffmpeg, tmp,
+                                                  N64C_LABEL,
+                                                  gposter, out)
+                            try:
+                                tmp.unlink()
+                            except Exception:
+                                pass
+                    elif gsys == "Sega Saturn" and sat_t.is_file():
+                        out = POSTER_DIR / "satcache" / (gid + ".png")
+                        dart = _disc_art(gid)
+                        if _stale(out, (gposter, sat_t, dart)):
+                            tmp = (POSTER_DIR / "satcache" /
+                                   (".tmp-" + gid + ".png"))
+                            if _warp_to_template(ffmpeg, sat_t,
+                                                 SAT_MANUAL,
+                                                 gposter, tmp):
+                                _warp_to_template(ffmpeg, tmp,
+                                                  SAT_DISC, dart, out)
+                            try:
+                                tmp.unlink()
+                            except Exception:
+                                pass
+                    elif gsys == "PlayStation Portable" and psp_t.is_file():
+                        out = POSTER_DIR / "pspcache" / (gid + ".png")
+                        dart = _disc_art(gid)
+                        if _stale(out, (gposter, psp_t, dart)):
+                            tmp = (POSTER_DIR / "pspcache" /
+                                   (".tmp-" + gid + ".png"))
+                            if _warp_to_template(ffmpeg, psp_t,
+                                                 PSP_MANUAL,
+                                                 gposter, tmp):
+                                _warp_to_template(ffmpeg, tmp,
+                                                  PSP_DISC, dart, out)
+                            try:
+                                tmp.unlink()
+                            except Exception:
+                                pass
+                    elif gsys == "Xbox 360" and x360_t.is_file():
+                        out = POSTER_DIR / "x360cache" / (gid + ".png")
+                        dart = _disc_art(gid)
+                        front = (POSTER_DIR / "x360front" /
+                                 (gid + ".png"))
+                        if not front.is_file():
+                            front = gposter
+                        if _stale(out, (front, x360_t, dart)):
+                            tmp = (POSTER_DIR / "x360cache" /
+                                   (".tmp-" + gid + ".png"))
+                            if _warp_to_template(ffmpeg, x360_t,
+                                                 X360_MANUAL,
+                                                 front, tmp):
+                                _warp_to_template(ffmpeg, tmp,
+                                                  X360_DISC, dart, out)
+                            try:
+                                tmp.unlink()
+                            except Exception:
+                                pass
+                    elif (gsys == "PlayStation" and dbl_t.is_file()
+                          and g.get("disc_items")):
+                        items = sorted(g["disc_items"],
+                                       key=lambda d: d["n"])
+                        if len(items) < 2:
+                            continue
+                        out = POSTER_DIR / "dblcache" / (gid + ".png")
+                        srcs = [gposter, dbl_t] + \
+                            [_disc_art(d["id"]) for d in items]
+                        if not _stale(out, tuple(srcs)):
+                            continue
+                        ok = True
+                        cur = None
+                        steps = []
+                        tmp0 = (POSTER_DIR / "dblcache" /
+                                (".tmp-" + gid + "-0.png"))
+                        steps.append(tmp0)
+                        if _warp_to_template(ffmpeg, dbl_t, DBL_INSERT,
+                                             gposter, tmp0):
+                            cur = tmp0
+                        else:
+                            ok = False
+                        peeks = items[2:]
+                        for j, d in enumerate(reversed(peeks)):
+                            if not ok:
+                                break
+                            shift = 0.0592 * (len(peeks) - j)
+                            quad = [(x, y - shift)
+                                    for (x, y) in DBL_LDISC]
+                            nxt = (POSTER_DIR / "dblcache" /
+                                   (".tmp-%s-p%d.png" % (gid, j)))
+                            steps.append(nxt)
+                            if _warp_to_template(ffmpeg, cur, quad,
+                                                 _disc_art(d["id"]),
+                                                 nxt):
+                                cur = nxt
+                            else:
+                                ok = False
+                        if ok:
+                            tmp1 = (POSTER_DIR / "dblcache" /
+                                    (".tmp-" + gid + "-1.png"))
+                            steps.append(tmp1)
+                            if _warp_to_template(
+                                    ffmpeg, cur, DBL_LDISC,
+                                    _disc_art(items[0]["id"]), tmp1):
+                                _warp_to_template(
+                                    ffmpeg, tmp1, DBL_RDISC,
+                                    _disc_art(items[1]["id"]), out)
+                        for s_ in steps:
+                            try:
+                                s_.unlink()
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+        except Exception:
+            pass
         # Movies/shows: era templates + VHS label composites.
         media_items = (lib.get("movies") or []) + (lib.get("shows") or [])
         if media_items:
@@ -4542,9 +4887,6 @@ main{padding:6px 26px 60px;min-width:0}
 .rail button:hover{color:var(--text)}.rail button.active{background:var(--accent);color:var(--onaccent)}
 .rail button:disabled{opacity:.28;cursor:default}
 .empty{color:var(--muted);font-size:16px;padding:50px 0;text-align:center}
-.setupcard{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:34px 30px;margin:26px 0}
-.setupcard h1{margin:0 0 10px;font-size:30px}
-.setupcard p{color:var(--muted);font-size:16px;line-height:1.55;max-width:720px}
 
 /* Glassier, cleaner finish + smooth transitions (original styling) */
 body{background:radial-gradient(1100px 520px at 78% -8%,rgba(255,255,255,.07),transparent 60%),radial-gradient(800px 480px at 8% 108%,rgba(255,255,255,.045),transparent 60%),var(--bg);background-attachment:fixed}
@@ -5102,8 +5444,13 @@ details.setfold[open]{padding-bottom:12px}
 .card:hover .mv-dvd .mv-front{transform:rotateY(-103deg)}
 .card:hover .mv-vhs .mv-front{transform:translateY(-84%)}
 .mv-inside{position:absolute;inset:0;background:#0e0e11;overflow:hidden}
-.mv-dvdin{background-size:cover;background-position:center}
-.mv-dvdin .kc-discwrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:76%}
+.mv-vhs .mv-inside{background:#f2f2f2}
+.mv-photoimg{width:100%;height:100%;object-fit:contain;display:block}
+.poster.gamebox.kc-dbl{overflow:hidden}
+.kc-dblimg{width:100%;height:100%;object-fit:cover;display:block}
+.poster.gamebox.kc-dbl .kc-dtag{right:auto;bottom:auto;transform:translate(-50%,-50%);z-index:5}
+.mv-dvdin{background-size:contain;background-position:center;background-repeat:no-repeat}
+.mv-dvdin .kc-discwrap{position:absolute;left:46.1%;top:48.1%;transform:translate(-50%,-50%);width:88%}
 .mv-vhsimg{width:100%;height:100%;object-fit:contain;display:block}
 .mv-tag{position:absolute;left:6px;bottom:6px;z-index:3;font-size:9px;font-weight:800;letter-spacing:.14em;color:#fff;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:3px}
 .mfacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
@@ -5161,6 +5508,23 @@ aside{background:linear-gradient(165deg,color-mix(in srgb,var(--panel) 52%,trans
 .kc-mlayer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .kc-mflip{transform-origin:left center;transform:rotateY(0deg);transition:transform .6s cubic-bezier(.3,.7,.3,1);background:linear-gradient(90deg,rgba(0,0,0,.55) 0 14px,var(--tray,#0c0c0e) 14px);border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .card:hover .kc-mflip{transform:rotateY(-101deg)}
+/* --- v1.5: deeper 3D case-open — stage tilt, recessed tray, lid depth,
+   growing contact shadow, smoother physical motion ------------------- */
+.kc-stage{transition:transform .65s cubic-bezier(.22,.9,.26,1)}
+.card:hover .kc-stage{transform:rotateX(5deg) rotateY(-8deg) scale(1.045)}
+.kc-shadow{position:absolute;left:5%;right:5%;bottom:-8%;height:13%;background:radial-gradient(ellipse at center,rgba(0,0,0,.45),transparent 70%);filter:blur(4px);z-index:0;transition:all .65s ease;pointer-events:none}
+.card:hover .kc-shadow{left:0;right:0;background:radial-gradient(ellipse at center,rgba(0,0,0,.68),transparent 70%)}
+.kc-tray{transform:translateZ(-10px)}
+.kc-lid{transform:translateZ(5px);transition:transform .7s cubic-bezier(.3,1.18,.36,1)}
+.card:hover .kc-lid{transform:translateZ(5px) rotateY(-106deg)}
+.kc-lidfront::after{transition:opacity .7s ease}
+.card:hover .kc-lidfront::after{opacity:.3}
+.kc-discwrap{transition:transform .6s cubic-bezier(.22,.9,.26,1) .1s}
+.card:hover .kc-discwrap{transform:scale(1.035)}
+.kc-mflip{transform:translateZ(calc(var(--z,0)*1.5px));transition:transform .85s cubic-bezier(.22,.9,.26,1)}
+.card:hover .kc-mflip{transform:translateZ(calc(var(--z,0)*1.5px)) rotateY(-102deg)}
+.disc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.disc-row span{font-size:12.5px;font-weight:650;color:var(--muted,#9a9aa2)}
 .kc-dtag{position:absolute;right:6px;bottom:5px;font-size:8px;font-weight:800;letter-spacing:.12em;color:rgba(255,255,255,.75);background:rgba(0,0,0,.45);padding:1px 5px;border-radius:3px}
 .kc-photowrap{position:relative;width:94%;margin:0 auto}
 .kc-photo{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
@@ -5170,6 +5534,262 @@ aside{background:linear-gradient(165deg,color-mix(in srgb,var(--panel) 52%,trans
 .tilesize{display:inline-flex;align-items:center;gap:8px;margin-left:12px;font-size:12px;color:var(--muted);vertical-align:middle}
 .tilesize input[type=range]{width:132px;accent-color:#9aa7ba;cursor:pointer}
 .tilesize #tileSizeVal{min-width:44px;font-variant-numeric:tabular-nums}
+/* ===== v3.42: refined glass. One set of tokens drives every panel, so all
+   themes and custom colors stay consistent. UI chrome only, never covers. ===== */
+:root{--g-fill:color-mix(in srgb,var(--panel) 46%,transparent);--g-fill2:color-mix(in srgb,var(--card) 50%,transparent);--g-line:rgba(255,255,255,.12);--g-line2:rgba(255,255,255,.24);--g-hi:rgba(255,255,255,.14);--g-sheen:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.015) 45%,transparent);--g-shadow:0 18px 44px rgba(0,0,0,.30);--g-blur:blur(28px) saturate(1.6);--glow1:color-mix(in srgb,var(--accent) 24%,transparent);--glow2:color-mix(in srgb,var(--accent2) 30%,transparent)}
+html[data-theme=graphite]{--glow1:rgba(92,128,176,.30);--glow2:rgba(58,112,124,.26)}
+html[data-theme=monochrome]{--glow1:rgba(255,255,255,.13);--glow2:rgba(255,255,255,.09)}
+html[data-theme=light]{--iconfg:#2b2d33;--g-fill:rgba(255,255,255,.62);--g-fill2:rgba(255,255,255,.72);--g-line:rgba(20,24,34,.11);--g-line2:rgba(20,24,34,.26);--g-hi:rgba(255,255,255,.95);--g-sheen:linear-gradient(180deg,rgba(255,255,255,.55),transparent 60%);--g-shadow:0 14px 34px rgba(30,38,56,.12);--glow1:rgba(120,158,210,.40);--glow2:rgba(120,190,196,.32)}
+/* soft light behind everything: this is what the glass has to show through */
+body{background:var(--bg)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(62vw 58vh at 88% -6%,var(--glow1),transparent 70%),radial-gradient(52vw 62vh at -4% 34%,var(--glow2),transparent 70%),radial-gradient(60vw 50vh at 62% 112%,var(--glow1),transparent 72%)}
+/* panels */
+aside,.topbar,.setcard,.filterpanel,.catbar{background:var(--g-sheen),var(--g-fill);backdrop-filter:var(--g-blur);-webkit-backdrop-filter:var(--g-blur);border:1px solid var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi),var(--g-shadow)}
+aside{border-radius:22px;padding:20px 12px 12px;gap:14px}
+.topbar{top:14px;margin:14px 26px 0;padding:9px 12px 9px 18px;border-radius:20px}
+main{padding-top:20px}
+.setcard,.filterpanel{border-radius:18px}
+/* sidebar: quieter icons, more of the menu visible */
+.navwrap{flex:0 1 auto;display:flex;flex-direction:column}
+nav{gap:2px;max-height:none}
+nav button{font-size:14.5px;font-weight:600;gap:11px;padding:5px 8px;border-radius:12px}
+nav button:hover{transform:none;background:var(--g-fill2);border-color:transparent;box-shadow:none}
+nav button.active{border-color:var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi),0 6px 16px rgba(0,0,0,.16)}
+.navicon{width:34px;height:34px;flex-basis:34px;border-radius:10px;border:1px solid var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi)}
+.navicon svg{width:22px;height:22px;flex-basis:22px}
+nav button.active .navicon{box-shadow:none}
+nav .count{font-size:11px;font-weight:600;background:transparent;border-color:var(--g-line);backdrop-filter:none;font-variant-numeric:tabular-nums}
+.navfade.t,.navfade.b{height:26px;background:none;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.navfade.t{-webkit-mask:linear-gradient(#000,transparent);mask:linear-gradient(#000,transparent)}
+.navfade.b{-webkit-mask:linear-gradient(transparent,#000);mask:linear-gradient(transparent,#000)}
+.sidefoot button{background:transparent;border:1px solid transparent;box-shadow:none;backdrop-filter:none}
+/* search and small controls */
+.searchwrap{background:color-mix(in srgb,var(--bg) 34%,transparent);border:1px solid var(--g-line);box-shadow:inset 0 1px 3px rgba(0,0,0,.18);backdrop-filter:none;-webkit-backdrop-filter:none;transition:border-color .2s ease,box-shadow .2s ease}
+.searchwrap:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+input[type=search]{padding:10px 0}
+.chip,.ghostbtn,.backbtn,.glassbtn,.circlebtn,.seasonpills button{border:1px solid var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi),0 4px 12px rgba(0,0,0,.14)}
+.chip:hover,.ghostbtn:hover,.backbtn:hover,.glassbtn:hover,.circlebtn:hover,.seasonpills button:hover{border-color:var(--g-line2)}
+.sortpills,.settabs{padding:4px;gap:2px;border-radius:99px;border:1px solid var(--g-line);background:var(--g-sheen),var(--g-fill);backdrop-filter:var(--g-blur);-webkit-backdrop-filter:var(--g-blur);box-shadow:inset 0 1px 0 var(--g-hi)}
+.sortpills:empty{display:none}
+.settabs{width:fit-content;max-width:100%;top:88px;z-index:9;border-radius:22px}
+.sortpills button,.settabs button{background:transparent;border:1px solid transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-weight:600}
+.sortpills button:hover,.settabs button:hover{background:var(--g-fill2);border-color:transparent;color:var(--text)}
+.sortpills button.active{background:var(--g-fill2);border-color:var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi)}
+.settabs button.on,.settabs button.on:hover{background:var(--accent);color:var(--onaccent)}
+/* main action button: solid and readable in every theme */
+.pillbtn,.pillbtn:hover{background:var(--accent);color:var(--onaccent);border:1px solid transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 22px rgba(0,0,0,.26);backdrop-filter:none;-webkit-backdrop-filter:none}
+.pillbtn:hover{filter:brightness(1.08)}
+.tv-controls .pillbtn,.tv-controls .pillbtn:hover{background:var(--card);color:var(--text)}
+.setbtns button:not(.primary),.setcard button:not([class]):not([id]),.emubrowse,.tabordrow button{background:var(--g-fill2);color:var(--text);border:1px solid var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi)}
+.setcard label button,.setrow button{background:var(--g-fill2);color:var(--text);border:1px solid var(--g-line);border-radius:9px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+.setcard input[type=text],.emurow input{background:color-mix(in srgb,var(--bg) 40%,transparent);border-color:var(--g-line)}
+.filterchip,.filterchip:hover{background:var(--accent);color:var(--onaccent);border:1px solid transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 4px 12px rgba(0,0,0,.18);backdrop-filter:none;-webkit-backdrop-filter:none}
+#gameSearch{padding:10px 16px}
+.topbar .brand{display:none}
+.topbar{padding-left:12px}
+.searchwrap{flex-basis:640px}
+/* content surfaces */
+.systile,.guide{background:var(--g-sheen),var(--g-fill);border:1px solid var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi),var(--g-shadow)}
+.systile .sysname{color:var(--text)}
+.studiotile{background:var(--g-sheen),var(--g-fill);border:1px solid var(--g-line);box-shadow:inset 0 1px 0 var(--g-hi),0 10px 26px rgba(0,0,0,.2)}
+.hero,.hero-carousel,.detail-hero{border-color:var(--g-line)}
+.poster:not(.gamebox):not(.cartpak),.widetile,.galitem{border-color:var(--g-line)}
+.rowhead h2,.gridtitle{font-weight:650}
+.card h3{font-weight:600}
+@media(max-width:980px){.topbar{margin:14px 16px 0}}
+@media(prefers-reduced-transparency:reduce){aside,.topbar,.setcard,.filterpanel,.catbar,.sortpills,.settabs{background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none}}
+/* ===== v3.43: cartridge systems show as the real cartridge: photo + label.
+   Each .cp-* sets the photo crop, outline and label window. ===== */
+.poster.cartpak,.card:hover .poster.cartpak{aspect-ratio:var(--car);overflow:visible;background:none;border:0;box-shadow:none;border-radius:0;perspective:900px;container-type:inline-size}
+.cp-shell{position:absolute;inset:0;transition:transform .45s cubic-bezier(.22,.8,.28,1),filter .45s ease;filter:drop-shadow(0 8px 12px rgba(0,0,0,.42))}
+.card:hover .cp-shell{transform:translateY(-3%) rotateY(-9deg) rotateX(4deg) scale(1.03);filter:drop-shadow(0 20px 22px rgba(0,0,0,.5))}
+.cp-body{position:absolute;inset:0;background-repeat:no-repeat}
+.cp-label{position:absolute;overflow:hidden;border-radius:1.2cqw;background:#121214;display:flex;align-items:stretch;box-shadow:0 0 0 1px rgba(0,0,0,.28)}
+.cp-label img,.card:hover .poster.cartpak .cp-label img{position:static;transform:none;display:block;flex:none;width:auto;height:100%;max-width:100%;object-fit:cover}
+.cp-label.real img,.card:hover .poster.cartpak .cp-label.real img{width:100%;height:100%;object-fit:fill}
+.cp-label span{flex:1;min-width:0;margin:auto 0;padding:0 4%;max-height:5.8em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;text-align:center;color:#f3f3f4;font-size:5cqw;font-weight:700;line-height:1.15}
+.cp-label.blank span{font-size:6cqw}
+.cp-label.real span{display:none}
+.cp-label::after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,rgba(255,255,255,.17),transparent 38%);pointer-events:none}
+.poster.cartpak .playov{inset:auto;right:9%;bottom:4%;background:none;z-index:4}
+.poster.cartpak .playov span{width:38px;height:38px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+.cp-nes{--car:644/720}
+.cp-nes .cp-body{clip-path:polygon(0 0,100% 0,100% 81.4%,94.2% 81.4%,94.2% 100%,6% 100%,6% 81.4%,0 81.4%);background:url(/cartshell/nes) center/100% 100% no-repeat,repeating-linear-gradient(180deg,#5a5b5d 0 2%,#707173 2% 3.8%) 19% 0/21.5% 90% no-repeat,linear-gradient(180deg,#7b7c7e,#6c6d6f)}
+.cp-nes .cp-label{left:40.5%;top:.7%;width:45.8%;height:66.8%;flex-direction:column}
+.cp-nes .cp-label img,.card:hover .cp-nes.cartpak .cp-label img{width:100%;height:auto;object-fit:fill}
+.cp-nes .cp-label.real img,.card:hover .cp-nes.cartpak .cp-label.real img{width:100%;height:110%;margin-top:-15.8%}
+.cp-nes .cp-label span{flex:none;margin:auto 4%;padding:0;max-height:2.3em;-webkit-line-clamp:2;font-size:3.5cqw}
+.cp-nes .cp-label.blank span{font-size:6cqw;max-height:none;-webkit-line-clamp:6}
+.cp-snes{--car:872/566}
+.cp-snes .cp-body{clip-path:polygon(16.3% .3%,83.5% .3%,83.5% 3.9%,99% 3.9%,99.8% 60%,99.8% 99.6%,.2% 99.6%,.4% 60%,1.1% 3.9%,16.3% 3.9%);background:url(/cartshell/snes) 52.5% 30.1%/108.7% 115.74% no-repeat,linear-gradient(180deg,#b9b8c0,#a3a2ab)}
+.cp-snes .cp-label{left:19.4%;top:.4%;width:61.8%;height:43.4%}
+.cp-snes .cp-label.real img,.card:hover .cp-snes.cartpak .cp-label.real img{height:113%;margin-top:-5.6%}
+.cp-genesis{--car:1066/699}
+.cp-genesis .cp-body{clip-path:inset(1.4% .6% 1.8% .4% round 4% 7% 3% 4%/6% 14% 4% 7%);background:url(/cartshell/genesis) center/100% 100% no-repeat,linear-gradient(90deg,#0c0c0e,#3a3a3e 6%,#121214 11%,#0c0c0e)}
+.cp-genesis .cp-label{left:10.7%;top:2.2%;width:77.8%;height:90%}
+.cp-gb,.cp-gbc{--car:1008/1200}
+.cp-gb .cp-body,.cp-gbc .cp-body{clip-path:polygon(1.6% .2%,90.6% .2%,91.6% 1%,91.8% 3.8%,98.6% 3.8%,99.8% 5%,99.8% 39%,99.3% 39%,99.3% 98.6%,98% 99.7%,2% 99.7%,.7% 98.6%,.7% 39%,.2% 39%,.2% 1.3%);background:url(/cartshell/gb) 50% 52.5%/139.66% 146.6% no-repeat,linear-gradient(180deg,#a9a3a8,#98929a)}
+.cp-gb .cp-label,.cp-gbc .cp-label{left:13.1%;top:26.7%;width:74.2%;height:60.2%;border-radius:2cqw}
+.cp-gb .cp-label:not(.real):not(.blank) img,.cp-gbc .cp-label:not(.real):not(.blank) img,.card:hover .cp-gb.cartpak .cp-label img,.card:hover .cp-gbc.cartpak .cp-label img{width:100%;height:100%}
+.cp-gb .cp-label:not(.blank) span,.cp-gbc .cp-label:not(.blank) span{display:none}
+.cp-gba{--car:1840/1013}
+.cp-gba .cp-body{clip-path:polygon(.2% 4%,1.1% 1.7%,2.7% .8%,22% .3%,78% .3%,97.3% .8%,98.9% 1.7%,99.8% 4%,99.8% 18.4%,98.3% 19.8%,98.1% 97.4%,97% 99.7%,3% 99.7%,1.9% 97.4%,1.8% 19.8%,.2% 18.4%);background:url(/cartshell/gba) 50% 28.2%/108.7% 118.5% no-repeat,linear-gradient(180deg,#8d8d90,#7b7b7e)}
+.cp-gba .cp-label{left:12.3%;top:20.6%;width:75.4%;height:67.4%}
+.cp-genesis .cp-shell{filter:drop-shadow(0 0 1px rgba(255,255,255,.55)) drop-shadow(0 8px 12px rgba(0,0,0,.42))}
+/* v3.44: Game Boy Color carts get a see-through colored shell. Change
+   --gbc to recolor them; the photo keeps its own light and shadow. */
+.cp-gbc{--gbc:#00a878}
+.cp-gbc .cp-body{filter:brightness(.74) contrast(1.18) saturate(1.2)}
+.cp-gbc .cp-body::before{content:"";position:absolute;left:9%;right:9%;top:24%;bottom:7%;border-radius:3%;background:linear-gradient(180deg,rgba(0,0,0,.30),rgba(0,0,0,.16));filter:blur(3px)}
+.cp-gbc .cp-body::after{content:"";position:absolute;inset:0;background:var(--gbc);mix-blend-mode:color}
+.cp-gbc .cp-shell::after{content:"";position:absolute;inset:0;pointer-events:none;clip-path:inset(1% 2% 74% 2% round 3%);background:linear-gradient(115deg,rgba(255,255,255,.26),transparent 45%)}
+/* ===== v3.45: N64 games are the original box; the labeled cartridge
+   slides up out of the top on hover. ===== */
+.cp-n64{--car:1.436;--cw:66%}
+.n64-flap,.n64-front{position:absolute;inset:0;transform-origin:50% 100%;transition:transform .45s cubic-bezier(.22,.8,.28,1)}
+.cp-n64.tall .n64-flap,.cp-n64.tall .n64-front{left:25.6%;right:25.6%}
+.cp-n64.tall{--cw:47%}
+.n64-flap{z-index:0}
+.n64-flap::before{content:"";position:absolute;left:0;right:0;top:-7%;height:9%;background:linear-gradient(180deg,#8d8377,#3a342e 70%);clip-path:polygon(4% 0,96% 0,100% 100%,0 100%);opacity:0;transition:opacity .2s ease}
+.n64-front{z-index:2;overflow:hidden;border-radius:4px;background:linear-gradient(150deg,var(--card),var(--bg2));box-shadow:0 10px 24px rgba(0,0,0,.42)}
+.n64-front img,.card:hover .poster.cartpak .n64-front img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:none}
+.n64-front::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(105deg,rgba(255,255,255,.18),transparent 30%,transparent 80%,rgba(0,0,0,.16));box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),inset 0 2px 0 rgba(255,255,255,.16)}
+.n64-cart{position:absolute;z-index:1;left:calc((100% - var(--cw))/2);bottom:2%;width:var(--cw);aspect-ratio:1.491;container-type:inline-size;opacity:0;transition:transform .6s cubic-bezier(.25,.9,.3,1),opacity .1s linear .5s;filter:drop-shadow(0 5px 9px rgba(0,0,0,.5))}
+.card:hover .n64-flap,.card:hover .n64-front{transform:scale(.8)}
+.card:hover .n64-flap::before{opacity:1}
+.card:hover .n64-cart{opacity:1;transform:translateY(-53cqw);transition:transform .6s cubic-bezier(.25,.9,.3,1) .1s,opacity .05s linear}
+.cp-n64 .cp-body{clip-path:polygon(.5% 15%,1.5% 13.6%,6% 10.8%,18.9% 5.3%,31.7% 2%,42% .7%,51% .3%,60% .8%,70.4% 2.6%,83.3% 6.4%,96.1% 13.4%,99% 15.6%,99.7% 18%,99.3% 98.6%,98.4% 99.6%,1.2% 99.6%,.4% 98.6%,.2% 18%);background:url(/cartshell/n64) 57.6% 51.6%/103.04% 153.6% no-repeat,linear-gradient(180deg,#b3b0bb,#98959f)}
+.cp-n64 .cp-label{left:25.6%;top:7.6%;width:50.2%;height:84.6%;border-radius:7% 7% 4% 4%/9% 9% 4% 4%}
+.cp-n64 .cp-label.real{background:none;box-shadow:none}
+.cp-n64 .cp-label:not(.real):not(.blank) img,.card:hover .cp-n64.cartpak .cp-label:not(.real) img{width:100%;height:100%}
+.cp-n64 .cp-label:not(.blank) span{display:none}
+@media(prefers-reduced-motion:reduce){.n64-cart{opacity:0}}
+/* ===== v3.46: every cartridge system gets the slide-out box.
+   --car tile shape, --s how small the box gets on hover, --cw cartridge
+   width, --cr cartridge shape, --show how much of it comes out.
+   --bw/--bh are the box size (set from the real cover by boxFit). ===== */
+.bx{--bw:100;--bh:calc(100/var(--car))}
+.bx-nes{--car:.706;--s:.7;--cw:62;--cr:.8944;--show:.82}
+.bx-snes{--car:1.407;--s:.8;--cw:68;--cr:1.5406;--show:.78}
+.bx-genesis{--car:.7;--s:.74;--cw:67;--cr:1.525;--show:.93}
+.bx-gb,.bx-gbc{--car:1;--s:.72;--cw:45;--cr:.84;--show:.92}
+.bx-gba{--car:1;--s:.76;--cw:60;--cr:1.8164;--show:.92}
+.bx .n64-flap,.bx .n64-front{inset:auto;bottom:0;left:calc((100% - 1%*var(--bw))/2);width:calc(1%*var(--bw));height:calc(1cqw*var(--bh))}
+.bx .n64-flap::before{top:-4%;height:6%}
+.bx-genesis .n64-flap::before{background:linear-gradient(180deg,#4a4a4f,#111 70%)}
+.bx .n64-cart{--w:min(var(--cw),var(--bw)*.96);left:calc((100% - 1%*var(--w))/2);bottom:2cqw;width:calc(1%*var(--w));aspect-ratio:var(--cr)}
+.card:hover .bx .n64-flap,.card:hover .bx .n64-front{transform:scale(var(--s))}
+.card:hover .bx .n64-cart{transform:translateY(calc(-1cqw*(var(--s)*var(--bh) - 2 - (1 - var(--show))*var(--w)/var(--cr))))}
+.bx .cp-shell,.card:hover .bx .cp-shell{transform:none}
+/* side-scrolling rows cut off anything above the card, so stay inside it */
+.row .bx-nes{--s:.57;--cw:52;--show:.95}
+.row .bx-snes{--s:.58;--cw:54;--show:.76}
+.row .bx-genesis{--s:.66}
+.row .bx-gb,.row .bx-gbc{--s:.56;--cw:36}
+.row .bx-gba{--s:.65}
+.row .cp-n64{--cw:50%}
+.row .cp-n64.tall{--cw:38%}
+.row .card:hover .cp-n64 .n64-flap,.row .card:hover .cp-n64 .n64-front{transform:scale(.56)}
+.row .card:hover .cp-n64 .n64-cart{transform:translateY(-32cqw)}
+/* ===== v3.47: handhelds. Game Gear uses a photo; DS, 3DS and Switch
+   game cards are drawn. ===== */
+.bx-ds,.bx-n3ds{--car:1.1;--s:.74;--cw:41;--cr:.94;--show:.93}
+.bx-n3ds{--car:1.125}
+.bx-switch{--car:.62;--s:.7;--cw:43;--cr:.7;--show:.93}
+.bx-gg{--car:.69;--s:.72;--cw:57;--cr:1.014;--show:.93}
+.row .bx-ds,.row .bx-n3ds{--s:.55;--cw:35}
+.row .bx-switch,.row .bx-gg{--s:.6}
+.bx-ds .n64-flap::before,.bx-gg .n64-flap::before{background:linear-gradient(180deg,#4a4a4f,#111 70%)}
+.bx-n3ds .n64-flap::before{background:linear-gradient(180deg,#fff,#b9c1cd 70%)}
+.bx-switch .n64-flap::before{background:linear-gradient(180deg,#ff5a5a,#a8000d 70%)}
+.cp-ds .cp-label img,.cp-n3ds .cp-label img,.cp-switch .cp-label img,.cp-gg .cp-label img,.card:hover .poster.cartpak .cp-ds .cp-label img,.card:hover .poster.cartpak .cp-n3ds .cp-label img,.card:hover .poster.cartpak .cp-switch .cp-label img,.card:hover .poster.cartpak .cp-gg .cp-label img{width:100%;height:100%}
+.cp-ds .cp-label:not(.blank) span,.cp-n3ds .cp-label:not(.blank) span,.cp-switch .cp-label:not(.blank) span,.cp-gg .cp-label:not(.blank) span{display:none}
+.cp-ds .cp-label.blank span,.cp-n3ds .cp-label.blank span,.cp-switch .cp-label.blank span,.cp-gg .cp-label.blank span{font-size:10cqw}
+.cp-ds .cp-body{border-radius:5cqw 5cqw 4cqw 4cqw;background:linear-gradient(160deg,#4b4c52,#26272b 45%,#1a1b1e);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),inset 0 1.6cqw 0 rgba(255,255,255,.12)}
+.cp-ds .cp-label{left:7%;top:6%;width:86%;height:87%;border-radius:3cqw 3cqw 3cqw 3cqw}
+.cp-ds .cp-label:not(.real) img{object-position:100% 50%}
+.cp-n3ds .cp-body{border-radius:5cqw;background:linear-gradient(160deg,#fbfcfd,#d9dee6 55%,#c3cad5);box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.cp-n3ds .cp-body::before{content:"";position:absolute;right:-2.4cqw;top:7%;width:4cqw;height:13%;border-radius:0 2cqw 2cqw 0;background:#d3d9e2}
+.cp-n3ds .cp-label{left:7%;top:6%;width:86%;height:81%;border-radius:2.5cqw}
+.cp-n3ds .cp-label:not(.real) img{object-position:0 50%}
+.cp-switch .cp-body{border-radius:7cqw 7cqw 5cqw 5cqw;background:linear-gradient(160deg,#55565a,#303135 40%,#232428);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.cp-switch .cp-body::before{content:"NINTENDO SWITCH";position:absolute;left:8%;right:8%;top:6%;height:15%;border-radius:4cqw 4cqw 0 0;background:#e60012;color:#fff;font-size:8cqw;font-weight:800;letter-spacing:.01em;white-space:nowrap;display:flex;align-items:center;justify-content:center}
+.cp-switch .cp-body::after{content:"";position:absolute;left:44%;bottom:3%;width:12%;height:4%;clip-path:polygon(0 0,100% 0,50% 100%);background:#0f1012}
+.cp-switch .cp-label{left:8%;top:21%;width:84%;height:69%;border-radius:0 0 3cqw 3cqw}
+.cp-switch .cp-label img{object-position:50% 20%}
+.cp-gg .cp-body{background:url(/cartshell/gg) center/100% 100% no-repeat}
+.cp-gg .cp-shell{filter:drop-shadow(0 0 1px rgba(255,255,255,.55)) drop-shadow(0 8px 12px rgba(0,0,0,.42))}
+.cp-gg .cp-label{left:9%;top:16%;width:82.4%;height:60%;border-radius:8cqw 8cqw 1cqw 1cqw}
+/* ===== v3.48: PlayStation jewel cases. .jc = shelf card, .jv = the big
+   case on the game page. Discs come from the ROM files in disc_items. ===== */
+.jc{--car:1.136}
+.jc .jc-case{position:absolute;inset:0;transform-style:preserve-3d;transform-origin:50% 100%}
+.jw-tray{position:absolute;inset:0;border-radius:1.2%;overflow:hidden;background:linear-gradient(135deg,#2a2b30,#131417);box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),0 8px 18px rgba(0,0,0,.45)}
+.jw-tray>img,.card:hover .poster.cartpak .jw-tray>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:none}
+.jw-tray::before{content:"";position:absolute;z-index:1;left:7%;top:2%;height:96%;aspect-ratio:1;left:auto;right:3.4%;border-radius:50%;background:radial-gradient(circle,#0c0d0f 0 3%,#d4d7dd 3.4% 6%,#6d7078 6.4% 7.6%,rgba(20,21,24,.55) 8% 17%,rgba(255,255,255,.22) 17.3% 17.8%,rgba(0,0,0,.12) 18.2%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 0 6px 18px rgba(0,0,0,.45)}
+.jw-tray::after{content:"";position:absolute;inset:0 auto 0 0;width:9%;background:repeating-linear-gradient(180deg,rgba(255,255,255,.10) 0 1.4%,rgba(0,0,0,.34) 1.4% 3.2%);border-right:1px solid rgba(255,255,255,.14)}
+.jw-lid{position:absolute;inset:0;border-radius:1.2%;overflow:hidden;background:linear-gradient(90deg,#17181b,#34363b 5%,#1b1c20 9%);box-shadow:0 10px 24px rgba(0,0,0,.42)}
+.jw-lid .jw-ins{position:absolute;left:11.4%;right:1%;top:1.4%;bottom:1.4%;background:linear-gradient(150deg,var(--card),var(--bg2));overflow:hidden}
+.jw-lid .jw-ins img,.card:hover .poster.cartpak .jw-ins img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:none}
+.jw-lid .jw-ins img.odd,.card:hover .poster.cartpak .jw-ins img.odd{object-fit:contain;background:#0d0e10}
+.jw-lid::before{content:"";position:absolute;z-index:1;left:2%;width:7.4%;top:1.4%;bottom:1.4%;background:repeating-linear-gradient(180deg,rgba(255,255,255,.13) 0 1.3%,rgba(0,0,0,.3) 1.3% 3%)}
+.jw-lid::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;background:linear-gradient(112deg,rgba(255,255,255,.26),rgba(255,255,255,.05) 24%,transparent 38%,transparent 72%,rgba(255,255,255,.1));box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),inset 0 0 0 2.5px rgba(0,0,0,.18)}
+.jw-lid.inner .jw-ins{left:1%;right:11.4%}
+.jw-lid.inner::before{left:auto;right:2%}
+.jw-disc{border-radius:50%;overflow:hidden;background:conic-gradient(from 20deg,#c9ccd4,#f3f4f7,#aeb3bf,#eceef2,#b9bdc8,#f6f7f9,#c9ccd4)}
+.jw-disc img,.card:hover .poster.cartpak .jw-disc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;transform:none}
+.jw-disc img.cov,.card:hover .poster.cartpak .jw-disc img.cov{inset:3%;width:94%;height:94%}
+.jw-disc.made::before{content:"";position:absolute;z-index:1;left:50%;top:50%;width:34%;height:34%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#141518 0 21%,#dfe2e8 22% 40%,#a9aebb 41% 44%,rgba(230,233,240,.82) 45%)}
+.jw-disc::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;background:conic-gradient(from 35deg,rgba(255,255,255,0) 0 8%,rgba(255,255,255,.26) 13%,rgba(255,255,255,0) 19% 57%,rgba(255,255,255,.2) 63%,rgba(255,255,255,0) 69%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.jw-num{position:absolute;z-index:3;display:grid;place-items:center;background:#0f1013;color:#fff;font-weight:800;border:1.5px solid #fff;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+/* shelf card */
+.poster.cartpak.jc,.card:hover .poster.cartpak.jc{perspective:1500px}
+.jc-lid{position:absolute;inset:0;z-index:3;transform-origin:0 50%;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,.7,.3,1)}
+.jc-lid .jw-lid{backface-visibility:hidden}
+.jc-lid .jw-lid.inner{transform:rotateY(180deg)}
+.card:hover .jc-lid{transform:rotateY(-108deg)}
+.jc .jd{position:absolute;z-index:2;left:15.4cqw;top:3cqw;width:82cqw;height:82cqw;transition:transform .5s cubic-bezier(.25,.9,.3,1)}
+.jc .jd .jw-disc{position:absolute;inset:0;filter:none}
+.card:hover .jc .jd{z-index:4;transform:translate(var(--x,0cqw),var(--y,-36cqw)) scale(var(--k,.8)) rotate(var(--r,-10deg));transition-delay:calc(.22s + var(--i,0)*.07s);filter:drop-shadow(0 8px 12px rgba(0,0,0,.55))}
+.jc .jd .jw-num{left:3%;top:50%;width:26cqw;height:26cqw;margin-top:-13cqw;border-radius:50%;font-size:15cqw;opacity:0;transition:opacity .2s ease;transform:scale(.8);border-width:2px}
+.card:hover .jc .jd .jw-num{opacity:1}
+.card:hover .jc.multi .jd{cursor:pointer}
+.card:hover .jc.multi .jd:hover{z-index:5;transform:translate(var(--x),calc(var(--y) - 7cqw)) scale(calc(var(--k)*1.08));transition-delay:0s}
+.poster.cartpak.jc .playov{z-index:6}
+.row .jc .jd{--y:-4cqw!important;--k:.72!important}
+.row .jc.multi .jd{--y:-15cqw!important;--k:.5!important}
+/* big case */
+.jv{margin:18px 2px 8px;border:1px solid var(--g-line,var(--line));border-radius:18px;padding:22px 24px 20px;background:var(--panel);overflow:hidden}
+.jv-top{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.jv-top h2{margin:0;font-size:20px}
+.jv-top span{color:var(--muted,#9a9aa2);font-size:13px}
+.jv-stage{perspective:2200px;padding:44px 0 34px;display:flex;justify-content:center}
+.jv-book{position:relative;width:min(780px,96%);aspect-ratio:2.272;transform-style:preserve-3d;transition:transform .8s cubic-bezier(.4,.1,.2,1)}
+.jv-book.shut{transform:translateX(-25%)}
+.jv-leaf,.jv-base{position:absolute;left:50%;top:0;width:50%;height:100%}
+.jv-leaf{transform-origin:0 50%;transform-style:preserve-3d;transition:transform .85s cubic-bezier(.4,.1,.2,1);transform:translateZ(calc(var(--zr)*3px))}
+.jv-leaf.turned{transform:translateZ(calc(var(--zl)*3px)) rotateY(-180deg)}
+.jv-face{position:absolute;inset:0;backface-visibility:hidden}
+.jv-face.back{transform:rotateY(180deg)}
+.jv-face.back .jw-tray::before{right:auto;left:3.4%}
+.jv-face.back .jw-tray::after{inset:0 0 0 auto;border-right:0;border-left:1px solid rgba(255,255,255,.14)}
+.jv-lid{cursor:pointer}
+.jv-disc{position:absolute;z-index:3;top:3%;right:4%;height:94%;aspect-ratio:1;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;transition:transform .5s cubic-bezier(.25,1.1,.35,1),filter .4s ease}
+.jv-face.back .jv-disc{right:auto;left:4%}
+.jv-disc .jw-disc{position:absolute;inset:0}
+.jv-disc:hover{transform:scale(1.02) rotate(-3deg)}
+.jv-disc.out{transform:translate(11%,-9%) scale(1.07) rotate(12deg);filter:drop-shadow(0 22px 24px rgba(0,0,0,.6))}
+.jv-face.back .jv-disc.out{transform:translate(-11%,-9%) scale(1.07) rotate(-12deg)}
+.jv-disc:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.jv-disc .jw-num{left:50%;bottom:13%;transform:translateX(-50%);border-radius:99px;padding:6px 13px;font-size:14px;letter-spacing:.08em;white-space:nowrap}
+.jv-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
+.jv-bar .jv-tab{font:inherit;font-weight:700;font-size:13.5px;padding:9px 16px;border-radius:99px;border:1px solid var(--g-line,var(--line));background:var(--g-fill,transparent);color:var(--text);cursor:pointer}
+.jv-bar .jv-tab.on{background:var(--text);color:var(--bg)}
+.jv-file{text-align:center;margin-top:12px;font-size:12.5px;color:var(--muted,#9a9aa2);overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.jv-book,.jv-leaf,.jv-disc,.jc-lid,.jc .jd{transition:none}}
+.setupcard{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:34px 30px;margin:26px 0}
+.setupcard h1{margin:0 0 10px;font-size:30px}
+.setupcard p{color:var(--muted);font-size:16px;line-height:1.55;max-width:720px}
 </style>
 <aside>
   <div class="logo">Flex <span>Media</span><small>Movies · Shows · Games</small></div>
@@ -5411,7 +6031,7 @@ function gameBoxHTML(item,overlay=true){
   return `<div class="poster gamebox" style="--spine:${c.spine};--spine2:${c.spine2};--ar:.75"><div class="box3d">`+
     `<div class="boxspine"><span>${esc(item.title)}</span><i>${esc(c.label)}</i></div>`+
     `<div class="boxfront"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
-    `<img loading="lazy" src="/poster/${item.id}" alt="" onload="fitBoxArt(this)" onerror="this.remove()">`+
+    `<img loading="lazy" src="${item.system==="PlayStation"?"/jewel/front/":"/poster/"}${item.id}" alt="" onload="fitBoxArt(this)" onerror="this.remove()">`+
     (overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div><div class="boxtop"></div></div></div>`;
 }
 function caseType(system){
@@ -5441,10 +6061,12 @@ function caseType(system){
   if(/game gear/i.test(s))return{cls:"kc-gg",media:"gg",label:"GAME GEAR"};
   return{cls:"kc-generic",media:"genesis",label:"GAME"};
 }
-const CASE_INTERIORS={"PlayStation 2":{tray:"int-ps2-tray",lid:"int-ps2-lid",dx:"51%",dy:"63%",dw:"88%"}};
+const CASE_INTERIORS={"PlayStation 2":{tray:"int-ps2-tray",lid:"int-ps2-lid",dx:"51%",dy:"63%",dw:"88%"},"Wii":{tray:"int-wii-tray",lid:"int-wii-lid",dx:"49.8%",dy:"49.1%",dw:"79.4%"},"Xbox":{tray:"int-dvd-tray",lid:"int-dvd-lid",dx:"46.1%",dy:"47.8%",dw:"88%"},"PlayStation":{tray:"int-jewel-tray",dx:"53.2%",dy:"51.6%",dw:"81%"},"Sega Dreamcast":{tray:"int-jewel-tray",dx:"53.2%",dy:"51.6%",dw:"81%"},"Sega Genesis":{tray:"int-gen-tray",lid:"int-gen-lid",cx:"40.7%",cy:"51.0%",cw:"53.4%"}};
 function caseMediaHTML(item,ct,io){
-  if(item.cart)
-    return `<div class="kc-photowrap"><img class="kc-photo" loading="lazy" src="/cartart/${item.id}" alt="" onerror="this.parentNode.classList.add('kc-nophoto')"></div>`;
+  if(item.cart){
+    const cp=(io&&io.cw)?` style="position:absolute;left:${io.cx};top:${io.cy};transform:translate(-50%,-50%);width:${io.cw}"`:"";
+    return `<div class="kc-photowrap"${cp}><img class="kc-photo" loading="lazy" src="/cartart/${item.id}" alt="" onerror="this.parentNode.classList.add('kc-nophoto')"></div>`;
+  }
   const artFor=sid=>`<img class="kc-art" loading="lazy" src="/labelart/${sid}" alt="" onerror="this.onerror=null;this.src='/poster/${sid}'">`;
   const art=item.label?artFor(item.id):`<img class="kc-art" loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()">`;
   if(ct.media==="disc"||ct.media==="minidisc"){
@@ -5452,7 +6074,7 @@ function caseMediaHTML(item,ct,io){
       const layers=item.discset.map((sid,i)=>{
         const last=i===item.discset.length-1;
         const disc=`<div class="kc-discwrap${ct.media==="minidisc"?" mini":""}"><div class="kc-media">${artFor(sid)}<i class="kc-hole"></i></div></div>`;
-        return `<div class="kc-mlayer${last?"":" kc-mflip"}" style="z-index:${20-i}${last?"":`;transition-delay:${(0.6+0.9*i).toFixed(1)}s`}">${disc}<span class="kc-dtag">DISC ${i+1}</span></div>`;
+        return `<div class="kc-mlayer${last?"":" kc-mflip"}" style="z-index:${20-i}${last?"":`;--z:${i};transition-delay:${(0.6+0.9*i).toFixed(1)}s`}">${disc}<span class="kc-dtag">DISC ${(item.discnums&&item.discnums[i]!=null)?item.discnums[i]:i+1}</span></div>`;
       }).join("");
       return `<div class="kc-mdisc">${layers}</div>`;
     }
@@ -5467,15 +6089,164 @@ function caseMediaHTML(item,ct,io){
 }
 function gameCaseHTML(item,ct){
   const c=caseStyle(item.system);
-  const io=(ct.media==="disc"||ct.media==="minidisc")?CASE_INTERIORS[item.system]:null;
+  const io=CASE_INTERIORS[item.system]||null;
   return `<div class="poster gamebox kc ${ct.cls}" style="--spine:${c.spine};--spine2:${c.spine2};--ar:.75">`+
-    `<div class="kc-stage"><div class="kc-tray${io?" kc-phototray":""}"${io?` style="background-image:url(/caseart/${io.tray})"`:""}>${caseMediaHTML(item,ct,io)}<span class="kc-traylabel">${esc(ct.label)}</span></div>`+
+    `<div class="kc-stage"><div class="kc-shadow"></div><div class="kc-tray${io?" kc-phototray":""}"${io?` style="background-image:url(/caseart/${io.tray})"`:""}>${caseMediaHTML(item,ct,io)}<span class="kc-traylabel">${esc(ct.label)}</span></div>`+
     `<div class="kc-lid"><div class="kc-lidfront"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
     `<img loading="lazy" src="/poster/${item.id}" alt="" onload="fitBoxArt(this)" onerror="this.remove()"></div>`+
-    `<div class="kc-lidback${io?" kc-lidphoto":""}"${io?` style="background-image:url(/caseart/${io.lid})"`:""}><span>${esc(item.title)}</span></div></div></div>`+
+    `<div class="kc-lidback${io&&io.lid?" kc-lidphoto":""}"${io&&io.lid?` style="background-image:url(/caseart/${io.lid})"`:""}><span>${esc(item.title)}</span></div></div></div>`+
     `<div class="playov"><span>▶</span></div></div>`;
 }
+const DBL_TAG_POS=[[38,80],[86,76],[24,10],[30,4],[44,2]];
+function dblCaseHTML(item){
+  const items=(item.disc_items&&item.disc_items.length)?item.disc_items:item.discset.map((sid,i)=>({n:(item.discnums&&item.discnums[i])||i+1,id:sid}));
+  const tags=items.map(d=>{const p=DBL_TAG_POS[Math.min(Math.max(d.n-1,0),DBL_TAG_POS.length-1)];return `<span class="kc-dtag" style="left:${p[0]}%;top:${p[1]}%">DISC ${d.n}</span>`}).join("");
+  return `<div class="poster gamebox kc-dbl" style="--ar:2.357"><img class="kc-dblimg" loading="lazy" src="/casephoto/dbl/${item.id}" alt="" onerror="this.remove()">${tags}<div class="playov"><span>\u25b6</span></div></div>`;
+}
+function photoCaseHTML(item,kind,bg,tag,frontSrc){
+  return `<div class="poster mvcase mv-dvd"><div class="mv-inside" style="background:${bg}"><img class="mv-photoimg" loading="lazy" src="/casephoto/${kind}/${item.id}" alt="" onerror="this.remove()"><span class="mv-tag">${tag}</span></div><div class="mv-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div><img loading="lazy" src="${frontSrc||("/poster/"+item.id)}" alt="" onerror="this.remove()"><div class="playov"><span>▶</span></div></div></div>`;
+}
+function n64BoxFit(img){
+  // Japanese N64 boxes are upright; keep their real shape.
+  if(img.naturalWidth<img.naturalHeight)img.closest(".cp-n64").classList.add("tall");
+}
+function n64BoxHTML(item){
+  return `<div class="poster cartpak cp-n64"><div class="n64-flap"></div>`+
+    `<div class="n64-cart"><div class="cp-body"></div><div class="cp-label${item.label?" real":""}">`+
+    `<img loading="lazy" data-id="${item.id}" data-lo=".7" data-hi="1.3" src="${item.label?"/labelart/":"/poster/"}${item.id}" alt="" onload="cartLabelFit(this)" onerror="cartLabelFail(this)">`+
+    `<span>${esc(item.title)}</span></div></div>`+
+    `<div class="n64-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
+    `<img loading="lazy" src="/n64front/${item.id}" alt="" onload="n64BoxFit(this)" onerror="this.remove()"></div>`+
+    `<div class="playov"><span>▶</span></div></div>`;
+}
+// Cartridge systems: photo slug + the proportions a real label scan has.
+// Anything outside that range is box art, shown whole beside the title.
+const CART_PAKS={"Nintendo Entertainment System":["nes",.3,.6],"Super Nintendo":["snes",1.6,3.2],
+  "Sega Genesis":["genesis",.8,1.6],"Game Boy":["gb",.8,1.3],"Game Boy Color":["gbc",.8,1.3],
+  "Game Boy Advance":["gba",1.5,2.6],
+  "Nintendo DS":["ds",.8,1.1],"Nintendo 3DS":["n3ds",.85,1.2],"Sega Game Gear":["gg",.85,1.2],
+  "Nintendo Switch":["switch",.8,1.2],"Nintendo Switch 2":["switch",.8,1.2]};
+function cartLabelFit(img){
+  const l=img.parentNode,ar=img.naturalWidth/img.naturalHeight;
+  if(l.classList.contains("real")&&(ar<+img.dataset.lo||ar>+img.dataset.hi))l.classList.remove("real");
+}
+function cartLabelFail(img){
+  const l=img.parentNode;
+  if(l.classList.contains("real")){l.classList.remove("real");img.src="/poster/"+img.dataset.id;return}
+  l.classList.add("blank");img.remove();
+}
+function boxFit(img){
+  // Keep the cover's real shape (upright Japanese boxes, square ones).
+  const b=img.closest(".bx"),ar=img.naturalWidth/img.naturalHeight,
+    car=+getComputedStyle(b).getPropertyValue("--car");
+  if(!ar||!car||Math.abs(ar/car-1)<.05)return;
+  if(ar<car)b.style.setProperty("--bw",(100*ar/car).toFixed(1));
+  else b.style.setProperty("--bh",(100/ar).toFixed(1));
+}
+function cartPakHTML(item,[slug,lo,hi]){
+  return `<div class="poster cartpak bx bx-${slug}"><div class="n64-flap"></div>`+
+    `<div class="n64-cart cartpak cp-${slug}"><div class="cp-shell"><div class="cp-body"></div><div class="cp-label${item.label?" real":""}">`+
+    `<img loading="lazy" data-id="${item.id}" data-lo="${lo}" data-hi="${hi}" src="${item.label?"/labelart/":"/poster/"}${item.id}" alt="" onload="cartLabelFit(this)" onerror="cartLabelFail(this)">`+
+    `<span>${esc(item.title)}</span></div></div></div>`+
+    `<div class="n64-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
+    `<img loading="lazy" src="/n64front/${item.id}" alt="" onload="boxFit(this)" onerror="this.remove()"></div>`+
+    `<div class="playov"><span>▶</span></div></div>`;
+}
+/* ---- PlayStation jewel cases ---- */
+let jewelWant=null;
+document.addEventListener("click",e=>{
+  // Remember which disc on a shelf card was clicked, for the game page.
+  const c=e.target.closest(".card");if(!c)return;
+  const d=e.target.closest(".jc.multi .jd");
+  jewelWant=d?{id:c.dataset.id,n:+d.dataset.jd}:null;
+},true);
+function jewelDiscs(item){
+  return item.disc_items&&item.disc_items.length?[...item.disc_items].sort((a,b)=>a.n-b.n):[{n:1,id:item.id,path:item.path}];
+}
+function jewelFit(img){const r=img.naturalWidth/img.naturalHeight;if(r<.85||r>1.2)img.classList.add("odd")}
+function jewelDiscFail(img){
+  // No scan of this disc: print the cover on it instead.
+  if(img.classList.contains("cov")){img.remove();return}
+  img.classList.add("cov");img.parentNode.classList.add("made");img.src="/jewel/front/"+img.dataset.id;
+}
+function jewelDiscHTML(item,d){
+  const scan=!!item.label;
+  return `<span class="jw-disc${scan?"":" made"}"><img loading="lazy"${scan?"":` class="cov"`} data-id="${item.id}" src="${scan?"/labelart/"+d.id:"/jewel/front/"+item.id}" alt="" onerror="jewelDiscFail(this)"></span>`;
+}
+function jewelTrayHTML(item,art){
+  return `<div class="jw-tray">${art?`<img loading="lazy" src="/jewel/tray/${item.id}" alt="" onerror="this.remove()">`:""}</div>`;
+}
+function jewelLidHTML(item){
+  return `<div class="jw-lid"><div class="jw-ins"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
+    `<img loading="lazy" src="/jewel/front/${item.id}" alt="" onload="jewelFit(this)" onerror="this.remove()"></div></div>`;
+}
+function jewelPageHTML(item){
+  return `<div class="jw-lid inner"><div class="jw-ins"><img loading="lazy" src="/jewel/page/${item.id}" alt="" onerror="this.remove()"></div></div>`;
+}
+function jewelCardHTML(item){
+  const ds=jewelDiscs(item),n=ds.length,step=n>1?Math.min(38,56/(n-1)):0;
+  return `<div class="poster cartpak jc${n>1?" multi":""}"><div class="jc-case">${jewelTrayHTML(item,true)}`+
+    ds.map((d,i)=>`<div class="jd" data-jd="${d.n}" style="--i:${i}${n>1?`;--x:${(step*(i-(n-1)/2)-4).toFixed(1)}cqw;--y:-34cqw;--k:.6;--r:0deg`:""}">`+
+      jewelDiscHTML(item,d)+(n>1?`<b class="jw-num">${d.n}</b>`:"")+`</div>`).join("")+
+    `<div class="jc-lid">${jewelLidHTML(item)}${jewelPageHTML(item)}</div></div><div class="playov"><span>▶</span></div></div>`;
+}
+function jewelViewHTML(item){
+  // A book: lid, then trays that hold a disc on each side, then the base.
+  const ds=jewelDiscs(item),n=ds.length,L=Math.floor(n/2);
+  const disc=d=>d?`<button class="jv-disc" data-jv="${d.n}" aria-label="${n>1?"Disc "+d.n:"The disc"}">${jewelDiscHTML(item,d)}${n>1?`<b class="jw-num">DISC ${d.n}</b>`:""}</button>`:"";
+  const total=L+1;
+  const z=i=>`--zr:${total-i};--zl:${i+1}`;
+  let h=`<div class="jv-base">${jewelTrayHTML(item,true)}${disc(n%2?ds[n-1]:null)}</div>`;
+  for(let i=L-1;i>=0;i--)h+=`<div class="jv-leaf" data-leaf="${i+1}" style="${z(i+1)}"><div class="jv-face">${jewelTrayHTML(item,false)}${disc(ds[2*i])}</div><div class="jv-face back">${jewelTrayHTML(item,false)}${disc(ds[2*i+1])}</div></div>`;
+  h+=`<div class="jv-leaf jv-lid" data-leaf="0" style="${z(0)}"><div class="jv-face">${jewelLidHTML(item)}</div><div class="jv-face back">${jewelPageHTML(item)}</div></div>`;
+  return `<div class="jv" id="jewelView"><div class="jv-top"><h2>${n>1?n+" discs in this case":"In the case"}</h2><span>Click a disc to take it out</span></div>`+
+    `<div class="jv-stage"><div class="jv-book shut">${h}</div></div>`+
+    `<div class="jv-bar">${n>1?ds.map(d=>`<button class="jv-tab" data-jt="${d.n}">Disc ${d.n}</button>`).join(""):""}`+
+    `<button class="pillbtn" id="jvPlay">▶ Play</button><button class="jv-tab" id="jvShut">Close case</button></div><div class="jv-file" id="jvFile"></div></div>`;
+}
+function bindJewel(item){
+  const root=$("jewelView");if(!root)return;
+  const ds=jewelDiscs(item),n=ds.length,book=root.querySelector(".jv-book");
+  let cur=ds[0],out=false,open=false;
+  const draw=()=>{
+    const k=ds.indexOf(cur),turned=open?1+Math.floor((k+1)/2):0;
+    book.classList.toggle("shut",!open);
+    root.querySelectorAll(".jv-leaf").forEach(l=>l.classList.toggle("turned",+l.dataset.leaf<turned));
+    root.querySelectorAll(".jv-disc").forEach(b=>{
+      const me=+b.dataset.jv===cur.n;b.classList.toggle("out",open&&out&&me);b.tabIndex=open&&me?0:-1});
+    root.querySelectorAll("[data-jt]").forEach(b=>b.classList.toggle("on",open&&+b.dataset.jt===cur.n));
+    $("jvPlay").textContent="▶ Play"+(n>1?" Disc "+cur.n:"");
+    $("jvShut").textContent=open?"Close case":"Open case";
+    $("jvFile").textContent=(cur.path||"").split(String.fromCharCode(92)).pop();
+  };
+  const show=(d,pull)=>{
+    const wait=!open||ds.indexOf(d)!==ds.indexOf(cur);
+    cur=d;open=true;out=false;draw();
+    if(pull)setTimeout(()=>{if(root.isConnected&&cur===d&&open){out=true;draw()}},wait?800:0);
+  };
+  root.querySelectorAll(".jv-disc").forEach(b=>b.onclick=e=>{
+    e.stopPropagation();const d=ds.find(x=>x.n===+b.dataset.jv);
+    if(open&&d===cur){out=!out;draw()}else show(d,true)});
+  root.querySelectorAll("[data-jt]").forEach(b=>b.onclick=()=>show(ds.find(x=>x.n===+b.dataset.jt),true));
+  root.querySelector(".jv-lid").onclick=()=>{if(open){open=false;out=false;draw()}else show(cur,false)};
+  $("jvShut").onclick=()=>{if(open){open=false;out=false;draw()}else show(cur,false)};
+  $("jvPlay").onclick=async()=>{
+    toast("Launching "+item.title+(n>1?" — Disc "+cur.n:"")+"…");
+    const j=await post("/api/launch-game",{id:item.id,path:cur.path});
+    toast(j.ok?("Playing via "+j.emulator):(j.error||"Could not launch that disc"));
+  };
+  draw();
+  const want=jewelWant&&jewelWant.id===item.id?ds.find(d=>d.n===jewelWant.n):null;
+  if(want)setTimeout(()=>{if(root.isConnected)root.scrollIntoView({block:"center",behavior:"smooth"})},250);
+  setTimeout(()=>{if(root.isConnected&&!open)show(want||cur,!!want)},500);
+}
 function gameCardArt(item){
+  const pak=CART_PAKS[item.system];if(pak)return cartPakHTML(item,pak);
+  if(item.system==="PlayStation")return jewelCardHTML(item);
+  if(item.system==="Nintendo 64")return n64BoxHTML(item);
+  if(item.system==="Sega Saturn")return photoCaseHTML(item,"sat","#ececec","LONGBOX");
+  if(item.system==="PlayStation Portable")return photoCaseHTML(item,"psp","#eef0f2","PSP CASE");
+  if(item.system==="Xbox 360")return photoCaseHTML(item,"x360","#dfe8c8","XBOX 360","/front360/"+item.id);
   const ct=caseType(item.system);
   return ct?gameCaseHTML(item,ct):gameBoxHTML(item);
 }
@@ -7378,8 +8149,10 @@ function openDetail(id){
         <button class="circlebtn" id="detailWatch" title="Watchlist">${inList?"✓":"+"}</button>
         <button class="circlebtn" id="detailFolder" title="Open folder">▣</button>
         ${item.kind==="game"?"":`<button class="circlebtn" id="detailExternal" title="External player">↗</button>`}
-       </div></div></div></div></div>
+       </div>${item.kind==="game"&&item.disc_items&&item.disc_items.length>1?`<div class="disc-row"><span>${item.discs} discs — launch:</span>${item.disc_items.map(d=>`<button class="pillbtn" data-discn="${d.n}">Disc ${d.n}</button>`).join("")}</div>`:""}</div></div></div></div>
+   ${item.kind==="game"&&item.system==="PlayStation"?jewelViewHTML(item):""}
    ${item.kind==="game"?`<div class="gameinfo" id="gameInfo"><h2>About this game</h2><div class="loading">Loading game info…</div></div>`:`<div class="gameinfo" id="metaInfo" style="display:none"></div><div class="detail-path">${esc(item.path)}</div>`}${eps}`;
+  bindJewel(item);
   startDetailPreview(item,playPath);
   if(item.kind==="game")loadGameInfo(item);
   else loadMetaInfo(item);
@@ -7402,6 +8175,13 @@ function openDetail(id){
     {id:item.id,kind:item.kind,title:item.title,
      subtitle:item.kind==="show"?"Series · S1 E1":[item.year,item.collection].filter(Boolean).join(" · "),
      badge:item.network||item.studio||"",path:playPath});
+  document.querySelectorAll("[data-discn]").forEach(b=>b.onclick=async()=>{
+    const di=(item.disc_items||[]).find(d=>d.n===+b.dataset.discn);
+    if(!di)return;
+    toast("Launching "+item.title+" — Disc "+di.n+"…");
+    const j=await post("/api/launch-game",{id:item.id,path:di.path});
+    toast(j.ok?("Playing via "+j.emulator):(j.error||"Could not launch that disc"));
+  });
   $("detailWatch").onclick=()=>{toggleWatchlist(item.id);openDetail(item.id)};
   $("detailFolder").onclick=async()=>{
     const j=await post("/api/open-folder",{path:item.folder});
@@ -9031,6 +9811,66 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(data, ctype)
             else:
                 self.send_json({"ok": False, "error": "no cart art"}, 404)
+        elif path.startswith("/cartshell/"):
+            # Blank cartridge photo; the page lays the label over it.
+            slug = unquote(path[len("/cartshell/"):]).split("/")[0]
+            cand = POSTER_DIR / "media" / (slug + ".png")
+            if slug in CART_QUADS and cand.is_file():
+                self.send_bytes(cand.read_bytes(), "image/png")
+            else:
+                self.send_json({"ok": False, "error": "no cart shell"}, 404)
+        elif path.startswith("/casephoto/"):
+            parts = unquote(path[len("/casephoto/"):]).split("/")
+            kind = parts[0] if parts else ""
+            pid = parts[1] if len(parts) > 1 else ""
+            dirs = {"dbl": "dblcache", "n64case": "n64casecache",
+                    "sat": "satcache", "psp": "pspcache",
+                    "x360": "x360cache"}
+            cand = None
+            if kind in dirs and pid:
+                cand = POSTER_DIR / dirs[kind] / (pid + ".png")
+            if cand is not None and cand.is_file():
+                data = cand.read_bytes()
+                ctype = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
+                self.send_bytes(data, ctype)
+            else:
+                self.send_json({"ok": False, "error": "no case photo"}, 404)
+        elif path.startswith("/jewel/"):
+            # PlayStation insert scans: front, back, tray art, booklet page.
+            jp = unquote(path[len("/jewel/"):]).split("/")
+            jk, jid = (jp + ["", ""])[:2]
+            if (jk not in ("front", "back", "tray", "page")
+                    or not find_item(jid)):
+                self.send_json({"ok": False, "error": "no insert scan"}, 404)
+                return
+            cand = POSTER_DIR / "jewel" / ("%s-%s.jpg" % (jid, jk))
+            if cand.is_file():
+                self.send_bytes(cand.read_bytes(), "image/jpeg")
+            elif jk == "front":
+                self.serve_poster(jid)
+            else:
+                self.send_json({"ok": False, "error": "no insert scan"}, 404)
+        elif path.startswith("/n64front/"):
+            # Complete box front when we have one, else the normal cover.
+            nid = unquote(path[len("/n64front/"):]).split("/")[0]
+            cand = POSTER_DIR / "n64front" / (nid + ".png")
+            if not cand.is_file():
+                cand = POSTER_DIR / "boxfront" / (nid + ".png")
+            if find_item(nid) and cand.is_file():
+                self.send_bytes(cand.read_bytes(), "image/png")
+            else:
+                self.serve_poster(nid)
+        elif path.startswith("/front360/"):
+            fid = unquote(path[len("/front360/"):]).split("/")[0]
+            cand = POSTER_DIR / "x360front" / (fid + ".png")
+            if not cand.is_file():
+                cand = GAME_POSTER_DIR / (fid + ".png")
+            if cand.is_file():
+                data = cand.read_bytes()
+                ctype = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
+                self.send_bytes(data, ctype)
+            else:
+                self.send_json({"ok": False, "error": "no front"}, 404)
         elif path.startswith("/vhsart/"):
             vid = unquote(path[len("/vhsart/"):]).split("/")[0]
             art = POSTER_DIR / "vhscache" / (vid + ".png")
@@ -9064,8 +9904,15 @@ class Handler(BaseHTTPRequestHandler):
     def serve_poster(self, item_id_value):
         item = find_item(item_id_value)
         if not item:
-            self.send_json({"ok": False}, 404)
-            return
+            # A merged multi-disc set keeps only its first disc as a
+            # library entry; art requests for the other discs fall back
+            # to the merged entry's art instead of 404ing.
+            _owner = _DISC_OWNER.get(item_id_value)
+            if _owner and _owner != item_id_value:
+                item = find_item(_owner)
+            if not item:
+                self.send_json({"ok": False}, 404)
+                return
         if item.get("kind") == "game":
             art = game_boxart(item)
             if art:
@@ -9376,6 +10223,13 @@ class Handler(BaseHTTPRequestHandler):
             if game is None:
                 self.send_json({"ok": False, "error": "game not in library"}, 400)
                 return
+            if body.get("path") and game.get("disc_items"):
+                # Merged multi-disc entry: launch the requested disc.
+                for _di in game["disc_items"]:
+                    if _di.get("path") == body.get("path"):
+                        game = dict(game)
+                        game["path"] = body["path"]
+                        break
             emu_name, cmd = emulator_for_game(game)
             if not cmd:
                 self.send_json({"ok": False,

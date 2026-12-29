@@ -18,7 +18,9 @@ TommyFlex Media up to v1.0.)
 - **Games** — your game library organized system-first (NES, SNES, Genesis,
   PlayStation, Xbox, Switch, and many more), with box art, cases that open
   to show each system's cartridge/disc/card, and game detail pages with
-  info and screenshots. Each system launches through **your own emulator**
+  info and screenshots. Cartridge games slide out of their boxes, and
+  PlayStation games come in jewel cases that flip open: multi-disc games
+  show every disc you have, numbered, so you can pick which one to play. Each system launches through **your own emulator**
   install — you set the emulator executable and launch arguments per
   system.
 - **Internet Archive** — search and stream video and audio from
@@ -38,6 +40,17 @@ TommyFlex Media up to v1.0.)
 
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
+
+## What's new in 1.5
+
+- Glass-style interface with a cleaner, more readable look
+- Slide-out boxes and labeled cartridges for NES, SNES, N64, Genesis,
+  Game Boy / Color / Advance, DS, 3DS, Switch, and Game Gear
+- PlayStation jewel cases with discs that pop out, and multi-disc games
+  grouped into one case
+
+Version 1.5 is source code only for now; the installer on the Releases
+page is still 1.4.
 
 ## Getting started
 
