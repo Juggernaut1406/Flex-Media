@@ -56,7 +56,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.5"
+VERSION = "1.5.1"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -7236,12 +7236,22 @@ function updateStatus(extra){
     (LIB.scanned_at?` — scanned ${LIB.scanned_at}`:"")+(extra?` · ${extra}`:"");
 }
 async function load(){
+  // Slow first scan: say so instead of showing an empty page.
+  const vh=$("view-home");
+  const slow=setTimeout(()=>{if(vh&&!vh.innerHTML.trim()){
+    vh.innerHTML='<p style="opacity:.75;font-size:18px;padding:40px 8px">Scanning your folders…</p>';vh.classList.add("on")}},500);
   for(let i=0;i<10;i++){
     const r=await fetch("/api/library");LIB=await r.json();
     if(LIB.movies.length||LIB.shows.length||LIB.games.length)break;
+    // Scan finished and found nothing: the library really is empty.
+    try{
+      const st=await (await fetch("/api/status")).json(),c=st.counts||{};
+      if(!st.scanning&&st.scanned_at&&!c.movies&&!c.shows&&!c.games)break;
+    }catch(e){}
     const stEl2=$("status");if(stEl2)stEl2.textContent="Scanning libraries…";
     await new Promise(res=>setTimeout(res,1200));
   }
+  clearTimeout(slow);
   await mergeServerProgress();
   go("home");updateStatus();
 }
