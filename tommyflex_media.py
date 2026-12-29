@@ -13,6 +13,7 @@ scanning. Single instance: re-launching focuses the open window.
 import hashlib
 import importlib
 import json
+import math
 import os
 import random
 import re
@@ -56,7 +57,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.8"
+VERSION = "1.9"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -5463,9 +5464,9 @@ def build_channels():
 
     channels = []
 
-    def add(number, name, pool, mode):
+    def add(number, name, pool, mode, saved=""):
         if pool:
-            channels.append({"number": number, "name": name,
+            channels.append({"number": number, "name": name, "saved": saved,
                              "pool": pool, "mode": mode})
 
     add(2, "Flex TV", all_eps, "shuffle")
@@ -5489,6 +5490,18 @@ def build_channels():
                 for e in show.get("episodes", [])]
         add(number, show["title"], pool, "marathon")
         number += 1
+    # Titles saved from the Internet Archive: films share one channel,
+    # every show gets its own.
+    kept = [r for r in ia_saved() if r.get("tv", True)]
+    films = [r for r in kept if r.get("kind") == "movie"]
+    add(9, "Saved Movies", [p for r in films for p in ia_programs(r)],
+        "shuffle")
+    for row in sorted((r for r in kept if r.get("kind") != "movie"),
+                      key=lambda r: r["channel"]):
+        add(max(row["channel"], number), row["title"], ia_programs(row),
+            "marathon", row["id"])
+        number = max(row["channel"], number) + 1
+    channels.sort(key=lambda c: c["number"])
     return channels
 
 
@@ -5554,7 +5567,7 @@ def tv_guide():
         idx = programs.index(now_prog) if now_prog in programs else -1
         channels.append({
             "number": channel["number"], "name": channel["name"],
-            "programs": programs, "now": now_prog,
+            "saved": channel["saved"], "programs": programs, "now": now_prog,
             "next": programs[idx + 1] if 0 <= idx + 1 < len(programs) else None,
         })
     return {"now": now, "window_start": window_start,
@@ -5642,6 +5655,11 @@ def stream_command(path, offset, transcode, audio_index=None, soft=False,
            "-fflags", "+igndts"]
     if offset and offset > 1:
         cmd += ["-ss", "%.1f" % offset]
+    if ia_stream_url(path):     # over the internet: ride out hiccups
+        # The Archive sometimes leaves a connection hanging: try again soon.
+        cmd += ["-reconnect", "1", "-reconnect_streamed", "1",
+                "-reconnect_on_network_error", "1",
+                "-reconnect_delay_max", "2", "-rw_timeout", "4000000"]
     cmd += ["-i", str(path), "-map", "0:v:0"]
     if preview:
         pass  # hover preview is muted: no audio track at all
@@ -6047,6 +6065,20 @@ nav button.active .navicon{transform:scale(1.05);border-color:var(--g1);box-shad
 .podep{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
 .podep b{flex:1;min-width:0;font-weight:600}
 .podep span{color:var(--muted);font-size:13px;white-space:nowrap}
+.iafilter .glassbtn{background:var(--card);color:var(--text);border-color:var(--line)}
+#iaSearch{padding-left:16px}
+#iaSavedCount{opacity:.7;margin-left:3px}
+.iasave{position:absolute;right:8px;top:8px;z-index:4;width:44px;height:44px;border-radius:14px;border:1px solid rgba(255,255,255,.28);background:rgba(16,17,20,.78);color:#fff;display:grid;place-items:center;cursor:pointer}
+.iasave svg{width:24px;height:24px}.iasave:hover{background:rgba(40,42,48,.94)}
+.iasave.on{background:#f4f5f7;color:#111;border-color:#fff}.iasave:disabled{opacity:.5}
+.iaacts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.iaacts .pillbtn,.iaacts .glassbtn{margin:0;min-height:46px}
+.iaacts .glassbtn{background:var(--card);color:var(--text);border-color:var(--line)}
+.iafilter .iasort{margin-left:auto}
+.iafilter select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px}
+.iafilter select option{background:var(--panel);color:var(--text)}
+.iaevery{background:none;border:0;padding:6px 4px;color:var(--text);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.iaseason{margin:18px 0 4px;font-size:16px}
 .iafile{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
 .iafile b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .iafile span{color:var(--muted);font-size:13px;white-space:nowrap}
@@ -8741,7 +8773,11 @@ function leaveDetail(item){
   if(item.kind==="game"&&item.system)setFilter("system",item.system,"games");
   else go(item.kind==="movie"?"movies":item.kind==="show"?"shows":"games");
 }
-function leaveFull(){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+let winFull=false;   // the app window itself is full screen
+function leaveFull(){
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  if(winFull){winFull=false;post("/api/window/fullscreen",{on:false}).catch(()=>{})}
+}
 function go(next,keepFilter){
   leaveFull();
   leavePlace();
@@ -8784,7 +8820,7 @@ function featuredMovie(){
 function featuredItems(){
   const day=Math.floor(Date.now()/86400000);
   const pools=[["movie",LIB.movies],["show",LIB.shows],["game",LIB.games]]
-    .filter(([,l])=>l&&l.length);
+    .filter(([k,l])=>l&&l.length&&sectionOn(k+"s"));
   const out=[],seen=new Set();
   let round=0;
   while(out.length<8&&pools.length&&round<40){
@@ -8895,7 +8931,7 @@ function studioEntries(kind){
   return [...byName.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
 }
 function continueHTML(kind){
-  const list=continueList.filter(c=>!kind||c.kind===kind).slice(0,12);
+  const list=continueList.filter(c=>(!kind||c.kind===kind)&&sectionOn(c.kind==="movie"?"movies":["show","episode"].includes(c.kind)?"shows":"home")).slice(0,12);
   if(!list.length)return "";
   return `<div class="rowhead"><h2>Continue watching</h2></div>`+rowWrap(list.map(c=>`
     <div class="contcard" data-cont="${esc(c.path)}" data-id="${c.id||""}">
@@ -9136,11 +9172,11 @@ async function renderHome(){
   const totalLib=(LIB.movies||[]).length+(LIB.shows||[]).length+(LIB.games||[]).length;
   const welcome=totalLib?"":`<div class="setupcard"><h1>Welcome to Flex Media</h1><p>Your library is empty. Point the app at your own folders \u2014 Movies, TV Shows and Games (ROMs sorted into one folder per system) \u2014 and set your own emulator for each game system.</p><button class="pillbtn" id="setupGo">Open Settings</button></div>`;
   let tvCards="";
-  try{
+  if(sectionOn("tv"))try{
     const guide=await (await fetch("/api/tv/guide")).json();
     tvCards=guide.channels.slice(0,10).map(ch=>ch.now?`<div class="card" data-channel="${ch.number}">
       <div class="poster"><div class="ph"><b>${ch.number}</b><span>${esc(ch.name)}</span></div>
-      <img loading="lazy" src="/poster/${ch.now.poster_id}" alt="" onerror="this.remove()">
+      <img loading="lazy" src="${ch.now.thumb?esc(ch.now.thumb):"/poster/"+ch.now.poster_id}" alt="" onerror="this.remove()">
       <div class="playov"><span>▶</span></div></div>
       <h3>${esc(ch.now.title)}</h3><p>CH ${ch.number} · ${esc(ch.name)} · now</p></div>`:"").join("");
   }catch(e){}
@@ -9156,20 +9192,27 @@ async function renderHome(){
       <button class="ghostbtn slideInfo" data-fi="${fi}">More info</button></div></div>`;}).join("")}</div>${feats.length>1?`<button class="hero-arrow prev" id="heroPrev" aria-label="Previous featured">‹</button><button class="hero-arrow next" id="heroNext" aria-label="Next featured">›</button><div class="hero-dots" id="heroDots">${feats.map((_,fi)=>`<button data-slide="${fi}" aria-label="Featured ${fi+1}"></button>`).join("")}</div>`:""}</div>`:"")+
     (tvCards?`<div class="rowhead"><h2>On TV now</h2><button data-go="tv">Open guide</button></div>
       <div class="row" id="tvRow">${tvCards}</div>`:"")+
-    continueHTML("")+collectionsHTML()+genresHTML("shows")+studiosHTML("shows")+
-    [["movies","Movies"],["shows","Shows"],["games","Games"]].map(([k,label])=>{
+    continueHTML("")+(sectionOn("movies")?collectionsHTML():"")+(sectionOn("shows")?genresHTML("shows")+studiosHTML("shows"):"")+
+    (sectionOn("archive")&&iaSaved.length?`<div class="rowhead"><h2>Saved from the Internet Archive</h2><button id="homeSaved">See all ${iaSaved.length}</button></div>
+      <div class="row" id="iaRow">${iaSaved.slice(0,18).map(iaCardHTML).join("")}</div>`:"")+
+    [["movies","Movies"],["shows","Shows"],["games","Games"]].filter(([k])=>sectionOn(k)).map(([k,label])=>{
       let sample=LIB[k].slice(0,18);
       if(k==="games"){const seen=new Set();sample=[];
         for(const g of LIB.games){if(!seen.has(g.system)){seen.add(g.system);sample.push(g)}
           if(sample.length>=18)break}}
       return `<div class="rowhead"><h2>${label}</h2><button data-go="${k}">See all ${LIB[k].length.toLocaleString()}</button></div>
        <div class="row">${sample.map(cardHTML).join("")}</div>`}).join("");
+  if(!$("view-home").textContent.trim())$("view-home").innerHTML=`<p class="iap" style="padding:32px 8px">Everything is hidden from Home. You can turn sections back on in Settings, under Sections.</p>`;
   bindCards($("view-home"));bindRowBtns($("view-home"));bindContinue($("view-home"));
   const sg=$("setupGo");if(sg)sg.onclick=()=>go("settings");
   document.querySelectorAll("#view-home [data-collection]").forEach(t=>t.onclick=()=>setFilter("collection",t.dataset.collection,"movies"));
   document.querySelectorAll("#view-home [data-genre]").forEach(t=>t.onclick=()=>setFilter("genre",t.dataset.genre,"shows"));
   document.querySelectorAll("#view-home [data-studio]").forEach(t=>t.onclick=()=>setFilter(t.dataset.studioType,t.dataset.studio,"shows"));
   document.querySelectorAll("[data-go]").forEach(b=>b.onclick=e=>{e.stopPropagation();go(b.dataset.go)});
+  const showSaved=()=>{iaMedia="video";iaKind="saved";iaItem=null;go("archive")};
+  if($("homeSaved"))$("homeSaved").onclick=showSaved;
+  document.querySelectorAll("#iaRow [data-ia]").forEach(c=>c.onclick=()=>{showSaved();iaOpenItem(c.dataset.ia)});
+  document.querySelectorAll("#iaRow .iasave").forEach(b=>b.remove());
   document.querySelectorAll("#tvRow .card").forEach(c=>c.onclick=()=>{pendingChannel=+c.dataset.channel;go("tv")});
   if(feats.length){
     document.querySelectorAll("#view-home .hero[data-slide]").forEach(sl=>{
@@ -9567,6 +9610,76 @@ function renderLibrary(){
 $("more").onclick=()=>{shown+=240;renderLibrary()};
 // ------------------------------------------------------- internet archive
 let iaResults=[],iaItem=null,iaQuery="",iaSearched=false,iaMedia="video";
+let iaKind="all",iaSort="best",iaInfo=null,iaRun=0,iaAllFiles=false;
+let iaSaved=[];
+const iaKept=id=>iaSaved.find(r=>r.id===id);
+async function iaLoadSaved(){
+  try{const j=await (await fetch("/api/ia/saved")).json();if(j.ok)iaSaved=j.saved}catch(e){}
+}
+iaLoadSaved().then(()=>{if(view==="archive"&&!iaItem&&!iaResults.length&&!iaSearched)renderArchive();else if(view==="home"&&iaSaved.length&&LIB.scanned_at)redrawHere()});
+async function iaSave(id,on,tv){
+  const j=await post("/api/ia/saved",{id:id,on:on,tv:tv}).catch(()=>null);
+  if(!j||!j.ok){toast((j&&j.error)||"Could not save that. Try again.");return false}
+  iaSaved=j.saved;tvGuide=null;
+  return true;
+}
+function iaChannelOf(r){return r.kind==="movie"?"the Saved Movies channel":"its own channel"}
+function iaPaintSaved(){
+  document.querySelectorAll("#view-archive [data-iasave]").forEach(b=>{
+    const on=!!iaKept(b.dataset.iasave);
+    b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);
+    b.title=on?"Remove from saved":"Save";b.innerHTML=IC(on?"check":"plus");
+  });
+  const c=$("iaSavedCount");if(c)c.textContent=iaSaved.length||"";
+}
+function iaSavedHTML(){
+  return iaSaved.length?`<h2 class="gridtitle" style="display:block">Saved \u00b7 ${iaSaved.length}</h2>
+    <p class="iap">Saved movies and shows also play on Live TV. Open one to turn that off.</p>
+    <div class="grid">${iaSaved.map(iaCardHTML).join("")}</div>`
+    :`<p class="iap">Nothing saved yet. Search for a movie or show and press + on it to keep it here and add it to Live TV.</p>`;
+}
+const iaSmart=()=>iaMedia==="video"&&iaKind!=="every"&&iaKind!=="saved";
+function iaTime(n){
+  n=Math.round((n||0)/60);if(!n)return "";
+  return n<60?`${n} min`:`${Math.floor(n/60)}h ${n%60}m`;
+}
+function iaWhat(r){
+  if(r.kind==="show")return `${r.count} episode${r.count===1?"":"s"}`;
+  if(r.kind==="episode")return ["Single episode",iaTime(r.length)].filter(Boolean).join(" \u00b7 ");
+  if(r.kind==="movie")return r.count>1?`${r.count} movies`:["Movie",iaTime(r.length)].filter(Boolean).join(" \u00b7 ");
+  return "";
+}
+function iaResultsHTML(){
+  const n=iaResults.length,more=iaInfo&&iaInfo.waiting;
+  const every=iaSmart()&&iaInfo&&iaInfo.hidden?` <button class="iaevery" id="iaEvery">See everything</button>`:"";
+  if(!n)return more?`<p class="iap" aria-live="polite">Still checking what\u2019s in these\u2026</p>`:
+    `<p class="iap">${iaSmart()&&iaInfo&&iaInfo.hidden?`No ${iaKind==="movies"?"whole movies":iaKind==="shows"?"shows with episodes":"whole movies or shows"} found for \u201c${esc(iaQuery)}\u201d.${every}`
+      :`Nothing found for \u201c${esc(iaQuery)}\u201d. Try a different title or check the spelling.`}</p>`;
+  return `<h2 class="gridtitle" style="display:block">${n} result${n===1?"":"s"} \u2014 streaming from archive.org</h2>
+    ${iaSmart()?`<p class="iap" aria-live="polite">${more?"Still finding more\u2026":iaInfo&&iaInfo.hidden?`Left out ${iaInfo.hidden} clips, trailers, repeats and other extras.${every}`:""}</p>`:""}
+    <div class="grid">${iaResults.map(iaCardHTML).join("")}</div>`;
+}
+function iaBindResults(){
+  $("iaBody").querySelectorAll("[data-ia]").forEach(c=>c.onclick=()=>iaOpenItem(c.dataset.ia));
+  $("iaBody").querySelectorAll("[data-iasave]").forEach(b=>b.onclick=async e=>{
+    e.stopPropagation();if(b.disabled)return;
+    const id=b.dataset.iasave,on=!iaKept(id);b.disabled=true;
+    const done=await iaSave(id,on);b.disabled=false;if(!done)return;
+    toast(on?"Saved. It\u2019s on Live TV too":"Removed from saved");
+    if(iaKind==="saved"&&view==="archive"&&!iaItem)renderArchive();else iaPaintSaved()});
+  const e=$("iaEvery");if(e)e.onclick=()=>{iaKind="every";iaAgain()};
+}
+function iaFilesHTML(it){
+  const vids=iaAllFiles?[]:(it.videos||[]);
+  if(!vids.length)return "";
+  const row=(v,i)=>`<div class="iafile"><b title="${esc(v.name)}">${esc(v.title)}</b><span>${esc(iaTime(v.length))}</span><span>${esc(iaFmtSize(v.size))}</span><button class="glassbtn iaVid" data-i="${i}" aria-label="Play ${esc(v.title)}">\u25b6 Play</button></div>`;
+  const seasons=new Set(vids.map(v=>v.season));let last,html="";
+  vids.forEach((v,i)=>{
+    if(seasons.size>1&&v.season!==last){last=v.season;
+      html+=`<h4 class="iaseason">${v.season==null?"Other videos":v.season===0?"Specials":"Season "+v.season}</h4>`}
+    html+=row(v,i)});
+  return html;
+}
 function iaFmtSize(n){
   if(!n)return "";
   const u=["B","KB","MB","GB"];let i=0,x=n;
@@ -9575,8 +9688,8 @@ function iaFmtSize(n){
 }
 function iaCardHTML(r){
   return `<div class="card" data-ia="${esc(r.id)}"><div class="poster"><div class="ph"><b>${esc(initials(r.title))}</b><span>${esc(r.title)}</span></div>`+
-    `<img loading="lazy" src="${esc(r.thumb)}" alt="" onerror="this.remove()"><div class="playov"><span>\u25b6</span></div></div>
-    <h3>${esc(r.title)}</h3><p>${esc(r.year||"Internet Archive")}</p></div>`;
+    `<img loading="lazy" src="${esc(r.thumb)}" alt="" onerror="this.remove()"><div class="playov"><span>\u25b6</span></div>${iaMedia==="video"?`<button class="iasave ${iaKept(r.id)?"on":""}" data-iasave="${esc(r.id)}" aria-pressed="${!!iaKept(r.id)}" aria-label="Save ${esc(r.title)}" title="${iaKept(r.id)?"Remove from saved":"Save"}">${IC(iaKept(r.id)?"check":"plus")}</button>`:""}</div>
+    <h3>${esc(r.title)}</h3><p>${esc([iaWhat(r),r.year].filter(Boolean).join(" \u00b7 ")||"Internet Archive")}</p></div>`;
 }
 function renderArchive(){
   const sec=$("view-archive");
@@ -9587,26 +9700,30 @@ function renderArchive(){
     <div class="iadetail"><img src="${esc(it.thumb)}" alt="" onerror="this.style.display='none'">
     <div class="iameta"><h2 style="margin:4px 0 8px">${esc(it.title)}</h2>
     <p>${esc([it.year,it.creator].filter(Boolean).join(" \u00b7 "))}</p>
+    ${iaMedia==="video"&&(it.videos||[]).length?`<div class="iaacts"><button class="pillbtn" id="iaKeep">${IC(iaKept(it.id)?"check":"plus")}${iaKept(it.id)?"Saved":"Save"}</button>${iaKept(it.id)?`<button class="glassbtn" id="iaTv" aria-pressed="${iaKept(it.id).tv!==false}">${iaKept(it.id).tv!==false?"On Live TV":"Not on Live TV"}</button>${iaKept(it.id).tv!==false?`<button class="glassbtn" id="iaWatch">Watch on Live TV</button>`:""}`:""}</div>`:""}
     <p class="iap">${esc(it.description||"")}</p></div></div>
-    <h3 style="margin:16px 0 6px">${iaMedia==="audio"?"Audio files":"Files"} \u2014 pick one to play</h3>`+
-    (it.files.length?it.files.map((f,i)=>`<div class="iafile"><b title="${esc(f.name)}">${esc(f.name)}</b><span>${esc(f.format||"")}</span><span>${esc(iaFmtSize(f.size))}</span><button class="glassbtn iaPlay" data-i="${i}">\u25b6 Play</button></div>`).join("")
+    <h3 style="margin:16px 0 6px">${iaMedia==="audio"?"Audio files":iaFilesHTML(it)?(it.videos.length>1?`${it.videos.length} videos`:"Video"):"Files"} \u2014 pick one to play</h3>`+
+    ((it.videos||[]).length&&it.files.length>it.videos.length?`<button class="iaevery" id="iaAllFiles">${iaAllFiles?"Show one of each":"Show every file and format"}</button>`:"")+
+    (iaFilesHTML(it)?iaFilesHTML(it):it.files.length?it.files.map((f,i)=>`<div class="iafile"><b title="${esc(f.name)}">${esc(f.name)}</b><span>${esc(f.format||"")}</span><span>${esc(iaFmtSize(f.size))}</span><button class="glassbtn iaPlay" data-i="${i}">\u25b6 Play</button></div>`).join("")
       :`<p class="iap">No playable ${iaMedia==="audio"?"audio":"video"} files were listed for this item.</p>`);
-  }else if(iaResults.length){
-    body=`<h2 class="gridtitle" style="display:block">${iaResults.length} result${iaResults.length===1?"":"s"} \u2014 streaming from archive.org</h2>
-    <div class="grid">${iaResults.map(iaCardHTML).join("")}</div>`;
-  }else if(iaSearched){
-    body=`<p class="iap">Nothing found for \u201c${esc(iaQuery)}\u201d. Try a different title or check the spelling.</p>`;
+  }else if(iaKind==="saved"&&iaMedia==="video"){
+    body=iaSavedHTML();
+  }else if(iaSearched||iaResults.length){
+    body=iaResultsHTML();
   }else{
-    body=`<p class="iap">Type a title above and hit Search. Good starters: classic cartoons, \u201cNight of the Living Dead\u201d, old sci-fi and serials \u2014 most of it is public domain.</p>`;
+    body=`<p class="iap">Type a title above and hit Search. Good starters: classic cartoons, \u201cNight of the Living Dead\u201d, old sci-fi and serials \u2014 most of it is public domain.</p>`+(iaSaved.length&&iaMedia==="video"?iaSavedHTML():"");
   }
   sec.innerHTML=`
    <div class="libhead"><h1>Internet Archive</h1></div>
-   <div class="svcbar"><span class="svcbarlabel">Media</span>
-   <button class="glassbtn ${iaMedia==="video"?"on":""}" data-iamedia="video" style="background:var(--card);color:var(--text);border-color:var(--line)">Video</button>
-   <button class="glassbtn ${iaMedia==="audio"?"on":""}" data-iamedia="audio" style="background:var(--card);color:var(--text);border-color:var(--line)">Audio &amp; Audiobooks</button></div>
+   <div class="svcbar iafilter"><span class="svcbarlabel">Media</span>
+   <button class="glassbtn ${iaMedia==="video"?"on":""}" data-iamedia="video" aria-pressed="${iaMedia==="video"}">Video</button>
+   <button class="glassbtn ${iaMedia==="audio"?"on":""}" data-iamedia="audio" aria-pressed="${iaMedia==="audio"}">Audio &amp; Audiobooks</button></div>
+   ${iaMedia==="video"?`<div class="svcbar iafilter"><span class="svcbarlabel">Show</span>
+   ${[["all","Movies &amp; shows"],["movies","Movies"],["shows","TV shows"],["every","Everything"],["saved","Saved"]].map(([k,l])=>`<button class="glassbtn ${iaKind===k?"on":""}" data-iakind="${k}" aria-pressed="${iaKind===k}">${l}${k==="saved"?` <span id="iaSavedCount">${iaSaved.length||""}</span>`:""}</button>`).join("")}
+   ${iaSmart()?`<label class="svcbarlabel iasort" for="iaSort">Sort</label><select id="iaSort">${[["best","Best match"],["new","Newest release"],["added","Recently added"]].map(([k,l])=>`<option value="${k}" ${iaSort===k?"selected":""}>${l}</option>`).join("")}</select>`:""}</div>`:""}
    <p class="iap">${iaMedia==="audio"
      ?"Search free audiobooks, old-time radio, music and spoken-word audio on the Internet Archive and stream them right here. Nothing is downloaded to your PC."
-     :"Search millions of free movies, cartoons, TV shows and more on the Internet Archive and stream them right here. Nothing is downloaded to your PC."}</p>
+     :iaSmart()?"Finds whole movies and shows with episodes on the Internet Archive, and skips clips, trailers and other extras. Nothing is downloaded to your PC.":"Search millions of free movies, cartoons, TV shows and more on the Internet Archive and stream them right here. Nothing is downloaded to your PC."}</p>
    <div class="gamesearch"><input type="search" id="iaSearch" placeholder="Search the Internet Archive" value="${esc(iaQuery)}">
    <button class="glassbtn" id="iaGo" style="background:var(--card);color:var(--text);border-color:var(--line)">Search</button></div>
    <div id="iaBody">${body}</div>`;
@@ -9614,30 +9731,64 @@ function renderArchive(){
   $("iaGo").onclick=iaDoSearch;
   sec.querySelectorAll("[data-iamedia]").forEach(b=>b.onclick=()=>{
     if(iaMedia!==b.dataset.iamedia){iaMedia=b.dataset.iamedia;
-      iaItem=null;iaResults=[];iaSearched=false;renderArchive()}});
+      iaRun++;iaItem=null;iaResults=[];iaSearched=false;renderArchive()}});
+  sec.querySelectorAll("[data-iakind]").forEach(b=>b.onclick=()=>{
+    if(iaKind!==b.dataset.iakind){iaKind=b.dataset.iakind;iaAgain()}});
+  if($("iaSort"))$("iaSort").onchange=e=>{iaSort=e.target.value;iaAgain()};
+  if($("iaAllFiles"))$("iaAllFiles").onclick=()=>{iaAllFiles=!iaAllFiles;renderArchive()};
   input.addEventListener("keydown",e=>{if(e.key==="Enter")iaDoSearch()});
+  if($("iaKeep"))$("iaKeep").onclick=async()=>{const it=iaItem,on=!iaKept(it.id);$("iaKeep").disabled=true;
+    if(await iaSave(it.id,on))toast(on?`Saved. It\u2019s on ${iaChannelOf(iaKept(it.id))} on Live TV`:"Removed from saved");
+    if(view==="archive"&&iaItem===it)renderArchive()};
+  if($("iaTv"))$("iaTv").onclick=async()=>{const it=iaItem,on=iaKept(it.id).tv===false;
+    if(await iaSave(it.id,true,on))toast(on?"Added to Live TV":"Taken off Live TV");
+    if(view==="archive"&&iaItem===it)renderArchive()};
+  if($("iaWatch"))$("iaWatch").onclick=async()=>{const r=iaKept(iaItem.id);
+    pendingChannel=r.kind==="movie"?9:r.channel;
+    try{await fetchGuide();const c=tvGuide.channels.find(c=>c.saved===r.id);if(c)pendingChannel=c.number}catch(e){}
+    go("tv")};
   const back=$("iaBack");
   if(back)back.onclick=()=>{leavePlace();iaItem=null;renderArchive();landPlace()};
-  sec.querySelectorAll("[data-ia]").forEach(c=>c.onclick=()=>iaOpenItem(c.dataset.ia));
+  if(!iaItem)iaBindResults();
+  sec.querySelectorAll(".iaVid").forEach(b=>b.onclick=()=>{
+    const v=iaItem.videos[+b.dataset.i];
+    if(v)playRemote(v.url,iaItem.title,v.title)});
   sec.querySelectorAll(".iaPlay").forEach(b=>b.onclick=()=>{
     const f=iaItem.files[+b.dataset.i];
     if(f)playRemote(f.url,iaItem.title,f.name)});
 }
+// Same words, different buttons: search again if there was a search.
+function iaAgain(){
+  const q=($("iaSearch")&&$("iaSearch").value||iaQuery).trim();
+  if(iaKind==="saved"){iaItem=null;iaRun++;renderArchive();return}
+  iaQuery=q;iaItem=null;iaResults=[];iaInfo=null;iaRun++;
+  if(!q)iaSearched=false;
+  renderArchive();
+  if(q)iaDoSearch();
+}
 async function iaDoSearch(){
-  const input=$("iaSearch");
+  const input=$("iaSearch"),run=++iaRun;
   iaQuery=(input.value||"").trim();
   if(!iaQuery){toast("Type something to search for");return}
-  iaItem=null;iaSearched=true;
-  $("iaBody").innerHTML=`<p class="iap">Searching the Internet Archive\u2026</p>`;
-  let j=null;
-  try{j=await (await fetch("/api/ia/search?q="+encodeURIComponent(iaQuery)+"&media="+iaMedia)).json()}catch(e){}
-  if(!j||!j.ok){iaResults=[];
-    $("iaBody").innerHTML=`<p class="iap">${esc((j&&j.error)||"Search failed. Check your internet connection and try again.")}</p>`;return}
-  iaResults=j.results||[];
-  PLACES.delete("archive|");
-  renderArchive();
-  const ni=$("iaSearch");
-  if(ni){ni.focus();try{ni.setSelectionRange(ni.value.length,ni.value.length)}catch(e){}}
+  if(iaKind==="saved"){iaKind="all";renderArchive();$("iaSearch").value=iaQuery}
+  iaItem=null;iaSearched=true;iaResults=[];iaInfo={waiting:1};
+  $("iaBody").innerHTML=`<p class="iap" aria-live="polite">Searching the Internet Archive\u2026</p>`;
+  const url="/api/ia/search?q="+encodeURIComponent(iaQuery)+"&media="+iaMedia+(iaSmart()?`&kind=${iaKind}&sort=${iaSort}`:"");
+  for(let look=0;look<9;look++){
+    let j=null;
+    try{j=await (await fetch(url+(look?"&again=1":""))).json()}catch(e){}
+    if(run!==iaRun)return;
+    if(!j||!j.ok){
+      if(look){iaInfo.waiting=0;break}
+      iaSearched=false;iaInfo=null;
+      if(view==="archive"&&$("iaBody"))$("iaBody").innerHTML=`<p class="iap">${esc((j&&j.error)||"Search failed. Check your internet connection and try again.")}</p>`;return}
+    const same=look&&(j.results||[]).length===iaResults.length;
+    iaResults=j.results||[];iaInfo={hidden:j.hidden||0,waiting:look<8?j.waiting||0:0};
+    if(!look)PLACES.delete("archive|");
+    if(view==="archive"&&!iaItem&&$("iaBody")&&!(same&&iaInfo.waiting)){
+      $("iaBody").innerHTML=iaResultsHTML();iaBindResults()}
+    if(!iaInfo.waiting)break;
+  }
 }
 async function iaOpenItem(id){
   const iaY=window.scrollY,iaKey=placeNow&&placeNow.key;
@@ -9647,7 +9798,7 @@ async function iaOpenItem(id){
   if(!j||!j.ok){toast((j&&j.error)||"Could not load that item");renderArchive();return}
   if(view!=="archive"){iaItem=j;return}
   leavePlace();if(iaKey)PLACES.get(iaKey).y=iaY;
-  iaItem=j;renderArchive();landPlace();
+  iaAllFiles=false;iaItem=j;renderArchive();landPlace();
 }
 async function playRemote(url,title,subtitle,badge,kind){
   stopDetailPreview();stopPreview();
@@ -9842,12 +9993,11 @@ async function renderSettings(){
       <div class="setbtns"><button id="refetchPosters">Fetch missing posters &amp; box art</button>
       <button id="clearPosters">Clear poster cache</button></div>
     </div>
-    </div><div class="setpanel" data-panel="sections"><div class="setcard"><h2>Sidebar sections</h2>
-      <p>Show or hide sections in the sidebar. Turning one off only hides it
-      here — its library, files and settings stay exactly as they are, and
+    </div><div class="setpanel" data-panel="sections"><div class="setcard"><h2>Sections</h2>
+      <p>Show or hide sections in the sidebar and on the Home page. Turning one off only hides it — its library, files and settings stay exactly as they are, and
       you can turn it back on any time.</p>
       <div class="twocol">${[["home","Home"],["tv","Live TV"],["movies","Movies"],["shows","TV Shows"],["games","Games"],["archive","Internet Archive"],["music","Music"],["musicvid","Music Videos"],["audiobooks","Audiobooks"],["podcasts","Podcasts"],["books","Books"],["gallery","Gallery"],["verticals","Verticals"],["watchlist","Watchlist"]].map(([k,label])=>
-        `<div class="toggle"><span>${label}</span><button class="sectoggle ${(cfg.sections||{})[k]!==false?"on":""}" data-section="${k}" aria-label="Show ${label}"><i></i></button></div>`).join("")}</div>
+        `<div class="toggle"><span>${label}</span><button class="sectoggle ${(cfg.sections||{})[k]!==false?"on":""}" data-section="${k}" role="switch" aria-checked="${(cfg.sections||{})[k]!==false}" aria-label="Show ${label}"><i></i></button></div>`).join("")}</div>
     </div>
     </div><div class="setpanel" data-panel="tv"><div class="setcard"><h2>Flex TV</h2>
       <p>Live-TV style channels built from your own library.</p>
@@ -10051,14 +10201,14 @@ async function renderSettings(){
       },700);
     }};
   document.querySelectorAll(".sectoggle").forEach(b=>b.onclick=async()=>{
-    b.classList.toggle("on");
+    b.classList.toggle("on");b.setAttribute("aria-checked",b.classList.contains("on"));
     const sections={};
     document.querySelectorAll(".sectoggle").forEach(x=>
       sections[x.dataset.section]=x.classList.contains("on"));
     SECTIONS=sections;APP_CONFIG.sections=sections;
     const j=await post("/api/config",{sections:sections});
     renderNav();
-    toast(j.ok?"Sidebar sections saved":"Could not save sections")});
+    toast(j.ok?(b.classList.contains("on")?"Showing ":"Hiding ")+b.getAttribute("aria-label").replace("Show ",""):"Could not save sections")});
   document.querySelectorAll(".autotoggle").forEach(b=>b.onclick=async()=>{
     b.classList.toggle("on");
     const auto={};
@@ -10437,7 +10587,7 @@ async function playInWindow(path,title,t,entry){
 function closePlayer(){
   savePlayerProgress(true);hideUpNext();closeMenus();playerRemote=null;
   const v=$("playerVideo");clearSubtitleTracks(v,"playerSubs");v.pause();v.removeAttribute("src");v.load();
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  leaveFull();
   $("playerOverlay").classList.remove("open","hide-ui");
   playerPath=null;
   if(view==="detail"&&detailItem)
@@ -10458,8 +10608,12 @@ $("playerMute").onclick=()=>{const v=$("playerVideo");v.muted=!v.muted;updateVol
 $("playerVol").addEventListener("input",e=>{
   const v=$("playerVideo");v.volume=+e.target.value;v.muted=v.volume===0;updateVolumeUI()});
 $("playerFull").onclick=async()=>{
-  try{const j=await post("/api/window/fullscreen");
-    if(j.ok){showPlayerUI();return}}catch(e){}
+  if(document.fullscreenElement){leaveFull();showPlayerUI();return}
+  const on=!winFull;
+  try{const j=await post("/api/window/fullscreen",{on:on});
+    if(j.ok){winFull=on;
+      if(on&&!$("playerOverlay").classList.contains("open"))leaveFull();   // closed meanwhile
+      showPlayerUI();return}}catch(e){}
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   else $("playerOverlay").requestFullscreen().catch(()=>toast("Fullscreen unavailable"))};
 $("playerSettingsBtn").onclick=e=>{e.stopPropagation();toggleMenu("settingsMenu")};
@@ -10687,7 +10841,9 @@ function openDetail(id){
 }
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){
-    if($("playerOverlay").classList.contains("open"))closePlayer();
+    // first Esc leaves full screen, the next one closes the video
+    if(winFull){leaveFull();showPlayerUI()}
+    else if($("playerOverlay").classList.contains("open"))closePlayer();
     else if(view==="detail"&&detailItem)leaveDetail(detailItem);
   }
 });
@@ -11254,8 +11410,11 @@ def take_screenshot():
 
 
 _fs_saved = {}
-def toggle_window_fullscreen():
-    """Native fullscreen through the WinForms form on its GUI thread."""
+def toggle_window_fullscreen(want=None):
+    """Native fullscreen through the WinForms form on its GUI thread.
+    want=True/False asks for that state; None flips it."""
+    if want is not None and bool(want) == bool(globals().get("_fullscreen")):
+        return True
     try:
         form = _window.native
         from System import Action
@@ -11263,6 +11422,9 @@ def toggle_window_fullscreen():
         entering = not globals().get("_fullscreen")
         def apply():
             try:
+                # Set first, so the full-screen size is never remembered
+                # as the window's normal size.
+                globals()["_fullscreen"] = entering
                 if entering:
                     b = form.Bounds
                     _fs_saved["bounds"] = (b.X, b.Y, b.Width, b.Height)
@@ -11273,7 +11435,6 @@ def toggle_window_fullscreen():
                     form.FormBorderStyle = FormBorderStyle.Sizable
                     x, y, w, h = _fs_saved.get("bounds", (522, 30, 1306, 1173))
                     form.SetBounds(x, y, w, h)
-                globals()["_fullscreen"] = entering
                 log("fullscreen %s" % ("on" if entering else "off"))
             except Exception as exc:
                 log("fullscreen apply failed: %r" % exc)
@@ -11696,6 +11857,365 @@ def ia_search(query, media="video"):
                                                       len(results))}
 
 
+# --- sorting real movies and episodes from everything else ---------------
+IA_JUNK_TITLE = re.compile(
+    r"\b(trailers?|teasers?|commercials?|promos?|bumpers?|adverts?|ads|"
+    r"openings?|endings?|intros?|outros?|credits|clips?|scenes?|bloopers|"
+    r"outtakes|interviews?|reviews?|reactions?|analysis|podcasts?|vlogs?|"
+    r"news|newscast|vhs tapes?|blank tapes?|recordings?|sales presentation|"
+    r"gameplay|game ?play|longplay|walkthrough|playthrough|speedruns?|"
+    r"let'?s play|video ?game|amvs?|music videos?|soundtracks?|osts?|"
+    r"karaoke|tributes?|parody|parodies|ytp|poop|memes?|screensaver|"
+    r"menus?|previews?|sneak peek|behind the scenes|making of|tutorials?|"
+    r"how to|unboxing|toys?|read ?along|audio only|playlists?|showcase|"
+    r"yapping|live ?streams?|twitch|horror games?|softlock|spooktober|"
+    r"worst to best|adults only|xxx|porn\w*|"
+    r"lectures?|seminars?|webinars?|conference|sermons?|"
+    r"cam|camrip|hdcam|telesync|hdts)\b", re.I)
+IA_JUNK_COLLECTIONS = {
+    "vhsnews", "vhscommercials", "vhsmisc", "movie_trailers",
+    "movie_trailers_unsorted", "gamevideos", "game_trailers", "speed_runs",
+    "video_blender", "television_inbox", "tvnews", "tvarchive",
+    "adviews", "classic_tv_commercials", "vlogs", "podcasts", "youtubecrawl"}
+IA_GOOD_COLLECTIONS = {
+    "feature_films", "moviesandfilms", "television", "classic_tv",
+    "classic_tv_1950s", "classic_tv_1960s", "classic_tv_1970s",
+    "classic_tv_1980s", "classic_tv_1990s", "animationandcartoons",
+    "classic_cartoons", "anime", "film_noir", "scifi_horror", "comedy_films",
+    "silent_films", "film_scifi", "vhstvshows"}
+IA_SHOW_WORDS = re.compile(
+    r"\b(seasons?|series|episodes?|eps?|complete|sagas?|temporadas?|"
+    r"capitulos?|cartoons|collection|box ?set|anthology|s\d{1,2})\b", re.I)
+IA_COPY_WORDS = set(
+    "the a full movie film hd fhd uhd 4k 1080p 720p 480p 360p dvd bluray "
+    "blu ray brrip bdrip webrip x264 h264 x265 hevc english eng restored "
+    "remastered version versions ipod and flash video public domain".split())
+IA_EP_MARK = re.compile(
+    r"(s\d{1,2}[ ._-]*e\d{1,3}|\b\d{1,2}x\d{1,3}\b|"
+    r"\b(?:episode|ep|part|chapter|capitulo|cap)[ ._-]*#?\d{1,4}\b)", re.I)
+_ia_meta = {}          # item id -> (time, facts)
+_ia_meta_lock = threading.Lock()
+_ia_docs = {}          # search -> (time, items), so a second look is instant
+_ia_jobs = {}          # item id -> running check
+_ia_pool = None
+_ia_round = 0
+
+
+def _ia_seconds(value):
+    """'5752.8' or '1:35:06' -> seconds."""
+    try:
+        total = 0.0
+        for part in str(value or "").strip().split(":"):
+            total = total * 60 + float(part or 0)
+        return total
+    except ValueError:
+        return 0.0
+
+
+def _ia_first(value):
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    return str(value or "")
+
+
+def _ia_natural(text):
+    return [int(p) if p.isdigit() else p
+            for p in re.split(r"(\d+)", text.lower())]
+
+
+def _ia_stem(name):
+    stem = re.sub(r"\.[a-z0-9]{2,4}$", "", name, flags=re.I)
+    return re.sub(r"(\.ia|_ia|[ _.-]\d{2,4}kb|_edit|_small|_archive)$", "", stem,
+                  flags=re.I).lower()
+
+
+def ia_videos(data):
+    """One entry per real video in an item: the Archive keeps several
+    copies of each (original, small MP4, Ogg); the best one to stream wins."""
+    ident = _ia_first((data.get("metadata") or {}).get("identifier"))
+    groups = {}
+    for entry in data.get("files") or []:
+        name = entry.get("name") or ""
+        low = name.lower()
+        if not low.endswith(IA_VIDEO_EXTS) or low.endswith("_thumbs.mp4") \
+                or "storyboard" in low or \
+                str(entry.get("private") or "").lower() == "true":
+            continue
+        try:
+            size = int(entry.get("size") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        original = entry.get("original")
+        key = _ia_stem(original if isinstance(original, str) and
+                       original.lower().endswith(IA_VIDEO_EXTS) else name)
+        score = (0 if low.endswith(".mp4") else 1 if low.endswith(".m4v")
+                 else 3 if low.endswith(".ogv") else 2, 0 if size else 1,
+                 0 if low.endswith((".ia.mp4", "_512kb.mp4")) else 1)
+        groups.setdefault(key, []).append(
+            (score, name, size, _ia_seconds(entry.get("length"))))
+    # Raw DVD pieces only count when there is nothing better.
+    whole = {k: g for k, g in groups.items() if not re.search(
+        r"(^|/)(video_ts|vts_\d\d_\d)$", k)}
+    out = []
+    for copies in (whole or groups).values():
+        copies.sort()
+        name = copies[0][1]
+        base = name.rsplit("/", 1)[-1]
+        folder = name.rsplit("/", 1)[0] if "/" in name else ""
+        title = re.sub(r"\.[a-z0-9]{2,4}$", "", base, flags=re.I)
+        title = re.sub(r"(\.ia|_ia|_512kb)$", "", title, flags=re.I)
+        title = re.sub(r"\s+", " ", title.replace("_", " ")).strip()
+        mark = re.search(r"s(\d{1,2})[ ._-]*e(\d{1,3})", base, re.I) or \
+            re.search(r"\b(\d{1,2})x(\d{2,3})\b", base, re.I)
+        where = re.search(r"season[ ._-]*(\d{1,2})", folder + " " + base, re.I)
+        out.append({
+            "name": name, "title": title, "size": copies[0][2],
+            "length": int(max(c[3] for c in copies)),
+            "season": int(mark.group(1)) if mark else
+            int(where.group(1)) if where else None,
+            "episode": int(mark.group(2)) if mark else None,
+            "url": IA_DOWNLOAD_PREFIX + ident + "/" +
+            urllib.parse.quote(name)})
+    out.sort(key=lambda v: (v["season"] is None, v["season"] or 0,
+                            v["episode"] is None, v["episode"] or 0,
+                            _ia_natural(v["name"])))
+    return out
+
+
+def ia_kind(title, videos, collections=()):
+    """-> (kind, how many, longest seconds); kind is movie, show, episode
+    or other. Lengths decide; names settle the close calls."""
+    lengths = [v["length"] for v in videos if v["length"]]
+    longest = max(lengths or [0])
+    films = {round(n / 20) for n in lengths if 3000 <= n <= 5 * 3600}
+    eps = [v for v in videos if not v["length"] or 300 <= v["length"] <= 4500]
+    known = sorted(v["length"] for v in eps if v["length"])
+    if 2 <= len(eps) <= 6 and len(known) == len(eps) and \
+            known[-1] - known[0] <= 8:      # one episode in several sizes
+        eps, known, videos = eps[:1], known[:1], eps[:1]
+    marked = sum(bool(IA_EP_MARK.search(v["title"]) or v["episode"])
+                 for v in eps)
+    film = films and re.search(r"\b(movie|film)\b", title, re.I) and \
+        marked * 2 < len(eps) and not re.search(
+            r"\b(movies|films|seasons?|episodes)\b", title, re.I)
+    if len(eps) >= 3 and not film:
+        distinct = len({round(n) for n in known}) >= 3
+        middle = known[len(known) // 2] if known else 0
+        steady = distinct and sum(
+            abs(n - middle) <= middle * .3 for n in known) >= len(known) * .6
+        if marked * 2 >= len(eps) or steady or \
+                (distinct and IA_SHOW_WORDS.search(title)):
+            return "show", len(eps), longest
+    if films:
+        if "vhsvault" in collections and not re.search(
+                r"\b(movie|film)\b", title, re.I):
+            return "other", 0, longest
+        return "movie", len(films) if len(films) > 3 else 1, longest
+    if len(eps) == 2 and marked == 2:
+        return "show", 2, longest
+    if eps and len(videos) <= 2 and (marked or IA_EP_MARK.search(title)):
+        return "episode", 1, longest
+    return "other", 0, longest
+
+
+def _ia_facts(ident, turn):
+    """Open one item's file list and work out what it really is."""
+    if turn != _ia_round:      # a newer search took over
+        return None
+    with _ia_meta_lock:
+        hit = _ia_meta.get(ident)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[1]
+    data = _http_json("https://archive.org/metadata/" +
+                      urllib.parse.quote(ident), timeout=12)
+    meta = data.get("metadata") or {}
+    colls = meta.get("collection") or []
+    colls = {str(c).lower() for c in
+             (colls if isinstance(colls, list) else [colls])}
+    locked = data.get("is_dark") or str(
+        meta.get("access-restricted-item") or "").lower() == "true"
+    videos = [] if locked else ia_videos(data)
+    kind, count, longest = ia_kind(
+        _ia_first(meta.get("title")) or ident, videos, colls)
+    facts = {"kind": kind, "count": count, "length": longest}
+    with _ia_meta_lock:
+        if len(_ia_meta) > 3000:
+            _ia_meta.clear()
+        _ia_meta[ident] = (time.time(), facts)
+    return facts
+
+
+def _ia_plain(text):
+    text = unicodedata.normalize("NFKD", str(text or "")).lower()
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", text.replace("'", "")).strip()
+
+
+def _ia_check(idents, wait):
+    """Check items a dozen at a time; whatever isn't done in time carries on
+    in the background and is ready for the next look."""
+    global _ia_pool
+    import concurrent.futures
+    with _ia_meta_lock:
+        if _ia_pool is None:
+            _ia_pool = concurrent.futures.ThreadPoolExecutor(max_workers=12)
+        now = time.time()
+        for ident in idents:
+            hit, job = _ia_meta.get(ident), _ia_jobs.get(ident)
+            if (hit and now - hit[0] < 86400) or (job and not job.done()):
+                continue
+            _ia_jobs[ident] = _ia_pool.submit(_ia_facts, ident, _ia_round)
+        jobs = [_ia_jobs[i] for i in idents if i in _ia_jobs]
+    concurrent.futures.wait(jobs, timeout=wait)
+    with _ia_meta_lock:
+        facts = {i: _ia_meta[i][1] for i in idents if i in _ia_meta}
+        waiting = sum(1 for i in idents
+                      if i in _ia_jobs and not _ia_jobs[i].done())
+        for ident in [i for i, j in _ia_jobs.items() if j.done()]:
+            del _ia_jobs[ident]
+    return facts, waiting
+
+
+def ia_find(query, kind="all", sort="best", again=False):
+    """Whole movies and shows with episodes only: gather likely items, leave
+    out trailers, clips, news tapes and the like, then check the videos."""
+    global _ia_round
+    import concurrent.futures
+    words = _ia_plain(query).split()
+    if not words:
+        return {"ok": False, "error": "Type something to search for."}
+    base = "title:(%s) AND mediatype:movies" % " AND ".join(
+        '"%s"' % w for w in words)
+    extra = []
+    if kind in ("all", "shows"):
+        extra.append("title:(season OR seasons OR series OR episode OR "
+                     "episodes OR complete OR saga)")
+    if kind in ("all", "movies"):
+        extra.append("(collection:(feature_films OR moviesandfilms) OR "
+                     "title:(movie OR film OR 1080p OR 720p))")
+
+    def fetch(q, order, rows):
+        params = urlencode([("q", q), ("output", "json"), ("rows", rows),
+                            ("page", 1), ("sort[]", order)] +
+                           [("fl[]", f) for f in (
+                               "identifier", "title", "year", "description",
+                               "collection", "downloads", "publicdate")])
+        data = _http_json("https://archive.org/advancedsearch.php?" + params,
+                          timeout=15)
+        return (data.get("response") or {}).get("docs") or []
+
+    def gather(first):
+        jobs = [(first, "downloads desc", 100)]
+        jobs += [(first + " AND " + e, "downloads desc", 60) for e in extra]
+        if sort in ("new", "added"):
+            jobs.append((first, "publicdate desc", 80))
+        found, failed = {}, 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            for job in [pool.submit(fetch, *j) for j in jobs]:
+                try:
+                    for doc in job.result():
+                        if doc.get("identifier"):
+                            found.setdefault(doc["identifier"], doc)
+                except Exception as exc:
+                    failed += 1
+                    log("IA search failed: %r" % exc)
+        if failed == len(jobs):
+            raise OSError("no answer from archive.org")
+        return found
+
+    key = (" ".join(words), kind, sort)
+    if not again:
+        _ia_round += 1
+    try:
+        kept = _ia_docs.get(key)
+        docs = kept[1] if kept and time.time() - kept[0] < 900 else \
+            gather(base)
+        if not docs:    # nothing with that title: look for the topic instead
+            docs = gather("(%s) AND mediatype:movies" % " AND ".join(words))
+    except Exception:
+        return {"ok": False,
+                "error": "Could not reach the Internet Archive. Check "
+                         "your internet connection and try again."}
+    if len(_ia_docs) > 40:
+        _ia_docs.clear()
+    _ia_docs[key] = (time.time(), docs)
+    asked = " ".join(words)
+    likely, hidden = [], 0
+    for doc in docs.values():
+        title = _ia_first(doc.get("title")) or doc["identifier"]
+        colls = doc.get("collection") or []
+        colls = {str(c).lower() for c in
+                 (colls if isinstance(colls, list) else [colls])}
+        junk = {m.lower() for m in IA_JUNK_TITLE.findall(title)}
+        if any(j not in asked for j in junk) or colls & IA_JUNK_COLLECTIONS:
+            hidden += 1
+            continue
+        plain = _ia_plain(title)
+        years = [int(y) for y in re.findall(r"\b(19[0-9]\d|20[0-4]\d)\b",
+                                            title)]
+        this_year = time.localtime().tm_year
+        years = [y for y in years if y <= this_year + 1]
+        year = str(years[0]) if years else _ia_first(doc.get("year"))[:4]
+        score = math.log10(float(doc.get("downloads") or 0) + 10)
+        bare = re.sub(r"\b(19|20)\d\d\b|\bthe\b", " ", plain).split()
+        want = [w for w in words if w != "the"] or words
+        if bare == want:
+            score += 4
+        elif bare[:len(want)] == want:
+            score += 2
+        score -= max(0, len(bare) - len(want)) * .06
+        if colls & IA_GOOD_COLLECTIONS:
+            score += 1.2
+        likely.append((score, doc, title, year))
+    order = {"new": lambda r: (r[3] if r[3].isdigit() else "0", r[0]),
+             "added": lambda r: (str(r[1].get("publicdate") or ""), r[0])
+             }.get(sort, lambda r: r[0])
+    likely.sort(key=order, reverse=True)
+    skipped = len(likely) - 90
+    likely = likely[:90]
+    facts, waiting = _ia_check([r[1]["identifier"] for r in likely],
+                               3 if again else 5)
+    wanted = {"movies": ("movie",), "shows": ("show", "episode")}.get(
+        kind, ("movie", "show", "episode"))
+    rows = []
+    for score, doc, title, year in likely:
+        fact = facts.get(doc["identifier"])
+        if not fact or fact["kind"] not in wanted:
+            hidden += bool(fact)
+            continue
+        if fact["kind"] == "show":
+            score += 1 + min(1.5, math.log10(max(1, fact["count"])))
+        elif fact["kind"] == "episode":
+            score -= 2
+        rows.append((score, doc, title, year, fact))
+    rows.sort(key=order, reverse=True)
+    # The same film is often uploaded many times: show the best copy once.
+    seen, single = {}, []
+    for row in rows:
+        fact = row[4]
+        if fact["kind"] == "movie" and fact["count"] == 1:
+            name = " ".join(w for w in _ia_plain(row[2]).split()
+                            if w not in IA_COPY_WORDS and
+                            not re.fullmatch(r"(19|20)\d\d", w))
+            copies = seen.setdefault(name, [])
+            if any(abs(n - fact["length"]) < 240 for n in copies):
+                hidden += 1
+                continue
+            copies.append(fact["length"])
+        single.append(row)
+    rows = single
+    results = [{
+        "id": doc["identifier"], "title": title, "year": year,
+        "kind": fact["kind"], "count": fact["count"],
+        "length": fact["length"],
+        "added": str(doc.get("publicdate") or "")[:10],
+        "description": _ia_first(doc.get("description"))[:600],
+        "thumb": "https://archive.org/services/img/" + doc["identifier"]}
+        for score, doc, title, year, fact in rows[:60]]
+    return {"ok": True, "results": results, "total": len(results),
+            "hidden": hidden + max(0, skipped), "waiting": waiting}
+
+
 def ia_item(identifier, media="video"):
     """List the playable video files of one Internet Archive item."""
     ident = (identifier or "").strip()
@@ -11766,8 +12286,110 @@ def ia_item(identifier, media="video"):
             "description": desc[:1500],
             "creator": str(creator),
             "thumb": "https://archive.org/services/img/" + ident,
+            "videos": [] if media == "audio" else ia_videos(data),
             "files": files}
 
+
+
+IA_SAVED_PATH = APP_DIR / "archive-saved.json"
+_ia_saved = None
+_ia_saved_lock = threading.Lock()
+
+
+def ia_saved():
+    """Internet Archive titles the user kept, newest first."""
+    global _ia_saved
+    if _ia_saved is None:
+        try:
+            rows = json.loads(IA_SAVED_PATH.read_text(encoding="utf-8"))
+            _ia_saved = [r for r in rows if isinstance(r, dict) and
+                         r.get("id") and isinstance(r.get("videos"), list)]
+        except Exception:
+            _ia_saved = []
+    return _ia_saved
+
+
+def ia_saved_list():
+    return {"ok": True, "saved": [
+        {k: v for k, v in r.items() if k != "videos"} for r in ia_saved()]}
+
+
+def ia_save(ident, on=True, tv=None):
+    """Keep or drop a title, or turn its Live TV channel on or off."""
+    global _ia_saved
+    ident = str(ident or "").strip()
+    row = next((r for r in ia_saved() if r["id"] == ident), None)
+    if on and row is None:
+        item = ia_item(ident)
+        if not item.get("ok"):
+            return item
+        videos = [{k: v[k] for k in ("title", "url", "length", "season",
+                                     "episode")} for v in item["videos"]]
+        if not videos:
+            return {"ok": False, "error": "That one has no video to save."}
+        kind, count, longest = ia_kind(item["title"], videos)
+        row = {"id": ident, "title": item["title"], "year": item["year"],
+               "kind": kind, "count": count or len(videos),
+               "length": longest, "thumb": item["thumb"], "tv": True,
+               "videos": videos[:3000]}
+    with _ia_saved_lock:
+        rows = [r for r in ia_saved() if r["id"] != ident]
+        if on:
+            row = dict(row)
+            if isinstance(tv, bool):
+                row["tv"] = tv
+            if not row.get("channel"):      # keeps its number from now on
+                used = {r.get("channel") for r in rows}
+                row["channel"] = next(n for n in range(100, 9999)
+                                      if n not in used)
+            was = next((i for i, r in enumerate(ia_saved())
+                        if r["id"] == ident), 0)
+            rows.insert(was, row)
+            rows = rows[:500]
+        _ia_saved = rows
+        write_whole(IA_SAVED_PATH, json.dumps(rows))
+    return ia_saved_list()
+
+
+def ia_stream_url(raw):
+    """The address, if it is a file on archive.org; otherwise None."""
+    raw = str(raw or "")
+    if raw.startswith(IA_DOWNLOAD_PREFIX) and \
+            re.fullmatch(r"[!-~]+", raw) and "/../" not in raw:
+        return raw
+    return None
+
+
+def ia_programs(row):
+    """Live TV programs for one saved title."""
+    videos = row["videos"]
+    longest = max([v.get("length") or 0 for v in videos] or [0])
+    if row.get("kind") == "movie":
+        if (row.get("count") or 1) > 1:
+            videos = [v for v in videos if (v.get("length") or 0) >= 3000]
+        else:                       # one film, often in several sizes
+            full = [v for v in videos
+                    if (v.get("length") or 0) >= longest * .95]
+            videos = sorted(full, key=lambda v: not v["url"].lower()
+                            .endswith(".mp4"))[:1]
+    else:
+        videos = [v for v in videos if not v.get("length") or
+                  v["length"] >= min(180, longest)]
+    out = []
+    for v in videos:
+        label = "S%02dE%02d \u00b7 " % (v["season"], v["episode"]) \
+            if v.get("season") is not None and v.get("episode") is not None \
+            else ""
+        movie = row.get("kind") == "movie" and (row.get("count") or 1) == 1
+        out.append({
+            "title": row["title"],
+            "subtitle": (row.get("year") or "Movie") if movie
+            else label + v["title"],
+            "path": v["url"], "poster_id": "", "thumb": row["thumb"],
+            "kind": "movie" if movie else "episode",
+            "duration": v.get("length") or (6000 if movie else 1500),
+            "vcodec": None, "acodec": None})
+    return out
 
 
 def lan_ip():
@@ -12189,9 +12811,15 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(dict(_update_state, ok=True,
                                 current=update_current_version()))
         elif path == "/api/ia/search":
-            self.send_json(ia_search(
-                (parse_qs(parsed.query).get("q") or [""])[0],
-                (parse_qs(parsed.query).get("media") or ["video"])[0]))
+            args = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+            if args.get("media", "video") == "video" and \
+                    args.get("kind") in ("all", "movies", "shows"):
+                self.send_json(ia_find(args.get("q", ""), args["kind"],
+                                       args.get("sort", "best"),
+                                       args.get("again") == "1"))
+            else:
+                self.send_json(ia_search(args.get("q", ""),
+                                         args.get("media", "video")))
         elif path == "/api/ia/item":
             self.send_json(ia_item(
                 (parse_qs(parsed.query).get("id") or [""])[0],
@@ -12208,6 +12836,14 @@ class Handler(BaseHTTPRequestHandler):
                 (parse_qs(parsed.query).get("art") or [""])[0]))
         elif path == "/api/emulators":
             self.send_json({"ok": True, "mapping": emulator_mapping()})
+        elif path == "/api/media-info" and ia_stream_url(
+                (parse_qs(parsed.query).get("path") or [None])[0]):
+            self.send_json({"ok": True, "duration": 0, "audio": [],
+                            "subtitles": [], "sidecar_subtitles": [],
+                            "generated_subtitles": False, "resume_t": 0,
+                            "autoplay_next": True, "online": True})
+        elif path == "/api/ia/saved":
+            self.send_json(ia_saved_list())
         elif path == "/api/media-info":
             target = allowed_path((parse_qs(parsed.query).get("path")
                                    or [None])[0])
@@ -12497,8 +13133,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": False, "error": "no poster"}, 404)
 
     def serve_stream(self, query):
-        target = allowed_path((query.get("path") or [None])[0])
-        if not target or not target.is_file():
+        raw = (query.get("path") or [None])[0]
+        target = ia_stream_url(raw) or allowed_path(raw)
+        if not target or not (isinstance(target, str) or target.is_file()):
             self.send_json({"ok": False, "error": "file not in library"}, 400)
             return
         try:
@@ -12523,15 +13160,37 @@ class Handler(BaseHTTPRequestHandler):
             % (target, offset, transcode, audio_index, soft,
                info.get("vcodec"), info.get("acodec")))
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL,
-                                creationflags=flags)
+        proc, chunk = None, b""
+        # An online video that sends nothing for a while gets a fresh try.
+        for patience in ((6, 8, 12, 40) if isinstance(target, str) else (0,)):
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL,
+                                    creationflags=flags)
+            if not patience:
+                break
+            started = time.time()
+            alarm = threading.Timer(patience, proc.kill)
+            alarm.start()
+            chunk = proc.stdout.read1(65536)
+            alarm.cancel()
+            if chunk:
+                break
+            proc.kill()
+            proc.wait()
+            log("online video sent nothing after %.0fs, trying again"
+                % (time.time() - started))
         try:
+            if isinstance(target, str) and not chunk:
+                self.send_json({"ok": False, "error": "no answer"}, 502)
+                return
             self.send_response(200)
             self.send_header("Content-Type", "video/mp4")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")
             self.end_headers()
+            if chunk:
+                self.wfile.write(chunk)
+                self.wfile.flush()
             while True:
                 chunk = proc.stdout.read(65536)
                 if not chunk:
@@ -12539,7 +13198,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(chunk)
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError, OSError):
-            log("stream client disconnected: %s" % target.name)
+            log("stream client disconnected: %s" % Path(target).name)
         finally:
             try:
                 proc.kill()
@@ -12746,6 +13405,9 @@ class Handler(BaseHTTPRequestHandler):
                      "badge": body.get("badge") or ""}
             save_progress_entry(target, entry)
             self.send_json({"ok": True})
+        elif path == "/api/ia/saved":
+            self.send_json(ia_save(body.get("id"), body.get("on") is not False,
+                                   body.get("tv")))
         elif path == "/api/watchlist":
             items = body.get("watchlist")
             if isinstance(items, list):
@@ -12782,7 +13444,9 @@ class Handler(BaseHTTPRequestHandler):
                              body.get("audio", -1))
             self.send_json({"ok": ok})
         elif path == "/api/window/fullscreen":
-            ok = toggle_window_fullscreen()
+            want = body.get("on")
+            ok = toggle_window_fullscreen(
+                want if isinstance(want, bool) else None)
             self.send_json({"ok": ok, "fullscreen": bool(globals().get("_fullscreen"))})
         elif path == "/api/launch-game":
             lib = _state["library"] or {}
@@ -13126,6 +13790,13 @@ def window_geometry():
     window), otherwise the primary monitor. Never fullscreen."""
     vx, vy, vw, vh = virtual_screen()
     saved = CONFIG.get("window")
+    try:
+        import ctypes
+        size = ctypes.windll.user32.GetSystemMetrics
+        if saved and saved["width"] >= size(0) and saved["height"] >= size(1):
+            saved = None        # left over from full screen
+    except Exception:
+        pass
     if saved and 700 <= saved["width"] <= vw and 500 <= saved["height"] <= vh:
         cx = saved["x"] + saved["width"] // 2
         cy = saved["y"] + saved["height"] // 2

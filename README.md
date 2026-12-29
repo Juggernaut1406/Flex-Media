@@ -24,7 +24,8 @@ TommyFlex Media up to v1.0.)
   install — you set the emulator executable and launch arguments per
   system.
 - **Internet Archive** — search and stream video and audio from
-  archive.org right inside the app.
+  archive.org right inside the app, and save titles to watch again or play
+  on Live TV.
 - **More sections** — Music (with YouTube Music and Spotify sign-in
   views), Music Videos, Audiobooks, Podcasts (search, subscribe, and
   play shows), Books, Gallery, and Verticals, each of which you can show
@@ -40,6 +41,14 @@ TommyFlex Media up to v1.0.)
 
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
+
+## What's new in 1.9
+
+- Internet Archive search that finds whole movies and shows with episodes,
+  and skips clips, trailers and repeats
+- Save Archive titles to keep them handy and watch them on Live TV channels
+- Section switches also apply to the Home page
+- Closing a video always leaves full screen
 
 ## What's new in 1.8
 
