@@ -56,7 +56,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.3"
+VERSION = "1.4"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -69,6 +69,9 @@ APP_USER_MODEL_ID = "TommyFlex.Media"
 _mutex_handle = None
 _window = None
 _fullscreen = False
+
+SETTINGS_TABS = ["libraries", "emulators", "sections", "tv", "player",
+                 "app", "appearance"]
 
 DEFAULT_CONFIG = {
     "theme": "graphite",
@@ -85,6 +88,11 @@ DEFAULT_CONFIG = {
     "lan_pin": "",
     "custom_colors": {"sections": {}, "parts": {}},
     "install_token": "",
+    "settings_tab_order": [],
+    "auto_art": True,
+    "enrich_meta": True,
+    "tv_static": True,
+    "game_tile_size": 176,
     "libraries": {
         "movies": "",
         "shows": "",
@@ -100,13 +108,18 @@ DEFAULT_CONFIG = {
 }
 THEMES = ["graphite", "midnight", "crimson", "emerald", "dragon", "teal", "ocean", "forest", "sunset", "monochrome", "light"]  # no purple; graphite gray/black is default
 VIDEO_EXTS = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".webm", ".ts",
-              ".m2ts", ".mts", ".m2v", ".vob", ".mpg", ".mpeg", ".flv", ".ogv", ".3gp"}
+              ".m2ts", ".mts", ".m2v", ".vob", ".mpg", ".mpeg", ".flv", ".ogv", ".3gp",
+              ".asf", ".f4v", ".3g2", ".divx", ".rm", ".rmvb"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 POSTER_NAMES = ("poster", "folder", "cover", "boxart", "fanart", "thumb", "default")
 AUDIO_EXTS = {".mp3", ".flac", ".m4a", ".m4b", ".aac", ".ogg", ".oga",
-              ".opus", ".wav", ".wma", ".aiff", ".aif"}
-BOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3", ".fb2", ".docx",
-             ".rtf", ".txt", ".html", ".htm", ".cbz", ".cb7", ".cbt"}
+              ".opus", ".wav", ".wma", ".aiff", ".aif", ".ape", ".mka",
+              ".dsf", ".dff", ".aifc", ".au", ".ra", ".mp2", ".wv",
+              ".tta", ".ac3", ".amr"}
+BOOK_EXTS = {".epub", ".pdf", ".mobi", ".azw", ".azw3", ".azw4", ".fb2", ".docx",
+             ".rtf", ".txt", ".html", ".htm", ".cbz", ".cbr", ".cb7", ".cbt",
+             ".djvu", ".chm", ".xps", ".oxps", ".lit", ".opf", ".pdb",
+             ".ibooks", ".prc"}
 GALLERY_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".heic",
                 ".heif", ".bmp", ".tif", ".tiff", ".cr2", ".cr3", ".nef",
                 ".arw", ".raf", ".dng"}
@@ -204,6 +217,20 @@ def load_config():
                     for _ak in cfg["auto_scan"]:
                         if isinstance(saved["auto_scan"].get(_ak), bool):
                             cfg["auto_scan"][_ak] = saved["auto_scan"][_ak]
+                if isinstance(saved.get("settings_tab_order"), list):
+                    _tabs = [t for t in saved["settings_tab_order"]
+                             if t in SETTINGS_TABS]
+                    if _tabs:
+                        cfg["settings_tab_order"] = _tabs
+                if isinstance(saved.get("game_tile_size"), (int, float)):
+                    cfg["game_tile_size"] = max(
+                        110, min(300, int(saved["game_tile_size"])))
+                if isinstance(saved.get("auto_art"), bool):
+                    cfg["auto_art"] = saved["auto_art"]
+                if isinstance(saved.get("enrich_meta"), bool):
+                    cfg["enrich_meta"] = saved["enrich_meta"]
+                if isinstance(saved.get("tv_static"), bool):
+                    cfg["tv_static"] = saved["tv_static"]
                 libs = saved.get("libraries") or {}
                 for k in cfg["libraries"]:
                     if isinstance(libs.get(k), str) and libs[k] and not os.environ.get("TF_" + k.upper()):
@@ -426,6 +453,25 @@ def annotate_library(library):
             pass
         if (POSTER_DIR / "labels" / (g["id"] + ".png")).is_file():
             g["label"] = 1
+        if (POSTER_DIR / "cartcache" / (g["id"] + ".png")).is_file():
+            g["cart"] = 1
+    _disc_re = re.compile(r"\((?:disc|disk|cd)\s*(\d+)\)", re.I)
+    _disc_sets = {}
+    for g in kept_games:
+        _m = _disc_re.search(g.get("rom_stem") or "") or \
+            _disc_re.search(g.get("title") or "")
+        if _m:
+            _base = _disc_re.sub(
+                "", g.get("rom_stem") or g.get("title") or "").strip(" -")
+            _disc_sets.setdefault(
+                (g.get("system"), _base), []).append((int(_m.group(1)), g))
+    for _members in _disc_sets.values():
+        if len(_members) > 1:
+            _members.sort(key=lambda t: t[0])
+            _ids = [g["id"] for _n, g in _members]
+            for _n, g in _members:
+                g["discs"] = len(_members)
+                g["discset"] = _ids
     library["games"] = kept_games
     _order = {name: i for i, name in enumerate(SYSTEM_ORDER)}
     library["game_systems"] = [
@@ -741,7 +787,9 @@ ROM_EXTS = {".zip", ".7z", ".nes", ".fds", ".sfc", ".smc", ".n64", ".z64",
             ".m3u", ".vpx", ".bin", ".img", ".rom", ".smd", ".bs", ".st",
             ".ipf", ".hdf", ".lha", ".adf", ".d81", ".g64", ".nib", ".woz",
             ".po", ".do", ".dsk", ".atr", ".xfd", ".cas", ".col", ".int",
-            ".vec", ".ngp", ".ngc", ".o2", ".min", ".sv", ".vb", ".elf"}
+            ".vec", ".ngp", ".ngc", ".o2", ".min", ".sv", ".vb", ".elf",
+            ".pkg", ".nsz", ".xcz", ".wia", ".rpx", ".ccd", ".dax", ".cci",
+            ".cxi", ".3dsx", ".xiso", ".gcz"}
 NON_GAME_FOLDERS = ("video", "custom poster", "poster", "stickers", "music",
                     "tv shows", "videos", "window capture", "vinyl record")
 
@@ -960,6 +1008,10 @@ def emulator_for_game(game):
     if chosen:
         disp, exe, args = chosen
         cmd = [exe] + [rom if a == "{rom}" else a for a in args]
+        if system == "PlayStation 3" and rom.lower().endswith(".pkg") \
+                and "rpcs3" in (disp + " " + exe).lower():
+            # RPCS3 installs .pkg packages instead of booting them.
+            cmd = [exe, "--installpkg", rom]
         return disp, cmd
     # Standalone first for disc systems where it is clearly better.
     if standalone and standalone in emus["standalone"]:
@@ -992,7 +1044,8 @@ EXTRA_GAME_ROOTS = []
 # Bloody Roar 3 .cue -> Startup Error) - it launches the .bin.
 # Listing both made doubles, so for PlayStation 2 only the file
 # PCSX2 actually launches is listed (.iso DVD, .bin CD, compressed).
-PS2_PLAYABLE_EXTS = {".iso", ".bin", ".chd", ".cso", ".zso", ".gz"}
+PS2_PLAYABLE_EXTS = {".iso", ".bin", ".chd", ".cso", ".zso", ".gz",
+                     ".mdf", ".nrg", ".img"}
 
 # Per-system launchable formats (verified in the 2026-12-28 every-system
 # launch test). Listing every ROM_EXTS hit made doubles/junk:
@@ -1002,16 +1055,18 @@ PS2_PLAYABLE_EXTS = {".iso", ".bin", ".chd", ".cso", ".zso", ".gz"}
 # - Switch 2 folder holds an emulator .zip next to the .nup games.
 # - Dreamcast .bin track files next to .chd/.gdi images.
 SYSTEM_PLAYABLE_EXTS = {
-    "PlayStation": {".cue", ".chd", ".iso", ".pbp", ".m3u"},
+    "PlayStation": {".cue", ".chd", ".iso", ".pbp", ".m3u", ".ccd"},
     "PlayStation 2": PS2_PLAYABLE_EXTS,
-    "Nintendo GameCube": {".iso", ".rvz", ".gcm", ".gcz", ".wbfs", ".ciso"},
-    "Wii": {".wbfs", ".rvz", ".iso"},
-    "Nintendo Wii": {".wbfs", ".rvz", ".iso"},
+    "PlayStation 3": {".iso", ".pkg"},
+    "Nintendo GameCube": {".iso", ".rvz", ".gcm", ".gcz", ".wbfs", ".ciso",
+                          ".wia"},
+    "Wii": {".wbfs", ".rvz", ".iso", ".wia", ".gcz", ".ciso", ".wad"},
+    "Nintendo Wii": {".wbfs", ".rvz", ".iso", ".wia", ".gcz", ".ciso", ".wad"},
     "Sega Dreamcast": {".chd", ".gdi", ".cdi", ".cue", ".m3u"},
-    "Xbox": {".iso"},
+    "Xbox": {".iso", ".xiso"},
     "Xbox 360": {".iso"},
-    "Nintendo Switch 2": {".nup", ".xci", ".nsp"},
-    "Nintendo Switch": {".nup", ".xci", ".nsp"},
+    "Nintendo Switch 2": {".nup", ".xci", ".nsp", ".nsz", ".xcz"},
+    "Nintendo Switch": {".nup", ".xci", ".nsp", ".nsz", ".xcz"},
 }
 
 def scan_games(root):
@@ -1031,7 +1086,49 @@ def scan_games(root):
         if not entry.is_dir():
             continue
         system = normalize_system(entry.name)
+        consumed = []
         for dirpath, dirnames, filenames in _walk(entry.path):
+            if any(dirpath == c or dirpath.startswith(c + os.sep)
+                   for c in consumed):
+                continue  # inside a folder-format game already listed
+            dp = Path(dirpath)
+            folder_hit = None
+            if system == "PlayStation 3":
+                eboot = dp / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
+                if eboot.is_file():
+                    folder_hit = eboot
+            elif system == "Xbox" and "default.xbe" in filenames:
+                folder_hit = dp / "default.xbe"
+            elif system == "Xbox 360" and "default.xex" in filenames:
+                folder_hit = dp / "default.xex"
+            if folder_hit is not None:
+                # Folder-format game (PS3_GAME dump, Xbox / Xbox 360
+                # extracted folder): one library entry for the whole
+                # folder, launched through its boot file.
+                try:
+                    st = folder_hit.stat()
+                    size, mtime = st.st_size, int(st.st_mtime)
+                except Exception:
+                    size, mtime = 0, 0
+                game = {
+                    "id": item_id(str(folder_hit)), "kind": "game",
+                    "title": clean_game_title(dp.name),
+                    "year": clean_title(dp.name)[1],
+                    "path": str(folder_hit), "folder": str(dp),
+                    "system": system, "system_folder": entry.name,
+                    "ext": "folder", "size": size, "added": mtime,
+                    "is_dir": False,
+                    "local_poster": find_local_poster(str(dp), dp.name),
+                    "poster_src": None, "rom_stem": dp.name,
+                    "meta": system,
+                }
+                emu_name, _cmd = emulator_for_game(game)
+                game["emulator"] = emu_name
+                game["network"] = system
+                game["studio"] = emu_name or "No emulator found"
+                games.append(game)
+                consumed.append(dirpath)
+                continue
             for fn in filenames:
                 p = Path(dirpath) / fn
                 playable = SYSTEM_PLAYABLE_EXTS.get(system)
@@ -1045,6 +1142,9 @@ def scan_games(root):
                             continue
                 elif p.suffix.lower() not in ROM_EXTS:
                     continue
+                if playable is None and p.suffix.lower() == ".bin" \
+                        and p.with_suffix(".cue").exists():
+                    continue  # the .cue sheet lists this disc image
                 if fn.lower() in ("desktop.ini", "thumbs.db"):
                     continue
                 try:
@@ -1053,6 +1153,10 @@ def scan_games(root):
                 except Exception:
                     size, mtime = 0, 0
                 title = clean_game_title(fn)
+                if p.suffix.lower() == ".rpx" \
+                        and p.parent.name.lower() == "code":
+                    # Wii U folder dump: name the game, not the .rpx
+                    title = clean_game_title(p.parent.parent.name)
                 _y, year = clean_title(fn)
                 game = {
                     "id": item_id(str(p)), "kind": "game", "title": title,
@@ -1322,6 +1426,40 @@ def auto_scan_watcher():
             log("auto-scan watcher error: %r" % exc)
 
 
+def book_cover_bytes(path):
+    """Best-effort cover image embedded in a comic/ebook file.
+    Returns (bytes, mime) or None. CBZ and EPUB are zip archives:
+    prefer an entry with 'cover' in its name, else the first image."""
+    try:
+        if path.suffix.lower() not in (".cbz", ".epub"):
+            return None
+        import zipfile
+        if not zipfile.is_zipfile(path):
+            return None
+        img_exts = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+        with zipfile.ZipFile(path) as zf:
+            names = [n for n in zf.namelist()
+                     if n.lower().endswith(img_exts)
+                     and "__MACOSX" not in n]
+            if not names:
+                return None
+            pick = None
+            for n in names:
+                if "cover" in n.lower():
+                    pick = n
+                    break
+            if pick is None:
+                pick = sorted(names)[0]
+            data = zf.read(pick)
+        mime = {".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                ".png": "image/png", ".webp": "image/webp",
+                ".gif": "image/gif"}[Path(pick).suffix.lower()]
+        return data, mime
+    except Exception as exc:
+        log("book cover failed: %r" % exc)
+        return None
+
+
 def pick_folder():
     """Native folder picker for Settings (desktop window only).
     Returns the picked path or "" when cancelled/unavailable."""
@@ -1346,6 +1484,35 @@ def pick_folder():
         return result.get("path", "")
     except Exception as exc:
         log("folder picker failed: %r" % exc)
+        return ""
+
+
+def pick_file():
+    """Native file picker for Settings -> Emulators (desktop window
+    only). Returns the picked path or "" when cancelled/unavailable."""
+    try:
+        win = globals().get("_window")
+        if win is None:
+            return ""
+        import webview as _wv
+        result = {}
+
+        def _ask():
+            try:
+                picked = win.create_file_dialog(
+                    _wv.OPEN_DIALOG, allow_multiple=False,
+                    file_types=("Programs (*.exe)", "All files (*.*)"))
+                if picked:
+                    result["path"] = picked[0]
+            except Exception as exc:
+                log("file picker failed: %r" % exc)
+
+        t = threading.Thread(target=_ask, daemon=True)
+        t.start()
+        t.join(120)
+        return result.get("path", "")
+    except Exception as exc:
+        log("file picker failed: %r" % exc)
         return ""
 
 
@@ -1429,6 +1596,8 @@ def do_scan():
         threading.Thread(target=fetch_real_posters, daemon=True).start()
         threading.Thread(target=pregenerate_posters, daemon=True).start()
         threading.Thread(target=fetch_game_boxart_bulk, daemon=True).start()
+        threading.Thread(target=auto_art_pipeline, daemon=True).start()
+        threading.Thread(target=enrich_metadata, daemon=True).start()
         threading.Thread(target=probe_library, daemon=True).start()
     except Exception as exc:
         log("scan error: %r" % exc)
@@ -2858,6 +3027,517 @@ def game_boxart_counts():
             "boxart_todo": _state.get("boxart_todo", 0)}
 
 
+
+# ------------------------------------------------- automatic game art
+# Built-in artwork pipeline (v1.4): after a scan, for the systems in
+# the library, download the real-photo media templates (cartridges
+# and case interiors) once from the Flex Media repo, then build
+# per-game photo-cartridge composites from the cached cover art with
+# ffmpeg's perspective filter. Everything is cached on disk; each
+# image downloads exactly once. Cover art itself comes from the
+# existing libretro-thumbnails fetcher (also cached, once per game).
+TEMPLATE_BASE = ("https://raw.githubusercontent.com/Juggernaut1406/"
+                 "Flex-Media/main/templates/")
+MEDIA_TEMPLATES = {   # posters/media/<slug>.png -> system name
+    "nes": "Nintendo Entertainment System", "snes": "Super Nintendo",
+    "n64": "Nintendo 64", "genesis": "Sega Genesis",
+    "gg": "Sega Game Gear", "gb": "Game Boy", "gbc": "Game Boy Color",
+    "gba": "Game Boy Advance", "switch": "Nintendo Switch",
+    "gc": "Nintendo GameCube", "ps1": "PlayStation",
+    "ps2": "PlayStation 2", "wii": "Wii",
+    "umd": "PlayStation Portable",
+}
+CASE_TEMPLATES = {    # posters/cases/<name>.jpg -> system name
+    "int-ps2-tray": "PlayStation 2", "int-ps2-lid": "PlayStation 2",
+}
+CART_QUADS = {  # label corners (TL, TR, BR, BL), fractions of photo
+    "snes": [(0.150, 0.015), (0.845, 0.015), (0.845, 0.430),
+             (0.150, 0.430)],
+    "nes": [(0.405, 0.025), (0.875, 0.025), (0.875, 0.715),
+            (0.405, 0.715)],
+    "n64": [(0.300, 0.030), (0.705, 0.030), (0.705, 0.870),
+            (0.300, 0.870)],
+    "genesis": [(0.215, 0.115), (0.785, 0.115), (0.785, 0.625),
+                (0.215, 0.625)],
+    "gg": [(0.085, 0.155), (0.915, 0.155), (0.915, 0.765),
+           (0.085, 0.765)],
+    "gb": [(0.315, 0.295), (0.825, 0.375), (0.725, 0.785),
+           (0.205, 0.685)],
+    "gbc": [(0.270, 0.315), (0.815, 0.345), (0.715, 0.830),
+            (0.165, 0.755)],
+    "gba": [(0.118, 0.236), (0.813, 0.373), (0.736, 0.815),
+            (0.063, 0.589)],
+    "switch": [(0.205, 0.235), (0.885, 0.095), (0.745, 0.715),
+               (0.075, 0.595)],
+}
+_art_lock = threading.Lock()
+
+
+def _image_size(path):
+    """(width, height) of a PNG or JPEG without any imaging library."""
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read(65536)
+        if data[:8] == b"\x89PNG\r\n\x1a\n":
+            w, h = struct.unpack(">II", data[16:24])
+            return int(w), int(h)
+        if data[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 < len(data):
+                if data[i] != 0xFF:
+                    i += 1
+                    continue
+                marker = data[i + 1]
+                if marker in (0xC0, 0xC1, 0xC2):
+                    h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                    return int(w), int(h)
+                seg = struct.unpack(">H", data[i + 2:i + 4])[0]
+                i += 2 + seg
+    except Exception:
+        pass
+    return None
+
+
+def _homography(src, dst):
+    """3x3 homography mapping 4 source points to 4 destination points."""
+    rows, rhs = [], []
+    for (x, y), (u, v) in zip(src, dst):
+        rows.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
+        rhs.append(u)
+        rows.append([0, 0, 0, x, y, 1, -v * x, -v * y])
+        rhs.append(v)
+    n = 8
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        rows[col], rows[piv] = rows[piv], rows[col]
+        rhs[col], rhs[piv] = rhs[piv], rhs[col]
+        d = rows[col][col] or 1e-12
+        for r in range(n):
+            if r != col and rows[r][col]:
+                f = rows[r][col] / d
+                rows[r] = [a - f * b for a, b in zip(rows[r], rows[col])]
+                rhs[r] -= f * rhs[col]
+    h = [rhs[i] / (rows[i][i] or 1e-12) for i in range(n)]
+    return [[h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], 1.0]]
+
+
+def _mat_inv3(m):
+    a, b, c = m[0]
+    d, e, f = m[1]
+    g, h, i = m[2]
+    A = e * i - f * h
+    B = -(d * i - f * g)
+    C = d * h - e * g
+    det = a * A + b * B + c * C or 1e-12
+    return [[A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
+            [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
+            [C / det, -(a * h - b * g) / det, (a * e - b * d) / det]]
+
+
+def _mat_apply(m, x, y):
+    den = m[2][0] * x + m[2][1] * y + m[2][2] or 1e-12
+    return ((m[0][0] * x + m[0][1] * y + m[0][2]) / den,
+            (m[1][0] * x + m[1][1] * y + m[1][2]) / den)
+
+
+def _download_template(url, dst):
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "FlexMedia/1.4 artwork"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = resp.read()
+        if len(data) < 3000:
+            return False
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dst.with_suffix(dst.suffix + ".tmp")
+        tmp.write_bytes(data)
+        tmp.replace(dst)
+        return True
+    except Exception:
+        return False
+
+
+def ensure_art_templates(systems):
+    for slug, system in MEDIA_TEMPLATES.items():
+        if system not in systems:
+            continue
+        dst = POSTER_DIR / "media" / (slug + ".png")
+        if not dst.is_file():
+            _download_template(TEMPLATE_BASE + "media/" + slug + ".png",
+                               dst)
+    for name, system in CASE_TEMPLATES.items():
+        if system not in systems:
+            continue
+        dst = POSTER_DIR / "cases" / (name + ".jpg")
+        if not dst.is_file():
+            _download_template(TEMPLATE_BASE + "cases/" + name + ".jpg",
+                               dst)
+
+
+VHS_QUAD = [(0.325, 0.368), (0.671, 0.368), (0.671, 0.700),
+            (0.325, 0.700)]
+
+
+def _build_one_composite(ffmpeg, slug, cover, out):
+    return _warp_to_template(
+        ffmpeg, POSTER_DIR / "media" / (slug + ".png"),
+        CART_QUADS[slug], cover, out)
+
+
+def _warp_to_template(ffmpeg, template, quad_fracs, cover, out):
+    size = _image_size(template)
+    if not size:
+        return False
+    W, H = size
+    M = 100  # transparent margin: keeps the warp's edge smear off-frame
+    BW, BH = W + 2 * M, H + 2 * M
+    quad = [(x * W + M, y * H + M) for x, y in quad_fracs]
+    lw = int(max(quad[1][0] - quad[0][0], quad[2][0] - quad[3][0]))
+    lh = int(max(quad[3][1] - quad[0][1], quad[2][1] - quad[1][1]))
+    if lw < 40 or lh < 20:
+        return False
+    lab = [(M, M), (M + lw, M), (M, M + lh), (M + lw, M + lh)]
+    dstq = [quad[0], quad[1], quad[3], quad[2]]           # TL TR BL BR
+    Hm = _homography(lab, dstq)
+    P = [_mat_apply(Hm, x, y)
+         for x, y in ((0, 0), (BW, 0), (0, BH), (BW, BH))]
+    vf = ("[1:v]scale=%d:%d:force_original_aspect_ratio=increase:"
+          "flags=lanczos,crop=%d:%d:(iw-ow)/2:(ih-oh)*0.12,"
+          "pad=%d:%d:%d:%d:color=black@0,format=rgba,"
+          "perspective=x0=%.1f:y0=%.1f:x1=%.1f:y1=%.1f:x2=%.1f:y2=%.1f:"
+          "x3=%.1f:y3=%.1f:interpolation=cubic:sense=destination,"
+          "crop=%d:%d:%d:%d[art];"
+          "[0:v]format=rgba[base];[base][art]overlay=0:0"
+          % (lw, lh, lw, lh, BW, BH, M, M,
+             P[0][0], P[0][1], P[1][0], P[1][1],
+             P[2][0], P[2][1], P[3][0], P[3][1], W, H, M, M))
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        subprocess.run([ffmpeg, "-y", "-v", "error", "-i", str(template),
+                        "-i", str(cover), "-filter_complex", vf,
+                        "-frames:v", "1", str(out)],
+                       timeout=60, creationflags=flags,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        return False
+    return out.is_file() and out.stat().st_size > 3000
+
+
+def auto_art_pipeline():
+    """Download missing templates and build photo-cart composites for
+    the systems in the library. Runs after scans; cached throughout."""
+    if not CONFIG.get("auto_art", True):
+        return
+    if not _art_lock.acquire(blocking=False):
+        return
+    try:
+        lib = _state.get("library") or {}
+        games = lib.get("games") or []
+        if not games:
+            return
+        ensure_art_templates({g.get("system") for g in games})
+        ffmpeg = find_ffmpeg()
+        if not ffmpeg:
+            return
+        slug_by_system = {v: k for k, v in MEDIA_TEMPLATES.items()
+                          if k in CART_QUADS}
+        out_dir = POSTER_DIR / "cartcache"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for g in games:
+            slug = slug_by_system.get(g.get("system"))
+            if not slug:
+                continue
+            cover = GAME_POSTER_DIR / (g["id"] + ".png")
+            out = out_dir / (g["id"] + ".png")
+            if not cover.is_file() or cover.stat().st_size <= 3000:
+                continue
+            if out.is_file() and \
+                    out.stat().st_mtime >= cover.stat().st_mtime:
+                continue
+            try:
+                _build_one_composite(ffmpeg, slug, cover, out)
+            except Exception:
+                pass
+        # Movies/shows: era templates + VHS label composites.
+        media_items = (lib.get("movies") or []) + (lib.get("shows") or [])
+        if media_items:
+            if any((it.get("year") or 0) and (it.get("year") or 0) < 2007
+                   for it in media_items):
+                vdst = POSTER_DIR / "media" / "vhs.jpg"
+                if not vdst.is_file():
+                    _download_template(TEMPLATE_BASE + "media/vhs.jpg",
+                                       vdst)
+            for nm in ("int-dvd-tray", "int-dvd-lid"):
+                cdst = POSTER_DIR / "cases" / (nm + ".jpg")
+                if not cdst.is_file():
+                    _download_template(TEMPLATE_BASE + "cases/" + nm +
+                                       ".jpg", cdst)
+            vtpl = POSTER_DIR / "media" / "vhs.jpg"
+            if vtpl.is_file():
+                vdir = POSTER_DIR / "vhscache"
+                vdir.mkdir(parents=True, exist_ok=True)
+                for it in media_items:
+                    yr = it.get("year") or 0
+                    if not (yr and yr < 2007):
+                        continue
+                    poster = real_poster_path(it)
+                    if not (poster.is_file() and
+                            poster.stat().st_size > 3000):
+                        lp = it.get("local_poster")
+                        if lp and Path(lp).is_file():
+                            poster = Path(lp)
+                        else:
+                            continue
+                    vout = vdir / (it["id"] + ".png")
+                    if vout.is_file() and \
+                            vout.stat().st_mtime >= poster.stat().st_mtime:
+                        continue
+                    try:
+                        _warp_to_template(ffmpeg, vtpl, VHS_QUAD,
+                                          poster, vout)
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+    finally:
+        _art_lock.release()
+
+
+
+META_DIR = POSTER_DIR / "meta"
+_meta_lock = threading.Lock()
+
+
+def _meta_get(url, data=None):
+    try:
+        headers = {"User-Agent": "FlexMedia/1.4 metadata",
+                   "Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+
+
+def _meta_norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def _meta_match(want, got):
+    a, b = _meta_norm(want), _meta_norm(got)
+    if not a or not b:
+        return False
+    return a == b or (len(a) >= 4 and (a in b or b in a))
+
+
+def _meta_strip(html_text):
+    return re.sub(r"\s+", " ", _html_unescape(
+        re.sub(r"<[^>]+>", " ", html_text or ""))).strip()
+
+
+def _meta_tvmaze(item):
+    q = urllib.parse.quote(item.get("title") or "")
+    res = _meta_get("https://api.tvmaze.com/search/shows?q=" + q)
+    if not res:
+        return None
+    best = None
+    for row in res:
+        show = row.get("show") or {}
+        if _meta_match(item.get("title"), show.get("name")):
+            best = show
+            break
+    if not best:
+        return None
+    runtime = best.get("runtime") or best.get("averageRuntime")
+    out = {"provider": "TVMaze",
+           "synopsis": _meta_strip(best.get("summary"))[:1200],
+           "genres": best.get("genres") or [],
+           "runtime": (str(runtime) + " min") if runtime else None}
+    rating = (best.get("rating") or {}).get("average")
+    if rating:
+        out.update({"rating": round(float(rating), 1),
+                    "rating_src": "TVMaze"})
+    cast = _meta_get("https://api.tvmaze.com/shows/%d/cast" % best["id"])
+    if cast:
+        out["cast"] = [((c.get("person") or {}).get("name") or "")
+                       for c in cast[:6]]
+        out["cast"] = [c for c in out["cast"] if c]
+    return out if (out.get("synopsis") or out.get("rating")) else None
+
+
+def _meta_anilist(item):
+    query = ("query($s:String){Media(search:$s,type:ANIME,"
+             "sort:SEARCH_MATCH){title{romaji english}description "
+             "averageScore duration seasonYear genres "
+             "characters(sort:[ROLE,RELEVANCE],perPage:6)"
+             "{edges{node{name{full}}}} "
+             "staff(sort:[RELEVANCE],perPage:8)"
+             "{edges{role node{name{full}}}}}}")
+    payload = json.dumps({"query": query,
+                          "variables": {"s": item.get("title") or ""}
+                          }).encode("utf-8")
+    res = _meta_get("https://graphql.anilist.co", data=payload)
+    media = ((res or {}).get("data") or {}).get("Media")
+    if not media:
+        return None
+    titles = media.get("title") or {}
+    if not (_meta_match(item.get("title"), titles.get("english")) or
+            _meta_match(item.get("title"), titles.get("romaji"))):
+        return None
+    out = {"provider": "AniList",
+           "synopsis": _meta_strip(media.get("description"))[:1200],
+           "genres": media.get("genres") or [],
+           "year": media.get("seasonYear")}
+    if media.get("averageScore"):
+        out.update({"rating": round(media["averageScore"] / 10.0, 1),
+                    "rating_src": "AniList"})
+    if media.get("duration"):
+        out["runtime"] = str(media["duration"]) + " min"
+    out["cast"] = [(((e.get("node") or {}).get("name") or {}).get("full", ""))
+                   for e in ((media.get("characters") or {}).get("edges")
+                             or [])]
+    out["cast"] = [c for c in out["cast"] if c]
+    for e in ((media.get("staff") or {}).get("edges") or []):
+        if "director" in (e.get("role") or "").lower():
+            out["director"] = (((e.get("node") or {}).get("name") or {}
+                                ).get("full", ""))
+            break
+    return out if (out.get("synopsis") or out.get("rating")) else None
+
+
+def _meta_jikan(item):
+    q = urllib.parse.quote(item.get("title") or "")
+    res = _meta_get("https://api.jikan.moe/v4/anime?q=" + q +
+                    "&limit=5&order_by=members&sort=desc")
+    rows = (res or {}).get("data") or []
+    best = None
+    for row in rows:
+        names = [row.get("title"), row.get("title_english"),
+                 row.get("title_japanese")]
+        if any(_meta_match(item.get("title"), n) for n in names if n):
+            best = row
+            break
+    if not best:
+        return None
+    out = {"provider": "MyAnimeList (Jikan)",
+           "synopsis": (best.get("synopsis") or "")[:1200],
+           "genres": [g.get("name") for g in (best.get("genres") or [])
+                      if g.get("name")],
+           "year": best.get("year")}
+    if best.get("score"):
+        out.update({"rating": round(float(best["score"]), 1),
+                    "rating_src": "MyAnimeList"})
+    if best.get("duration"):
+        out["runtime"] = best["duration"]
+    studios = [s.get("name") for s in (best.get("studios") or [])
+               if s.get("name")]
+    if studios:
+        out["studio"] = studios[0]
+    return out if (out.get("synopsis") or out.get("rating")) else None
+
+
+def _meta_kitsu(item):
+    q = urllib.parse.quote(item.get("title") or "")
+    res = _meta_get("https://kitsu.io/api/edge/anime?filter[text]=" + q +
+                    "&page[limit]=5")
+    rows = (res or {}).get("data") or []
+    best = None
+    for row in rows:
+        attrs = row.get("attributes") or {}
+        titles = attrs.get("titles") or {}
+        names = list(titles.values()) + [attrs.get("canonicalTitle")]
+        if any(_meta_match(item.get("title"), n) for n in names if n):
+            best = attrs
+            break
+    if not best:
+        return None
+    out = {"provider": "Kitsu",
+           "synopsis": (best.get("synopsis") or "")[:1200],
+           "genres": [],
+           "year": int((best.get("startDate") or "0")[:4] or 0) or None}
+    if best.get("averageRating"):
+        try:
+            out.update({"rating": round(
+                float(best["averageRating"]) / 10.0, 1),
+                "rating_src": "Kitsu"})
+        except Exception:
+            pass
+    if best.get("episodeLength"):
+        out["runtime"] = str(best["episodeLength"]) + " min"
+    return out if (out.get("synopsis") or out.get("rating")) else None
+
+
+def _meta_wikipedia(item):
+    q = urllib.parse.quote((item.get("title") or "").replace(" ", "_"))
+    res = _meta_get("https://en.wikipedia.org/api/rest_v1/page/summary/"
+                    + q)
+    if not res or res.get("type") == "disambiguation":
+        return None
+    extract = (res.get("extract") or "")[:1200]
+    if len(extract) < 80:
+        return None
+    return {"provider": "Wikipedia", "synopsis": extract, "genres": []}
+
+
+def enrich_metadata():
+    """Fetch synopsis/cast/director/runtime/rating for movies and
+    shows from free keyless sources, cached per title in posters/meta.
+    Ratings are labeled with the source that provided them."""
+    if not CONFIG.get("enrich_meta", True):
+        return
+    if not _meta_lock.acquire(blocking=False):
+        return
+    try:
+        lib = _state.get("library") or {}
+        items = [it for it in (lib.get("movies") or []) +
+                 (lib.get("shows") or []) if it.get("title")]
+        META_DIR.mkdir(parents=True, exist_ok=True)
+        done = 0
+        for it in items:
+            if done >= 250:
+                break
+            target = META_DIR / (it["id"] + ".json")
+            miss = META_DIR / (it["id"] + ".miss")
+            if target.is_file():
+                continue
+            if miss.is_file() and \
+                    time.time() - miss.stat().st_mtime < 7 * 86400:
+                continue
+            providers = ([_meta_tvmaze, _meta_anilist, _meta_jikan,
+                          _meta_kitsu, _meta_wikipedia]
+                         if it.get("kind") == "show" else
+                         [_meta_jikan, _meta_anilist, _meta_kitsu,
+                          _meta_wikipedia])
+            data = None
+            for fn in providers:
+                try:
+                    data = fn(it)
+                except Exception:
+                    data = None
+                time.sleep(0.35)
+                if data:
+                    break
+            if data:
+                data = {k: v for k, v in data.items()
+                        if v not in (None, "", [])}
+                tmp = target.with_suffix(".tmp")
+                tmp.write_text(json.dumps(data, ensure_ascii=False),
+                               encoding="utf-8")
+                tmp.replace(target)
+            else:
+                try:
+                    miss.write_text("1", encoding="utf-8")
+                except Exception:
+                    pass
+            done += 1
+    except Exception:
+        pass
+    finally:
+        _meta_lock.release()
+
+
 def fetch_game_boxart_bulk():
     """Fetch/cache real box art for every game in the background.
 
@@ -3713,6 +4393,9 @@ PAGE = r"""<!DOCTYPE html>
 <html lang="en" data-theme="graphite"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flex Media</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;900&family=Baloo+2:wght@800&family=Bebas+Neue&family=Cinzel:wght@700&family=Montserrat:ital,wght@0,900;1,900&family=Quicksand:wght@700&family=Oswald:wght@600;700&family=Pinyon+Script&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
 :root{--radius:14px}
 html[data-theme=graphite]{--bg:#0b0b0d;--bg2:#141518;--panel:#1c1d21;--card:#232429;--line:#30313a;--text:#f2f2f4;--muted:#a7a9b3;--accent:#e8eaf0;--accent2:#6e727e;--onaccent:#111;--guide:#26272e;--guide-now:#3a3b46}
@@ -4231,7 +4914,7 @@ nav .count{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);b
 .gamesearch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 18px}
 .gamesearch input{flex:0 1 380px;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:99px;padding:11px 17px;font-size:15px;outline:none}
 .gamesearch input:focus{border-color:var(--accent)}
-.emurow{display:grid;grid-template-columns:190px 170px 1fr;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.emurow{display:grid;grid-template-columns:190px 170px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
 .emurow:last-child{border-bottom:0}
 .emurow b{font-size:14.5px}.emurow small{display:block;color:var(--muted);font-weight:600;margin-top:2px}
 .emurow input{width:100%;background:var(--bg2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 11px;font-size:12.5px}
@@ -4385,10 +5068,112 @@ details.setfold{margin-top:10px;border:1px solid var(--line);border-radius:10px;
 details.setfold summary{cursor:pointer;font-weight:650;color:var(--text)}
 details.setfold[open]{padding-bottom:12px}
 .emurow{padding:7px 0}
+
+/* ---- v1.4: sidebar scroll fade ---- */
+.navwrap{position:relative;min-height:0}
+.navfade{position:absolute;left:0;right:0;height:36px;pointer-events:none;opacity:0;transition:opacity .3s ease;z-index:3}
+.navfade.t{top:0;background:linear-gradient(0deg,transparent,color-mix(in srgb,var(--bg) 90%,transparent))}
+.navfade.b{bottom:0;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--bg) 90%,transparent))}
+.navfade.on{opacity:1}
+/* ---- v1.4: studio brand typography + blurred logos ---- */
+.studiotile{position:relative;overflow:hidden}
+.studiotile .brandlogo{position:absolute;inset:-14% -6%;width:112%;height:128%;object-fit:contain;opacity:.17;filter:blur(13px) saturate(1.3);pointer-events:none}
+.studiotile .brandlogo.inv{filter:blur(13px) invert(1) brightness(1.7)}
+.studiotile b,.studiotile span{position:relative;z-index:1}
+.studiotile b.bn-netflix,.catbar .bn-netflix{font-family:"Bebas Neue","Arial Narrow",sans-serif;font-weight:400;letter-spacing:.14em;color:#e50914}
+.studiotile b.bn-netflix{font-size:28px}
+.studiotile b.bn-adultswim,.catbar .bn-adultswim{font-family:"Baloo 2",sans-serif;font-weight:800;letter-spacing:.01em;text-transform:lowercase}
+.studiotile b.bn-madhouse,.catbar .bn-madhouse{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.07em;text-transform:uppercase}
+.studiotile b.bn-bones,.catbar .bn-bones{font-family:"Quicksand",sans-serif;font-weight:700;letter-spacing:.03em;text-transform:lowercase}
+.studiotile b.bn-trigger,.catbar .bn-trigger{font-family:"Montserrat",sans-serif;font-weight:900;font-style:italic;letter-spacing:.03em;text-transform:uppercase}
+.studiotile b.bn-warner,.catbar .bn-warner{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.05em}
+.studiotile b.bn-disney,.catbar .bn-disney{font-family:"Waltograph","Pinyon Script",cursive;font-weight:400}
+.studiotile b.bn-disney{font-size:31px}
+.studiotile b.bn-toei,.catbar .bn-toei{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.05em;text-transform:uppercase}
+.studiotile b.bn-olm,.catbar .bn-olm{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.1em}
+.studiotile b.bn-lucasfilm,.catbar .bn-lucasfilm{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.studiotile b.bn-williams,.catbar .bn-williams{font-family:"Special Elite","Courier New",monospace;font-weight:400}
+.studiotile b.bn-skybound,.catbar .bn-skybound{font-family:"Oswald",sans-serif;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.studiotile b.bn-sony,.catbar .bn-sony{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+.studiotile b.bn-squareenix,.catbar .bn-squareenix{font-family:"Montserrat",sans-serif;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
+.mvcase{perspective:900px}
+.mv-front{position:absolute;inset:0;transform-origin:left center;transition:transform .55s cubic-bezier(.3,.7,.3,1);z-index:2}
+.mv-vhs .mv-front{transform-origin:center top}
+.card:hover .mv-dvd .mv-front{transform:rotateY(-103deg)}
+.card:hover .mv-vhs .mv-front{transform:translateY(-84%)}
+.mv-inside{position:absolute;inset:0;background:#0e0e11;overflow:hidden}
+.mv-dvdin{background-size:cover;background-position:center}
+.mv-dvdin .kc-discwrap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:76%}
+.mv-vhsimg{width:100%;height:100%;object-fit:contain;display:block}
+.mv-tag{position:absolute;left:6px;bottom:6px;z-index:3;font-size:9px;font-weight:800;letter-spacing:.14em;color:#fff;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:3px}
+.mfacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.mfact{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px}
+.mfact em{font-style:normal;color:var(--muted)}
+.msrc{color:var(--muted);font-size:12px;margin-top:10px}
+#tvStatic{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;opacity:0;transition:opacity .1s;z-index:6}
+.catbar{position:relative;overflow:hidden}
+.catbar .brandlogo{position:absolute;right:2%;top:50%;transform:translateY(-50%);height:230%;opacity:.15;filter:blur(10px) saturate(1.25);pointer-events:none}
+.catbar .brandlogo.inv{filter:blur(10px) invert(1) brightness(1.7)}
+.catbar .brandname{font-size:19px}
+/* ---- v1.4: N64 cartridge rebuilt from the real cart ---- */
+.kc-cart-n64{width:78%;aspect-ratio:.99;border-radius:26px 26px 10px 10px/34px 34px 10px 10px;background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,0) 26%),repeating-linear-gradient(90deg,rgba(0,0,0,.20) 0 3px,rgba(255,255,255,.10) 3px 7px),repeating-linear-gradient(90deg,rgba(0,0,0,.20) 0 3px,rgba(255,255,255,.10) 3px 7px),linear-gradient(180deg,#bcbec2,#a2a5aa 55%,#8f9298);background-size:100% 100%,17% 15%,17% 15%,100% 100%;background-position:0 0,left top,right top,0 0;background-repeat:no-repeat;box-shadow:0 4px 12px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.35),inset 0 -3px 6px rgba(0,0,0,.28)}
+.kc-cart-n64::before{content:"";position:absolute;top:66%;left:6%;right:6%;height:4px;background:linear-gradient(180deg,rgba(0,0,0,.34),rgba(255,255,255,.16));border-radius:2px}
+.kc-cart-n64::after{content:"";position:absolute;left:0;right:0;bottom:0;height:12%;background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 3px,rgba(255,255,255,.09) 3px 7px),repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 3px,rgba(255,255,255,.09) 3px 7px);background-size:16% 100%,16% 100%;background-position:left bottom,right bottom;background-repeat:no-repeat}
+.kc-cart-n64 .kc-media{width:64%;height:52%;margin-top:12%;border-radius:12px 12px 3px 3px;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35),0 1px 0 rgba(255,255,255,.25)}
+/* ---- v1.4: books ---- */
+.bookcover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#bookreader{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px}
+#bookreader.open{display:flex}
+#bookreader iframe{width:min(1100px,94vw);height:86vh;border:0;border-radius:10px;background:#fff}
+#bookreader .lbtitle{color:#e8eaf0;font-weight:650;font-size:14.5px;max-width:90vw;text-align:center}
+.tabordrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.tabordrow:last-child{border-bottom:0}
+.tabordrow button{border:1px solid var(--line);background:var(--bg2);color:var(--text);border-radius:8px;padding:5px 11px;font-size:12.5px;font-weight:650;cursor:pointer}
+.tabordrow button:disabled{opacity:.35;cursor:default}
+.emubrowse{border:1px solid var(--line);background:var(--bg2);color:var(--text);border-radius:9px;padding:9px 13px;font-size:12.5px;font-weight:650;cursor:pointer;white-space:nowrap}
+.emubrowse:hover{border-color:var(--accent)}
+/* ---- v1.4: refined glass (chrome + icons only, never covers/cases) ---- */
+aside{background:linear-gradient(165deg,color-mix(in srgb,var(--panel) 52%,transparent),color-mix(in srgb,var(--bg2) 44%,transparent));backdrop-filter:blur(26px) saturate(1.55);-webkit-backdrop-filter:blur(26px) saturate(1.55);border-right:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset -1px 0 0 rgba(255,255,255,.05),20px 0 46px rgba(0,0,0,.22)}
+.topbar{background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 50%,transparent),color-mix(in srgb,var(--panel) 34%,transparent));backdrop-filter:blur(24px) saturate(1.5);-webkit-backdrop-filter:blur(24px) saturate(1.5);border-bottom:1px solid rgba(255,255,255,.11);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 12px 30px rgba(0,0,0,.16)}
+.searchwrap{background:color-mix(in srgb,var(--card) 46%,transparent);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.18)}
+.chip,.sortpills button,.seasonpills button{background:color-mix(in srgb,var(--card) 52%,transparent);backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.11)}
+.settabs button{background:color-mix(in srgb,var(--panel) 55%,transparent);backdrop-filter:blur(14px) saturate(1.35);-webkit-backdrop-filter:blur(14px) saturate(1.35);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.10)}
+.setcard{background:linear-gradient(160deg,color-mix(in srgb,var(--card) 58%,transparent),color-mix(in srgb,var(--panel) 46%,transparent));backdrop-filter:blur(22px) saturate(1.45);-webkit-backdrop-filter:blur(22px) saturate(1.45);border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.11),0 16px 34px rgba(0,0,0,.20)}
+#toast{backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5)}
+.glassbtn,.pillbtn{background:color-mix(in srgb,var(--card) 50%,transparent);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border:1px solid rgba(255,255,255,.13);box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 8px 20px rgba(0,0,0,.18)}
+.filterpanel{background:color-mix(in srgb,var(--panel) 55%,transparent);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4)}
+/* ---- v1.4: tactile Live TV buttons ---- */
+.chanbtn{background:linear-gradient(180deg,color-mix(in srgb,var(--card) 86%,#fff 14%),color-mix(in srgb,var(--card) 80%,#000 20%));border:1px solid color-mix(in srgb,var(--line) 65%,#000 35%);box-shadow:0 5px 0 color-mix(in srgb,var(--card) 52%,#000 48%),0 10px 18px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.30),inset 0 -2px 5px rgba(0,0,0,.28);transition:transform .06s ease,box-shadow .06s ease,border-color .2s ease}
+.chanbtn:hover{transform:translateY(-1px);border-color:var(--accent)}
+.chanbtn:active{transform:translateY(4px);box-shadow:0 1px 0 color-mix(in srgb,var(--card) 52%,#000 48%),0 3px 7px rgba(0,0,0,.38),inset 0 2px 7px rgba(0,0,0,.38),inset 0 -1px 0 rgba(255,255,255,.10)}
+.tv-controls .circlebtn{background:linear-gradient(180deg,color-mix(in srgb,var(--card) 86%,#fff 14%),color-mix(in srgb,var(--card) 80%,#000 20%));border:1px solid color-mix(in srgb,var(--line) 65%,#000 35%);box-shadow:0 4px 0 color-mix(in srgb,var(--card) 52%,#000 48%),0 8px 15px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.30),inset 0 -2px 5px rgba(0,0,0,.28);transition:transform .06s ease,box-shadow .06s ease}
+.tv-controls .circlebtn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--card) 52%,#000 48%),0 3px 6px rgba(0,0,0,.35),inset 0 2px 6px rgba(0,0,0,.38)}
+.tv-controls .pillbtn{box-shadow:0 4px 0 color-mix(in srgb,var(--card) 52%,#000 48%),0 8px 15px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.26),inset 0 -2px 5px rgba(0,0,0,.25);transition:transform .06s ease,box-shadow .06s ease}
+.tv-controls .pillbtn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--card) 52%,#000 48%),0 3px 6px rgba(0,0,0,.32),inset 0 2px 6px rgba(0,0,0,.35)}
+.gchan{box-shadow:inset 0 1px 0 rgba(255,255,255,.09),inset 0 -3px 5px rgba(0,0,0,.25)}
+.gchan:active{box-shadow:inset 0 3px 8px rgba(0,0,0,.45),inset 0 -1px 0 rgba(255,255,255,.06);transform:translateX(1px)}
+/* ---- v1.4: photo cartridge composites in the tray ---- */
+.kc-phototray{background-size:cover;background-position:center}
+.kc-phototray .kc-traylabel{display:none}
+.kc-lidphoto{background-size:cover;background-position:center}
+.kc-lidphoto span{background:rgba(0,0,0,.5);padding:2px 8px;border-radius:4px}
+.kc-mdisc{position:absolute;inset:0}
+.kc-mlayer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.kc-mflip{transform-origin:left center;transform:rotateY(0deg);transition:transform .6s cubic-bezier(.3,.7,.3,1);background:linear-gradient(90deg,rgba(0,0,0,.55) 0 14px,var(--tray,#0c0c0e) 14px);border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.card:hover .kc-mflip{transform:rotateY(-101deg)}
+.kc-dtag{position:absolute;right:6px;bottom:5px;font-size:8px;font-weight:800;letter-spacing:.12em;color:rgba(255,255,255,.75);background:rgba(0,0,0,.45);padding:1px 5px;border-radius:3px}
+.kc-photowrap{position:relative;width:94%;margin:0 auto}
+.kc-photo{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+.kc-photowrap.kc-nophoto{display:none}
+/* ---- v1.4: global game tile size slider ---- */
+.grid.gamesgrid{grid-template-columns:repeat(auto-fill,minmax(var(--gtile,176px),1fr))}
+.tilesize{display:inline-flex;align-items:center;gap:8px;margin-left:12px;font-size:12px;color:var(--muted);vertical-align:middle}
+.tilesize input[type=range]{width:132px;accent-color:#9aa7ba;cursor:pointer}
+.tilesize #tileSizeVal{min-width:44px;font-variant-numeric:tabular-nums}
 </style>
 <aside>
   <div class="logo">Flex <span>Media</span><small>Movies · Shows · Games</small></div>
-  <nav id="nav"></nav>
+  <div class="navwrap"><nav id="nav"></nav><div class="navfade t" id="navFadeT"></div><div class="navfade b" id="navFadeB"></div></div>
   <div class="sidefoot">
     <button id="sideSettings"></button>
   </div>
@@ -4489,6 +5274,19 @@ const NAV=[["home","Home"],["tv","Live TV"],["movies","Movies"],["shows","TV Sho
 const SORTS=[["added-desc","Recently added"],["title","Title A to Z"],["year-desc","Newest"],["year","Oldest"]];
 let LIB={movies:[],shows:[],games:[],music:[],music_videos:[],audiobooks:[],podcasts:[],books:[],gallery:[],verticals:[]}, view="home", sort="title", letter="", shown=160, detailItem=null, detailSeason=null;
 let libFilter=null, filtersOpen=false, lastRealPosters=-1, gameSearch="";
+let gamesFlat=false;
+let gameTileSize=176,tileSaveT=null;
+function applyTileSize(px,save){
+  gameTileSize=Math.max(110,Math.min(300,Math.round(+px)||176));
+  document.documentElement.style.setProperty("--gtile",gameTileSize+"px");
+  const s=document.getElementById("tileSize");
+  if(s&&+s.value!==gameTileSize)s.value=gameTileSize;
+  const l=document.getElementById("tileSizeVal");
+  if(l)l.textContent=gameTileSize+" px";
+  if(save){clearTimeout(tileSaveT);tileSaveT=setTimeout(()=>{
+    post("/api/config",{game_tile_size:gameTileSize}).then(()=>{
+      APP_CONFIG.game_tile_size=gameTileSize}).catch(()=>{})},300)}
+}
 const GENRES=["Animation","Action & Adventure","Anime","Sci-Fi & Fantasy","Comedy","Crime","Drama","Family"];
 let continueList=[]; try{continueList=JSON.parse(localStorage.getItem("tf-continue")||"[]")}catch(e){}
 function saveContinue(){localStorage.setItem("tf-continue",JSON.stringify(continueList.slice(0,24)))}
@@ -4566,6 +5364,7 @@ fetch("/api/config").then(r=>r.json()).then(c=>{APP_CONFIG=c;
   if(typeof c.tv_muted==="boolean")localStorage.setItem("tf-tv-muted",c.tv_muted?"1":"0");
   if(c.tv_banner_seconds)localStorage.setItem("tf-tv-banner",c.tv_banner_seconds);
   applyCustomColors();
+  if(c.game_tile_size)applyTileSize(c.game_tile_size,false);
 }).catch(()=>{});
 function initials(title){return title.replace(/^the /i,"").split(/[^A-Za-z0-9]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase()||"TF"}
 const CASE_STYLES=[
@@ -4603,7 +5402,7 @@ function caseStyle(system){
 }
 function fitBoxArt(img){
   if(!img.naturalWidth||!img.naturalHeight)return;
-  const ar=Math.min(1.65,Math.max(.45,img.naturalWidth/img.naturalHeight));
+  const ar=Math.min(1.8,Math.max(.42,img.naturalWidth/img.naturalHeight));
   const box=img.closest(".gamebox");
   if(box)box.style.setProperty("--ar",ar.toFixed(4));
 }
@@ -4612,7 +5411,7 @@ function gameBoxHTML(item,overlay=true){
   return `<div class="poster gamebox" style="--spine:${c.spine};--spine2:${c.spine2};--ar:.75"><div class="box3d">`+
     `<div class="boxspine"><span>${esc(item.title)}</span><i>${esc(c.label)}</i></div>`+
     `<div class="boxfront"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
-    `<img loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()">`+
+    `<img loading="lazy" src="/poster/${item.id}" alt="" onload="fitBoxArt(this)" onerror="this.remove()">`+
     (overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div><div class="boxtop"></div></div></div>`;
 }
 function caseType(system){
@@ -4642,10 +5441,24 @@ function caseType(system){
   if(/game gear/i.test(s))return{cls:"kc-gg",media:"gg",label:"GAME GEAR"};
   return{cls:"kc-generic",media:"genesis",label:"GAME"};
 }
-function caseMediaHTML(item,ct){
-  const art=`<img class="kc-art" loading="lazy" src="${item.label?`/labelart/${item.id}`:`/poster/${item.id}`}" alt="" onerror="this.remove()">`;
-  if(ct.media==="disc"||ct.media==="minidisc")
-    return `<div class="kc-discwrap${ct.media==="minidisc"?" mini":""}"><div class="kc-media">${art}<i class="kc-hole"></i></div></div>`;
+const CASE_INTERIORS={"PlayStation 2":{tray:"int-ps2-tray",lid:"int-ps2-lid",dx:"51%",dy:"63%",dw:"88%"}};
+function caseMediaHTML(item,ct,io){
+  if(item.cart)
+    return `<div class="kc-photowrap"><img class="kc-photo" loading="lazy" src="/cartart/${item.id}" alt="" onerror="this.parentNode.classList.add('kc-nophoto')"></div>`;
+  const artFor=sid=>`<img class="kc-art" loading="lazy" src="/labelart/${sid}" alt="" onerror="this.onerror=null;this.src='/poster/${sid}'">`;
+  const art=item.label?artFor(item.id):`<img class="kc-art" loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()">`;
+  if(ct.media==="disc"||ct.media==="minidisc"){
+    if(item.discs>1&&Array.isArray(item.discset)&&item.discset.length>1){
+      const layers=item.discset.map((sid,i)=>{
+        const last=i===item.discset.length-1;
+        const disc=`<div class="kc-discwrap${ct.media==="minidisc"?" mini":""}"><div class="kc-media">${artFor(sid)}<i class="kc-hole"></i></div></div>`;
+        return `<div class="kc-mlayer${last?"":" kc-mflip"}" style="z-index:${20-i}${last?"":`;transition-delay:${(0.6+0.9*i).toFixed(1)}s`}">${disc}<span class="kc-dtag">DISC ${i+1}</span></div>`;
+      }).join("");
+      return `<div class="kc-mdisc">${layers}</div>`;
+    }
+    const pos=io?` style="position:absolute;left:${io.dx};top:${io.dy};transform:translate(-50%,-50%);width:${io.dw}"`:"";
+    return `<div class="kc-discwrap${ct.media==="minidisc"?" mini":""}"${pos}><div class="kc-media">${art}<i class="kc-hole"></i></div></div>`;
+  }
   if(ct.media==="umd")
     return `<div class="kc-umdshell"><div class="kc-media">${art}<i class="kc-hole"></i></div></div>`;
   if(["ds","n3ds","switch","vita"].includes(ct.media))
@@ -4654,11 +5467,12 @@ function caseMediaHTML(item,ct){
 }
 function gameCaseHTML(item,ct){
   const c=caseStyle(item.system);
+  const io=(ct.media==="disc"||ct.media==="minidisc")?CASE_INTERIORS[item.system]:null;
   return `<div class="poster gamebox kc ${ct.cls}" style="--spine:${c.spine};--spine2:${c.spine2};--ar:.75">`+
-    `<div class="kc-stage"><div class="kc-tray">${caseMediaHTML(item,ct)}<span class="kc-traylabel">${esc(ct.label)}</span></div>`+
+    `<div class="kc-stage"><div class="kc-tray${io?" kc-phototray":""}"${io?` style="background-image:url(/caseart/${io.tray})"`:""}>${caseMediaHTML(item,ct,io)}<span class="kc-traylabel">${esc(ct.label)}</span></div>`+
     `<div class="kc-lid"><div class="kc-lidfront"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
-    `<img loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()"></div>`+
-    `<div class="kc-lidback"><span>${esc(item.title)}</span></div></div></div>`+
+    `<img loading="lazy" src="/poster/${item.id}" alt="" onload="fitBoxArt(this)" onerror="this.remove()"></div>`+
+    `<div class="kc-lidback${io?" kc-lidphoto":""}"${io?` style="background-image:url(/caseart/${io.lid})"`:""}><span>${esc(item.title)}</span></div></div></div>`+
     `<div class="playov"><span>▶</span></div></div>`;
 }
 function gameCardArt(item){
@@ -4678,9 +5492,13 @@ function cardHTML(item){
   if(item.kind==="game")
     return `<div class="card" data-id="${item.id}">${gameCardArt(item)}
     <h3>${esc(item.title)}</h3><p>${esc(sub)||"&nbsp;"}</p></div>`;
-  return `<div class="card" data-id="${item.id}"><div class="poster"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
+  const era=(item.year&&item.year<2007)?"vhs":"dvd";
+  const inside=era==="vhs"
+    ? `<div class="mv-inside"><img class="mv-vhsimg" loading="lazy" src="/vhsart/${item.id}" alt=""><span class="mv-tag">VHS</span></div>`
+    : `<div class="mv-inside mv-dvdin" style="background-image:url(/caseart/int-dvd-tray)"><div class="kc-discwrap"><div class="kc-media"><img class="kc-art" loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()"><i class="kc-hole"></i></div></div><span class="mv-tag">DVD</span></div>`;
+  return `<div class="card" data-id="${item.id}"><div class="poster mvcase mv-${era}">${inside}<div class="mv-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
     (badge?`<span class="badge">${esc(badge)}</span>`:"")+
-    `<img loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()"><div class="playov"><span>▶</span></div></div>
+    `<img loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()"><div class="playov"><span>▶</span></div></div></div>
     <h3>${esc(item.title)}</h3><p>${esc(sub)||"&nbsp;"}</p></div>`;
 }
 let previewTimer=null,previewEl=null;
@@ -4774,6 +5592,7 @@ function bindCards(root){
         playInWindow(it.path,it.title,0,{id:it.id,kind:it.kind,title:it.title,
           subtitle:it.artist||"",badge:"",path:it.path});return}
       if(it&&it.kind==="book"){
+        if(/\.pdf$/i.test(it.path||"")){openBookReader(it);return}
         post("/api/play",{path:it.path}).then(j=>toast(j.ok?
           "Opening "+it.title+" in its app":"Could not open that book"));return}
       openDetail(c.dataset.id)};
@@ -4821,6 +5640,17 @@ function renderNav(){
   const cutBtn=["archive","games","shows","movies","tv"].map(k=>navEl.querySelector(`button[data-view="${k}"]`)).find(Boolean);
   if(cutBtn){navEl.style.height=(cutBtn.offsetTop+cutBtn.offsetHeight-navEl.offsetTop+2)+"px";}
   else{navEl.style.height="";}
+  requestAnimationFrame(updateNavFade);
+}
+function updateNavFade(){
+  const navEl=$("nav");if(!navEl)return;
+  if(!navEl._fadeBound){navEl._fadeBound=1;
+    navEl.addEventListener("scroll",()=>requestAnimationFrame(updateNavFade));
+    window.addEventListener("resize",()=>requestAnimationFrame(updateNavFade));}
+  const t=$("navFadeT"),b=$("navFadeB");if(!t||!b)return;
+  const more=navEl.scrollHeight-navEl.clientHeight>4;
+  t.classList.toggle("on",more&&navEl.scrollTop>4);
+  b.classList.toggle("on",more&&navEl.scrollTop<navEl.scrollHeight-navEl.clientHeight-4);
 }
 function go(next,keepFilter){
   if(next!=="settings"&&next!=="detail"&&next!=="search"&&!sectionOn(next)){
@@ -4830,6 +5660,7 @@ function go(next,keepFilter){
   if(next!=="detail")stopDetailPreview();
   stopPreview();
   view=next; letter=""; shown=160;
+  if(next!=="games")gamesFlat=false;
   if(!keepFilter&&(next==="movies"||next==="shows"||next==="games"))libFilter=null;
   document.querySelectorAll(".view").forEach(v=>v.classList.remove("on"));
   const section={home:"view-home",movies:"view-library",shows:"view-library",games:"view-library",
@@ -4898,11 +5729,11 @@ function bindRowBtns(root){
   });
 }
 function setFilter(type,value,targetView){
-  libFilter={type,value};letter="";shown=400;gameSearch="";
+  libFilter={type,value};letter="";shown=400;gameSearch="";gamesFlat=false;
   if(targetView&&view!==targetView){go(targetView,true)}
   else{renderLibrary();window.scrollTo({top:0,behavior:"smooth"})}
 }
-function clearFilter(){libFilter=null;gameSearch="";shown=160;renderLibrary();window.scrollTo({top:0,behavior:"smooth"})}
+function clearFilter(){libFilter=null;gameSearch="";gamesFlat=false;shown=160;renderLibrary();window.scrollTo({top:0,behavior:"smooth"})}
 function itemsFor(kind){return kind==="movies"?LIB.movies:LIB.shows}
 function genreItems(kind,genre){return itemsFor(kind).filter(i=>(i.genres||[]).includes(genre))}
 function studioEntries(kind){
@@ -4983,11 +5814,34 @@ function genresHTML(kind){
   }).join("");
   return tiles?`<div class="rowhead"><h2>Genres</h2></div>`+rowWrap(tiles):"";
 }
+const STUDIO_BRANDS={
+ "Disney":{cls:"bn-disney",logo:"https://upload.wikimedia.org/wikipedia/commons/d/d2/2002_Disney_Channel_wordmark.svg"},
+ "Toei Animation":{cls:"bn-toei"},
+ "OLM":{cls:"bn-olm",logo:"https://upload.wikimedia.org/wikipedia/commons/8/85/OLM_logo.svg"},
+ "Lucasfilm":{cls:"bn-lucasfilm",logo:"https://upload.wikimedia.org/wikipedia/commons/2/25/Lucasfilm_logo.svg"},
+ "Williams Street":{cls:"bn-williams"},
+ "Skybound":{cls:"bn-skybound"},
+ "Sony Pictures":{cls:"bn-sony",logo:"https://upload.wikimedia.org/wikipedia/commons/d/d7/Sony_Pictures_logo.svg"},
+ "Square Enix":{cls:"bn-squareenix",logo:"https://upload.wikimedia.org/wikipedia/commons/a/af/Square_Enix_logo.svg"},
+ "Netflix":{cls:"bn-netflix",logo:"https://upload.wikimedia.org/wikipedia/commons/0/08/Netflix_2015_logo.svg"},
+ "Adult Swim":{cls:"bn-adultswim",logo:"https://upload.wikimedia.org/wikipedia/commons/e/e4/Adult_Swim_2003_logo.svg",inv:1},
+ "Madhouse":{cls:"bn-madhouse",logo:"https://upload.wikimedia.org/wikipedia/commons/4/44/Madhouse_studio_logo.svg",inv:1},
+ "Bones":{cls:"bn-bones",logo:"https://upload.wikimedia.org/wikipedia/commons/f/f9/Bones_logo.svg"},
+ "Studio Trigger":{cls:"bn-trigger",logo:"https://upload.wikimedia.org/wikipedia/commons/6/63/Trigger_Logo.svg",inv:1},
+ "Warner Bros.":{cls:"bn-warner",logo:"https://upload.wikimedia.org/wikipedia/commons/4/4e/Warner_Bros._logo_2023.svg"},
+ "Warner Bros. Animation":{cls:"bn-warner",logo:"https://upload.wikimedia.org/wikipedia/commons/e/e7/Warner_Bros._Animation_logo.svg"}
+};
+function brandFor(name){
+  const key=String(name||"").trim().replace(/\.$/,"").toLowerCase();
+  for(const k in STUDIO_BRANDS)if(k.toLowerCase()===key)return STUDIO_BRANDS[k];
+  return null;
+}
 function studiosHTML(kind){
   const entries=studioEntries(kind);
   if(!entries.length)return "";
-  const tiles=entries.map(e=>`<div class="studiotile" data-studio-type="${e.type}" data-studio="${esc(e.name)}">
-    <b>${esc(e.name)}</b><span>${e.type==="network"?"Network":"Studio"} · ${e.count} ${kind==="movies"?"movies":"shows"}</span></div>`).join("");
+  const tiles=entries.map(e=>{const br=brandFor(e.name);return `<div class="studiotile" data-studio-type="${e.type}" data-studio="${esc(e.name)}">
+    ${br?`<img class="brandlogo${br.inv?" inv":""}" src="${br.logo}" alt="" loading="lazy" onerror="this.remove()">`:""}
+    <b class="${br?br.cls:""}">${esc(e.name)}</b><span>${e.type==="network"?"Network":"Studio"} · ${e.count} ${kind==="movies"?"movies":"shows"}</span></div>`}).join("");
   return `<div class="rowhead"><h2>${kind==="movies"?"Studios &amp; Networks":"Networks &amp; Studios"}</h2></div>`+rowWrap(tiles);
 }
 function categoryRowsHTML(kind){
@@ -5180,6 +6034,17 @@ function wirePlayRows(root,item,subtitleOf){
     playInWindow(p,item.title,0,{id:item.id,kind:item.kind,title:item.title,
       subtitle:subtitleOf?subtitleOf(b.dataset.rtitle):"",badge:"",path:p})});
 }
+function openBookReader(it){
+  let br=document.getElementById("bookreader");
+  if(!br){br=document.createElement("div");br.id="bookreader";document.body.appendChild(br)}
+  br.innerHTML=`<iframe src="/api/bookfile?path=${escPath(it.path)}" title="${esc(it.title)}"></iframe>`+
+    `<div class="lbtitle">${esc(it.title)}</div>`+
+    `<button class="glassbtn" style="position:absolute;top:16px;right:18px">✕ Close</button>`;
+  br.classList.add("open");
+  const close=()=>{br.classList.remove("open");br.innerHTML=""};
+  br.onclick=e=>{if(e.target===br)close()};
+  br.querySelector("button").onclick=close;
+}
 function openLightbox(item){
   let lb=document.getElementById("lightbox");
   if(!lb){lb=document.createElement("div");lb.id="lightbox";document.body.appendChild(lb)}
@@ -5364,8 +6229,8 @@ function renderNewLibrary(){
     return;
   }
   if(view==="books"){
-    gt.style.display="block";gt.textContent="All Books · "+items.length+" · opens in your book/PDF app";
-    grid.innerHTML=items.map(b=>`<div class="card" data-id="${b.id}"><div class="poster"><div class="ph"><b>${esc(b.format||"BOOK")}</b><span>${esc(b.title)}</span></div><span class="badge">${esc(b.format||"")}</span><div class="playov"><span>↗</span></div></div><h3>${esc(b.title)}</h3><p>${esc([b.format,b.size].filter(Boolean).join(" · "))||"&nbsp;"}</p></div>`).join("");
+    gt.style.display="block";gt.textContent="All Books · "+items.length+" · PDFs read in-app, other books open in your book app";
+    grid.innerHTML=items.map(b=>`<div class="card" data-id="${b.id}"><div class="poster"><div class="ph"><b>${esc(b.format||"BOOK")}</b><span>${esc(b.title)}</span></div><img class="bookcover" loading="lazy" src="/api/bookcover?path=${escPath(b.path)}" alt="" onerror="this.remove()"><span class="badge">${esc(b.format||"")}</span><div class="playov"><span>↗</span></div></div><h3>${esc(b.title)}</h3><p>${esc([b.format,b.size].filter(Boolean).join(" · "))||"&nbsp;"}</p></div>`).join("");
     bindCards(grid);return;
   }
   if(view==="gallery"){
@@ -5401,9 +6266,12 @@ function renderLibrary(){
   if($("clearAll"))$("clearAll").onclick=clearFilter;
   $("sortpills").innerHTML=SORTS.map(([k,label])=>
     `<button data-sort="${k}" class="${sort===k?"active":""}">${label}</button>`).join("")+
-    (isLib?`<button id="filtersBtn" class="${filtersOpen?"active":""}">≡ Filters</button>`:"");
-  document.querySelectorAll("#sortpills button[data-sort]").forEach(b=>b.onclick=()=>{sort=b.dataset.sort;renderLibrary()});
+    (isLib?`<button id="filtersBtn" class="${filtersOpen?"active":""}">≡ Filters</button>`:"")+
+    (view==="games"?`<span class="tilesize" title="Make every game tile bigger or smaller"><label for="tileSize">Tile size</label><input type="range" id="tileSize" min="110" max="300" step="2" value="${gameTileSize}"><span id="tileSizeVal">${gameTileSize} px</span></span>`:"");
+  document.querySelectorAll("#sortpills button[data-sort]").forEach(b=>b.onclick=()=>{sort=b.dataset.sort;if(view==="games"&&!libFilter)gamesFlat=true;renderLibrary()});
   if($("filtersBtn"))$("filtersBtn").onclick=()=>{filtersOpen=!filtersOpen;renderLibrary()};
+  const ts=$("tileSize");if(ts)ts.addEventListener("input",()=>applyTileSize(+ts.value,true));
+  const _g=$("grid");if(_g)_g.classList.toggle("gamesgrid",view==="games");
   // Filter panel: genre + studio/network chips
   const panel=$("filterpanel");
   if(view==="games"&&filtersOpen){
@@ -5426,8 +6294,12 @@ function renderLibrary(){
   // Ampchor-style sections above the full grid. Games lands on
   // systems first, never the flat 7,338-game grid.
   const sec=$("sections");
-  const gamesLanding=view==="games"&&!libFilter&&!letter;
+  const gamesLanding=view==="games"&&!libFilter&&!letter&&!gamesFlat;
   if(gamesLanding){sec.innerHTML=systemsHTML();bindSections(sec,view)}
+  else if(view==="games"&&gamesFlat&&!libFilter){
+    sec.innerHTML=`<div class="gamesearch"><button class="glassbtn" id="backSystems2" style="background:var(--card);color:var(--text);border-color:var(--line)">← Systems</button></div>`;
+    $("backSystems2").onclick=()=>{gamesFlat=false;renderLibrary()};
+  }
   else if(view==="games"&&libFilter&&libFilter.type==="system"){
     sec.innerHTML=`<div class="gamesearch">
       <button class="glassbtn" id="backSystems" style="background:var(--card);color:var(--text);border-color:var(--line)">← All systems</button>
@@ -5445,8 +6317,9 @@ function renderLibrary(){
   }
   else if(catPage){
     const typeLabel={genre:"Genre",studio:"Studio",network:"Network",collection:"Collection"}[libFilter.type]||"Category";
-    sec.innerHTML=`<div class="catbar"><button class="glassbtn catback" id="catBack">← All ${labels[view]}</button>`+
-      `<span>${typeLabel} · ${labels[view]}</span></div>`;
+    const cbr=(libFilter.type==="studio"||libFilter.type==="network")?brandFor(libFilter.value):null;
+    sec.innerHTML=`<div class="catbar">${cbr?`<img class="brandlogo${cbr.inv?" inv":""}" src="${cbr.logo}" alt="" onerror="this.remove()">`:""}<button class="glassbtn catback" id="catBack">← All ${labels[view]}</button>`+
+      `<span>${typeLabel} · ${labels[view]}</span>${cbr?` · <span class="brandname ${cbr.cls}">${esc(libFilter.value)}</span>`:""}</div>`;
     $("catBack").onclick=clearFilter;
   }
   else if(isLib){sec.innerHTML=sectionsHTML(view);bindSections(sec,view)}
@@ -5667,6 +6540,14 @@ function scanSummaryHtml(){
   if(!rows)rows="<p>No library folders are set yet \u2014 add them under Libraries below.</p>";
   return '<p>Last scan: '+((LIB&&LIB.scanned_at)?esc(LIB.scanned_at):"not scanned yet")+'. This is what Flex Media found in each folder.</p>'+rows;
 }
+const TAB_LABELS={libraries:"Libraries",emulators:"Emulators",sections:"Sections",tv:"TV & Phone",player:"Player",app:"App",appearance:"Appearance"};
+const TAB_DEFAULT=["libraries","emulators","sections","tv","player","app","appearance"];
+function tabOrder(cfg){
+  const saved=(cfg&&cfg.settings_tab_order)||[];
+  const out=saved.filter(k=>TAB_DEFAULT.includes(k));
+  TAB_DEFAULT.forEach(k=>{if(!out.includes(k))out.push(k)});
+  return out;
+}
 let settingsTab="libraries";
 async function renderSettings(){
   let cfg=APP_CONFIG,st={};
@@ -5681,12 +6562,13 @@ async function renderSettings(){
       <div><b>${esc(r.system)}</b><small>${r.count.toLocaleString()} games · ${r.source==="individual"?"your emulator":r.source==="custom"?"custom":"RetroArch fallback"}${r.exe?(r.exists?" · found":" · NOT FOUND"):""}${r.note?"<br>"+esc(r.note):""}</small></div>
       <input type="text" class="emu-name" value="${esc(r.name||"")}" placeholder="Emulator name" data-default="${esc(r.name||"")}">
       <input type="text" class="emu-exe" value="${esc(r.exe||"")}" placeholder="RetroArch core fallback (no individual emulator)" data-default="${esc(r.exe||"")}" data-args="${esc(JSON.stringify(r.args||["{rom}"]))}">
+      <button type="button" class="emubrowse">Browse…</button>
     </div>`).join("");
   const tvMuted=localStorage.getItem("tf-tv-muted")==="1";
   const bannerSecs=+(localStorage.getItem("tf-tv-banner")||cfg.tv_banner_seconds||5);
   $("view-settings").innerHTML=`
    <div class="libhead"><h1>Settings</h1></div>
-   <div class="settabs" id="settabs">${[["libraries","Libraries"],["appearance","Appearance"],["sections","Sections"],["tv","TV & Phone"],["player","Player"],["emulators","Emulators"],["app","App"]].map(([k,l])=>`<button data-stab="${k}" class="${settingsTab===k?"on":""}">${l}</button>`).join("")}</div>
+   <div class="settabs" id="settabs">${tabOrder(cfg).map(k=>`<button data-stab="${k}" class="${settingsTab===k?"on":""}">${TAB_LABELS[k]}</button>`).join("")}</div>
    <div class="setgrid">
     <div class="setpanel" data-panel="libraries"><div class="setcard" style="grid-column:1/-1"><h2>Library scan</h2>
       <div id="scanSummary">${scanSummaryHtml()}</div>
@@ -5740,6 +6622,7 @@ async function renderSettings(){
     </div><div class="setpanel" data-panel="tv"><div class="setcard"><h2>Flex TV</h2>
       <p>Live-TV style channels built from your own library.</p>
       <div class="toggle"><span>Start TV muted</span><button id="tvMuted" class="${tvMuted?"on":""}" aria-label="Start TV muted"><i></i></button></div>
+      <div class="toggle"><span>Channel-change static</span><button id="tvStaticTgl" class="${cfg.tv_static===false?"":"on"}" aria-label="Channel-change static"><i></i></button></div>
       <label>Info banner seconds</label>
       <input type="text" id="tvBanner" value="${bannerSecs}" inputmode="numeric">
       <div class="setbtns"><button class="primary" id="saveTV">Save TV options</button>
@@ -5770,7 +6653,16 @@ async function renderSettings(){
       <button id="checkUpdate">Check for updates</button></div>
       <div id="updateBox" style="margin-top:12px"></div>
       <details style="margin-top:14px"><summary style="cursor:pointer">Credits &amp; third-party licenses</summary>
-      <p style="margin-top:8px">Built with pywebview (BSD-3-Clause) on the Microsoft Edge WebView2 runtime. Sidebar icons are from Phosphor Icons (MIT License). Playback, transcoding and thumbnails by FFmpeg (GPL/LGPL). Generated subtitles by faster-whisper (MIT) using OpenAI Whisper models (MIT). Posters and info from Wikipedia, Kitsu, AniList, Jikan, iTunes and TVMaze. Streaming and game video previews from the Internet Archive (archive.org). Console photography includes Wikimedia Commons images (PlayStation 2 photo by Evan-Amos, CC BY-SA 3.0). YouTube Music and Spotify open their official sites in the Music section; YouTube Music is a trademark of Google LLC and Spotify is a trademark of Spotify AB. Flex Media's own code is licensed under the Apache License 2.0 - see the LICENSE file. All games, media, artwork and streamed content belong to their respective owners.</p></details>
+      <p style="margin-top:8px">Built with pywebview (BSD-3-Clause) on the Microsoft Edge WebView2 runtime. Sidebar icons are from Phosphor Icons (MIT License). Playback, transcoding and thumbnails by FFmpeg (GPL/LGPL). Generated subtitles by faster-whisper (MIT) using OpenAI Whisper models (MIT). Posters and info from Wikipedia, Kitsu, AniList, Jikan, iTunes and TVMaze. Streaming and game video previews from the Internet Archive (archive.org). Console photography includes Wikimedia Commons images (PlayStation 2 photo by Evan-Amos, CC BY-SA 3.0). Game artwork: cartridge, disc and case photos are real photographs from Wikimedia Commons (including the PlayStation 2 case interior by Aya19790, CC BY-SA 4.0), downloaded once and cached; per-game box art comes from the libretro-thumbnails project (free artwork database), also cached after a single download. The VHS cassette photograph is from Wikimedia Commons (CC BY-SA 4.0). Movie and show details and ratings come from TVMaze, MyAnimeList (via Jikan), AniList and Kitsu, with Wikipedia summaries as a fallback — each rating is labeled with its source in the app, and everything is cached locally after one download. YouTube Music and Spotify open their official sites in the Music section; YouTube Music is a trademark of Google LLC and Spotify is a trademark of Spotify AB. Flex Media's own code is licensed under the Apache License 2.0 - see the LICENSE file. All games, media, artwork and streamed content belong to their respective owners.</p></details>
+    </div>
+    <div class="setcard"><h2>Automatic game artwork</h2>
+      <p>When Flex Media scans your games, it downloads the real-photo cartridge and case templates for your systems once, then fits each game's cover art onto its cartridge automatically. Everything is cached on this PC — each image downloads only once.</p>
+      <div class="toggle"><span>Auto-download artwork on scan</span><button id="autoArt" class="${cfg.auto_art===false?"":"on"}" aria-label="Auto-download artwork on scan"><i></i></button></div>
+      <div class="toggle"><span>Auto-fetch details &amp; ratings on scan</span><button id="enrichMeta" class="${cfg.enrich_meta===false?"":"on"}" aria-label="Auto-fetch details and ratings"><i></i></button></div>
+    </div>
+    <div class="setcard"><h2>Settings tab order</h2>
+      <p>Put the Settings tabs in the order you like — for example Libraries and Emulators side by side. Saved on this PC.</p>
+      <div id="tabOrderList">${tabOrder(cfg).map((k,i,arr)=>`<div class="tabordrow" data-tab="${k}"><b>${TAB_LABELS[k]}</b><span><button data-mv="-1" ${i===0?"disabled":""}>↑ Up</button> <button data-mv="1" ${i===arr.length-1?"disabled":""}>↓ Down</button></span></div>`).join("")}</div>
     </div>
     </div><div class="setpanel" data-panel="player"><div class="setcard"><h2>Video player</h2>
       <p>Premium glass controls: seek with time preview, skip intro, audio &amp; subtitle tracks, resume where you left off.</p>
@@ -5785,7 +6677,33 @@ async function renderSettings(){
     </div></div>
    </div>`;
   document.querySelectorAll("#settabs button").forEach(b=>b.onclick=()=>{settingsTab=b.dataset.stab;renderSettings()});
+  document.querySelectorAll("#tabOrderList .tabordrow").forEach(row=>{
+    row.querySelectorAll("button").forEach(b=>b.onclick=async()=>{
+      const order=tabOrder(cfg),k=row.dataset.tab,i=order.indexOf(k),j=i+(+b.dataset.mv);
+      if(i<0||j<0||j>=order.length)return;
+      [order[i],order[j]]=[order[j],order[i]];
+      const res=await post("/api/config",{settings_tab_order:order});
+      if(res.ok){cfg.settings_tab_order=order;APP_CONFIG=cfg;renderSettings()}
+      else toast("Could not save tab order");
+    });
+  });
   document.querySelectorAll(".setpanel").forEach(p=>{p.style.display=p.dataset.panel===settingsTab?"contents":"none"});
+  const aaBtn=document.getElementById("autoArt");
+  if(aaBtn)aaBtn.onclick=async()=>{
+    const on=!aaBtn.classList.contains("on");
+    aaBtn.classList.toggle("on",on);
+    const res=await post("/api/config",{auto_art:on});
+    if(res.ok){cfg.auto_art=on;APP_CONFIG=cfg;toast(on?"Artwork auto-download on":"Artwork auto-download off")}
+    else{aaBtn.classList.toggle("on",!on);toast("Could not save artwork setting")}
+  };
+  const emBtn=document.getElementById("enrichMeta");
+  if(emBtn)emBtn.onclick=async()=>{
+    const on=!emBtn.classList.contains("on");
+    emBtn.classList.toggle("on",on);
+    const res=await post("/api/config",{enrich_meta:on});
+    if(res.ok){cfg.enrich_meta=on;APP_CONFIG=cfg}
+    else{emBtn.classList.toggle("on",!on);toast("Could not save details setting")}
+  };
   document.querySelectorAll("#themes button").forEach(b=>{
     b.classList.toggle("active",b.dataset.theme===document.documentElement.dataset.theme);
     b.onclick=()=>{setTheme(b.dataset.theme);toast(b.textContent.trim()+" theme saved");renderSettings()}});
@@ -5808,6 +6726,19 @@ async function renderSettings(){
   $("savePlayer").onclick=async()=>{
     await post("/api/config",{player:{autoplay_next:$("autoplayNext").classList.contains("on")}});
     toast("Player options saved")};
+  document.querySelectorAll(".emurow").forEach(row=>{
+    const btn=row.querySelector(".emubrowse"),exe=row.querySelector(".emu-exe");
+    if(!btn||!exe)return;
+    btn.onclick=async()=>{
+      btn.disabled=true;
+      try{
+        const j=await post("/api/pick-file",{});
+        if(j&&j.path){exe.value=j.path;
+          if(!/\.exe$/i.test(j.path))toast("Heads up: that file is not an .exe — it will still save if you keep it");}
+      }catch(e){}
+      btn.disabled=false;
+    };
+  });
   $("saveEmulators").onclick=async()=>{
     const emulators={};
     document.querySelectorAll(".emurow").forEach(row=>{
@@ -5828,12 +6759,14 @@ async function renderSettings(){
     toast(j.ok?`Poster cache cleared (${j.removed} files)`:"Could not clear cache");
     renderSettings()};
   $("tvMuted").onclick=()=>$("tvMuted").classList.toggle("on");
+  $("tvStaticTgl").onclick=()=>$("tvStaticTgl").classList.toggle("on");
   $("saveTV").onclick=async()=>{
     const muted=$("tvMuted").classList.contains("on");
     const secs=Math.max(2,Math.min(15,parseInt($("tvBanner").value)||5));
     localStorage.setItem("tf-tv-muted",muted?"1":"0");
     localStorage.setItem("tf-tv-banner",secs);
-    await post("/api/config",{tv_muted:muted,tv_banner_seconds:secs});
+    await post("/api/config",{tv_muted:muted,tv_banner_seconds:secs,tv_static:$("tvStaticTgl").classList.contains("on")});
+    if(window.APP_CONFIG)APP_CONFIG.tv_static=$("tvStaticTgl").classList.contains("on");
     toast("TV options saved")};
   $("lanToggle").onclick=()=>$("lanToggle").classList.toggle("on");
   $("saveLan").onclick=async()=>{
@@ -6372,6 +7305,22 @@ function toggleWatchlist(id){
   post("/api/watchlist",{watchlist:watchlist}).catch(()=>{});
   renderNav();
 }
+async function loadMetaInfo(item){
+  const box=$("metaInfo");if(!box)return;
+  let d=null;
+  try{d=await (await fetch("/api/meta?id="+encodeURIComponent(item.id))).json()}catch(e){}
+  if(!d||!d.ok){box.remove();return}
+  const facts=[];
+  if(d.rating)facts.push(`<span class="mfact">★ ${esc(String(d.rating))} <em>${esc(d.rating_src||"")}</em></span>`);
+  if(d.runtime)facts.push(`<span class="mfact">${esc(String(d.runtime))}</span>`);
+  if(d.director)facts.push(`<span class="mfact">Director · ${esc(d.director)}</span>`);
+  if(d.cast&&d.cast.length)facts.push(`<span class="mfact">Cast · ${esc(d.cast.slice(0,6).join(", "))}</span>`);
+  box.innerHTML=`<h2>About this ${item.kind==="show"?"show":"movie"}</h2>`+
+    (d.synopsis?`<p class="about">${esc(d.synopsis)}</p>`:"")+
+    (facts.length?`<div class="mfacts">${facts.join("")}</div>`:"")+
+    (d.provider?`<p class="msrc">Details from ${esc(d.provider)} · downloaded once and cached on this PC</p>`:"");
+  box.style.display="";
+}
 async function loadGameInfo(item){
   const host=$("gameInfo");if(!host)return;
   let d=null;
@@ -6430,9 +7379,10 @@ function openDetail(id){
         <button class="circlebtn" id="detailFolder" title="Open folder">▣</button>
         ${item.kind==="game"?"":`<button class="circlebtn" id="detailExternal" title="External player">↗</button>`}
        </div></div></div></div></div>
-   ${item.kind==="game"?`<div class="gameinfo" id="gameInfo"><h2>About this game</h2><div class="loading">Loading game info…</div></div>`:`<div class="detail-path">${esc(item.path)}</div>`}${eps}`;
+   ${item.kind==="game"?`<div class="gameinfo" id="gameInfo"><h2>About this game</h2><div class="loading">Loading game info…</div></div>`:`<div class="gameinfo" id="metaInfo" style="display:none"></div><div class="detail-path">${esc(item.path)}</div>`}${eps}`;
   startDetailPreview(item,playPath);
   if(item.kind==="game")loadGameInfo(item);
+  else loadMetaInfo(item);
   $("detailBack").onclick=()=>{
     if(item.kind==="game"&&item.system)setFilter("system",item.system,"games");
     else go(item.kind==="movie"?"movies":item.kind==="show"?"shows":"games")};
@@ -6766,17 +7716,40 @@ async function tune(idx,keepLast){
   if(!channels.length){$("tvTitle").textContent="No channels yet — library still scanning";return}
   idx=((idx%channels.length)+channels.length)%channels.length;
   if(!keepLast&&idx!==tvIdx)tvLastIdx=tvIdx;
+  const prevIdx=tvIdx;
   tvIdx=idx;
   const ch=channels[idx];
   localStorage.setItem("tf-tv-channel",ch.number);
   tvProgram=ch.now;tvNext=ch.next;
   renderGuide();updateTVHeader();
   if(tvProgram)startProgram(tvProgram,tvProgram.offset||0,false);
+  if(prevIdx!==idx&&window.__tvBooted)tvStaticBurst();
+  window.__tvBooted=true;
   showBanner((+localStorage.getItem("tf-tv-banner")||5)*1000);
 }
 async function channelStep(delta){
   await fetchGuide();
   tune(tvIdx+delta);
+}
+function tvStaticBurst(){
+  try{
+    if(window.APP_CONFIG&&APP_CONFIG.tv_static===false)return;
+    const v=$("tvVideo");if(!v||!v.parentElement)return;
+    let c=$("tvStatic");
+    if(!c){c=document.createElement("canvas");c.id="tvStatic";c.width=160;c.height=120;
+      const par=v.parentElement;
+      if(getComputedStyle(par).position==="static")par.style.position="relative";
+      par.appendChild(c);}
+    const ctx=c.getContext("2d");if(!ctx)return;
+    c.style.opacity="1";
+    const t0=Date.now();
+    const iv=setInterval(()=>{
+      const img=ctx.createImageData(160,120);const d=img.data;
+      for(let i=0;i<d.length;i+=4){const g=(Math.random()*255)|0;d[i]=d[i+1]=d[i+2]=g;d[i+3]=255}
+      ctx.putImageData(img,0,0);
+      if(Date.now()-t0>300){clearInterval(iv);c.style.opacity="0"}
+    },40);
+  }catch(e){}
 }
 function startProgram(prog,offset,startedOver){
   tvStartedOver=startedOver;tvRetried=false;
@@ -7807,6 +8780,24 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(target.read_bytes(), mime)
             else:
                 self.send_json({"ok": False, "error": "not an image"}, 400)
+        elif path == "/api/bookcover":
+            target = allowed_path((parse_qs(parsed.query).get("path")
+                                   or [None])[0])
+            cover = book_cover_bytes(target) if target else None
+            if cover:
+                self.send_bytes(cover[0], cover[1])
+            else:
+                self.send_json({"ok": False, "error": "no cover"}, 404)
+        elif path == "/api/bookfile":
+            target = allowed_path((parse_qs(parsed.query).get("path")
+                                   or [None])[0])
+            mime = {".pdf": "application/pdf",
+                    ".txt": "text/plain; charset=utf-8"}.get(
+                        target.suffix.lower() if target else "")
+            if target and target.is_file() and mime:
+                self.send_bytes(target.read_bytes(), mime)
+            else:
+                self.send_json({"ok": False, "error": "not readable"}, 400)
         elif path == "/api/ping":
             self.send_json({"ok": True, "app": APP_NAME, "desktop": True,
                             "version": VERSION, "pid": os.getpid()})
@@ -7819,6 +8810,13 @@ class Handler(BaseHTTPRequestHandler):
                             "sections": CONFIG.get("sections", {}),
                             "auto_scan": CONFIG.get("auto_scan", {}),
                             "custom_colors": CONFIG.get("custom_colors", {}),
+                            "settings_tab_order": CONFIG.get(
+                                "settings_tab_order", []),
+                            "game_tile_size": CONFIG.get(
+                                "game_tile_size", 176),
+                            "auto_art": bool(CONFIG.get("auto_art", True)),
+                            "enrich_meta": bool(CONFIG.get("enrich_meta", True)),
+                            "tv_static": bool(CONFIG.get("tv_static", True)),
                             "podcast_subscriptions": CONFIG.get("podcast_subscriptions", []),
                             "lan_enabled": bool(CONFIG.get("lan_enabled")),
                             "lan_ip": lan_ip(),
@@ -7950,6 +8948,21 @@ class Handler(BaseHTTPRequestHandler):
                                           if vid else None),
                                 "images": ([] if vid else
                                            game_preview_images(item))})
+        elif path == "/api/meta":
+            mid = (parse_qs(parsed.query).get("id") or [None])[0]
+            mdata = None
+            if mid:
+                mfile = META_DIR / (mid + ".json")
+                if mfile.is_file():
+                    try:
+                        mdata = json.loads(
+                            mfile.read_text(encoding="utf-8"))
+                    except Exception:
+                        mdata = None
+            if mdata:
+                self.send_json(dict(mdata, ok=True))
+            else:
+                self.send_json({"ok": False})
         elif path == "/api/game-info":
             item = find_item((parse_qs(parsed.query).get("id")
                               or [None])[0])
@@ -8009,6 +9022,40 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(data, ctype)
             else:
                 self.send_json({"ok": False, "error": "no label art"}, 404)
+        elif path.startswith("/cartart/"):
+            cid = unquote(path[len("/cartart/"):]).split("/")[0]
+            cand = POSTER_DIR / "cartcache" / (cid + ".png")
+            if cand.is_file():
+                data = cand.read_bytes()
+                ctype = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
+                self.send_bytes(data, ctype)
+            else:
+                self.send_json({"ok": False, "error": "no cart art"}, 404)
+        elif path.startswith("/vhsart/"):
+            vid = unquote(path[len("/vhsart/"):]).split("/")[0]
+            art = POSTER_DIR / "vhscache" / (vid + ".png")
+            if not art.is_file():
+                art = POSTER_DIR / "media" / "vhs.jpg"
+            if art.is_file():
+                data = art.read_bytes()
+                ctype = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
+                self.send_bytes(data, ctype)
+            else:
+                self.send_json({"ok": False, "error": "no vhs art"}, 404)
+        elif path.startswith("/caseart/"):
+            cname = unquote(path[len("/caseart/"):]).split("/")[0]
+            art = None
+            for ext in (".jpg", ".png", ".jpeg", ".webp"):
+                cand = POSTER_DIR / "cases" / (cname + ext)
+                if cand.is_file():
+                    art = cand
+                    break
+            if art:
+                data = art.read_bytes()
+                ctype = "image/jpeg" if data[:2] == b"\xff\xd8" else "image/png"
+                self.send_bytes(data, ctype)
+            else:
+                self.send_json({"ok": False, "error": "no case art"}, 404)
         elif path.startswith("/poster/"):
             self.serve_poster(unquote(path[len("/poster/"):]))
         else:
@@ -8118,12 +9165,15 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/posters/fetch", "/api/window/fullscreen",
                 "/api/popout", "/api/update/start", "/api/open-github",
                 "/api/podcasts/subscribe", "/api/podcasts/unsubscribe",
-                "/api/service/open", "/api/pick-folder"):
+                "/api/service/open", "/api/pick-folder", "/api/pick-file"):
             self.send_json({"ok": False,
                             "error": "That action only works on the PC"}, 403)
             return
         if path == "/api/pick-folder":
             self.send_json({"ok": True, "path": pick_folder()})
+            return
+        if path == "/api/pick-file":
+            self.send_json({"ok": True, "path": pick_file()})
             return
         if path == "/api/config":
             changed = False
@@ -8136,6 +9186,25 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(body.get("tv_banner_seconds"), (int, float)):
                 CONFIG["tv_banner_seconds"] = max(
                     2, min(15, int(body["tv_banner_seconds"])))
+                changed = True
+            if isinstance(body.get("settings_tab_order"), list):
+                _tabs = [t for t in body["settings_tab_order"]
+                         if t in SETTINGS_TABS]
+                if _tabs:
+                    CONFIG["settings_tab_order"] = _tabs
+                    changed = True
+            if isinstance(body.get("game_tile_size"), (int, float)):
+                CONFIG["game_tile_size"] = max(
+                    110, min(300, int(body["game_tile_size"])))
+                changed = True
+            if isinstance(body.get("auto_art"), bool):
+                CONFIG["auto_art"] = body["auto_art"]
+                changed = True
+            if isinstance(body.get("enrich_meta"), bool):
+                CONFIG["enrich_meta"] = body["enrich_meta"]
+                changed = True
+            if isinstance(body.get("tv_static"), bool):
+                CONFIG["tv_static"] = body["tv_static"]
                 changed = True
             if isinstance(body.get("emulators"), dict):
                 cleaned = {}
