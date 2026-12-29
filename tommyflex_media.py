@@ -56,7 +56,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.6"
+VERSION = "1.7"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -5826,6 +5826,118 @@ input[type=search]{padding:10px 0}
 .setupcard{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:34px 30px;margin:26px 0}
 .setupcard h1{margin:0 0 10px;font-size:30px}
 .setupcard p{color:var(--muted);font-size:16px;line-height:1.55;max-width:720px}
+/* ===== v3.52: Dreamcast jewel cases, and tall keep cases (.k-dvd) for
+   PS2, Xbox and GameCube. A keep case is 135x190 mm, a disc 120 mm and a
+   GameCube disc 80 mm, so sizes below are real proportions. */
+.k-dvd{--car:.715;--p1:#26272b;--p2:#0e0f11;--dw:88;--dy:50}
+.k-ps2{--dy:63}
+.k-gc{--dw:59;--dy:62}
+.k-xb{--p1:#5fae2f;--p2:#2f6f17}
+.k-dvd .jw-tray{border-radius:1.6%;background:linear-gradient(120deg,var(--p1),var(--p2) 60%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),inset 0 0 22px rgba(0,0,0,.4),0 8px 18px rgba(0,0,0,.45)}
+.k-dvd .jw-tray::before,.k-dvd .jv-face.back .jw-tray::before{left:50%;right:auto;top:calc(var(--dy)*1%);height:auto;width:calc(var(--dw)*1% + 5%);transform:translate(-50%,-50%);background:radial-gradient(circle,#0c0d0f 0 3%,rgba(255,255,255,.3) 3.4% 7%,rgba(0,0,0,.45) 7.6% 9%,rgba(0,0,0,.2) 9.5% 66%,rgba(255,255,255,.14) 67% 68%,rgba(0,0,0,.18) 69%)}
+.k-dvd .jw-tray::after,.k-dvd .jv-face.back .jw-tray::after{display:none}
+.k-ps2 .jw-tray::after,.k-gc .jw-tray::after{display:block;inset:4.5% 32% auto 28%;width:auto;height:21%;border:1px solid rgba(255,255,255,.2);border-radius:5%;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(0,0,0,.35));box-shadow:inset 0 2px 7px rgba(0,0,0,.6)}
+.k-gc .jw-tray::after{inset:7% 34% auto 34%;height:17%}
+.k-dvd .jv-leaf .jw-tray::after{display:none!important}
+.k-dvd .jw-lid{border-radius:1.6%;background:linear-gradient(90deg,var(--p2),var(--p1) 1.6%,var(--p2) 3.6%)}
+.k-dvd .jw-lid::before{display:none}
+.k-dvd .jw-lid .jw-ins{left:3.2%;right:1%;top:1.5%;bottom:1.5%;background:none}
+.k-dvd .jw-lid .jw-ins:not(.ok){background:linear-gradient(150deg,var(--card),var(--bg2))}
+.k-dvd .jw-ins.ok .ph{display:none}
+.k-dvd .jw-lid .jw-ins img.odd,.card:hover .poster.cartpak.k-dvd .jw-ins img.odd{background:none}
+.k-dvd .jw-lid.inner{background:linear-gradient(240deg,var(--p1),var(--p2) 60%)}
+.k-dvd .jw-lid.inner .jw-ins{left:9%;right:13%;top:5%;bottom:14%;filter:brightness(.93);box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.k-dvd .jw-lid.inner::before{display:block;left:4%;right:auto;width:13%;top:9%;bottom:18%;z-index:3;background:linear-gradient(var(--p1),var(--p2)) 0 0/100% 5% no-repeat,linear-gradient(var(--p1),var(--p2)) 0 100%/100% 5% no-repeat;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.jc.k-dvd .jd{width:calc(var(--dw)*1cqw);height:calc(var(--dw)*1cqw);left:calc((100 - var(--dw))*.5cqw);top:calc(var(--dy)/var(--car)*1cqw - var(--dw)*.5cqw)}
+.jc.k-dvd:not(.multi) .jd{--x:2cqw;--y:-13cqw!important;--k:1!important}
+.jc.k-gc:not(.multi) .jd{--y:-18cqw!important;--k:1.12!important}
+.jv.k-dvd .jv-book{width:min(620px,96%);aspect-ratio:calc(2*var(--car))}
+.jv.k-sat .jv-book,.jv.k-psp .jv-book{width:min(560px,96%)}
+.jv.k-dvd .jv-disc,.jv.k-dvd .jv-face.back .jv-disc{height:auto;width:calc(var(--dw)*1%);left:calc((100 - var(--dw))*.5%);right:auto;top:calc(var(--dy)*1% - var(--dw)*var(--car)*.5%)}
+.jv .jv-book{transform-origin:75% 50%}
+.jv-book.shut.rear{transform:translateX(-25%) rotateY(180deg)}
+.jv-rear{position:absolute;left:50%;top:0;width:50%;height:100%;transform:rotateY(180deg) translateZ(3px);backface-visibility:hidden}
+.k-dvd .jv-rear .jw-ins{left:1%;right:3.2%}
+.k-dvd .jw-ins.wide::after{content:"";position:absolute;inset:0;background:linear-gradient(#0d1016,#1b2130)}
+.k-dvd .jw-ins.wide .ph{display:grid;z-index:2;inset:auto 0 0 0;height:52%;position:absolute;background:none}
+.k-dvd .jw-ins.wide .ph b{display:none}
+.k-dvd .jw-lid .jw-ins.wide img,.card:hover .poster.cartpak.k-dvd .jw-ins.wide img{z-index:1;height:52%}
+.k-sat{--car:.62;--p1:#33353a;--p2:#101114;--dw:84;--dy:50}
+.k-psp{--car:.592;--p1:#4a4e57;--p2:#191b20;--dw:64;--dy:60}
+.k-x360{--p1:#9ccb52;--p2:#5c8f22;--dy:50}
+.k-wii{--p1:#ffffff;--p2:#d5d9de;--dy:50}
+.k-vita{--car:.78;--p1:#2f9be6;--p2:#0d559b;--dw:30;--dy:48}
+.k-wii .jw-tray{box-shadow:inset 0 0 0 1px rgba(0,0,0,.14),inset 0 0 22px rgba(60,70,90,.18),0 8px 18px rgba(0,0,0,.4)}
+.k-wii .jw-tray::before{opacity:.45}
+.k-psp .jw-tray::before{border-radius:46% 46% 22% 22%;background:linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.18));box-shadow:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 3px 12px rgba(0,0,0,.5)}
+.k-psp .jw-tray::after{display:block;inset:9% 34% auto 34%;width:auto;height:13%;border:1px solid rgba(255,255,255,.2);border-radius:6%;background:rgba(0,0,0,.25)}
+.k-psp .jw-disc:not(.made),.k-psp .jw-disc:not(.made) img,.card:hover .poster.cartpak.k-psp .jw-disc:not(.made) img{border-radius:0;background:none;object-fit:contain;overflow:visible}
+.k-psp .jw-disc:not(.made)::after{display:none}
+.k-vita .jw-tray::before{border-radius:7%;height:29%;width:33%;aspect-ratio:auto;background:rgba(0,0,0,.35)}
+.k-vita .jw-disc{border-radius:9%;background:#0c0d10;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.k-vita .jw-disc img.cov,.card:hover .poster.cartpak.k-vita .jw-disc img.cov{inset:7% 7% 16%;width:86%;height:77%;border-radius:4%;object-fit:cover;object-position:50% 20%}
+.k-vita .jw-disc.made::before,.k-vita .jw-disc::after{display:none}
+.jc.k-vita .jd{height:37cqw;--k:1.9!important;--y:-10cqw!important}
+.jv.k-vita .jv-disc{aspect-ratio:.81}
+.jc.k-psp:not(.multi) .jd{--k:1.15!important}
+.boxspine img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+/* these 360 covers were scanned without the strip across the top */
+.k-x360 .jw-lid .jw-ins.short{background:url(https://upload.wikimedia.org/wikipedia/commons/1/1b/Xbox_360_logo.svg) 7% 3.2%/50% auto no-repeat,linear-gradient(#fff,#dfe4d8 11.6%,#8dbb45 11.7%,#8dbb45)}
+.k-x360 .jw-lid .jw-ins.short img{object-position:50% 100%!important}
+/* arcade cabinet */
+.poster.cab,.card:hover .poster.cab{aspect-ratio:.6;container-type:inline-size;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
+.cab>div{position:absolute}
+.cb-body{inset:0;border-radius:4cqw 4cqw 1.5cqw 1.5cqw;background:linear-gradient(90deg,hsl(var(--h) 85% 55%) 0 1.4cqw,#1d1e24 1.4cqw 6cqw,#0c0d10 6cqw 94cqw,#1d1e24 94cqw 98.6cqw,hsl(var(--h) 85% 55%) 98.6cqw);box-shadow:0 3cqw 8cqw rgba(0,0,0,.5)}
+.cb-marq{left:6cqw;right:6cqw;top:4cqw;height:20cqw;display:grid;place-items:center;text-align:center;overflow:hidden;border-radius:1.5cqw;border:.8cqw solid #2c2e36;background:radial-gradient(circle at 50% 50%,hsl(var(--h) 80% 44%),hsl(calc(var(--h) + 45) 85% 20%));color:#fff;font-family:"Archivo",Impact,sans-serif;font-weight:900;line-height:1;text-transform:uppercase;letter-spacing:.01em;text-shadow:0 .5cqw 0 hsl(calc(var(--h) + 45) 90% 14%),0 0 2cqw rgba(0,0,0,.5);transition:box-shadow .3s,filter .3s;filter:brightness(.85)}
+.cb-marq span{padding:0 2cqw;max-height:3.1em;overflow:hidden}
+.cb-spk{left:18cqw;right:18cqw;top:25.6cqw;height:2.6cqw;background:repeating-linear-gradient(90deg,#000 0 1cqw,#2c2e36 1cqw 2.2cqw);border-radius:2cqw}
+.cb-bez{left:7cqw;right:7cqw;top:30cqw;height:76cqw;border-radius:2cqw;background:#050506;box-shadow:inset 0 0 0 1cqw #1b1c21,inset 0 0 5cqw 1cqw #000}
+.cb-scr{position:absolute;inset:4cqw 6cqw;border-radius:3cqw;overflow:hidden;background:radial-gradient(circle at 50% 40%,hsl(calc(var(--h) + 200) 60% 22%),#05060a 75%)}
+.cab .cb-scr img,.card:hover .poster.cab .cb-scr img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:none;border-radius:0}
+.cb-scr.ok .cb-ttl{display:none}
+.cb-ttl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6cqw;padding:3cqw;text-align:center;color:#fff}
+.cb-ttl b{font:900 8cqw/1.05 "Archivo",Impact,sans-serif;text-transform:uppercase;color:hsl(calc(var(--h) + 60) 95% 66%);text-shadow:0 .5cqw 0 hsl(var(--h) 90% 30%);max-height:4.3em;overflow:hidden}
+.cb-ttl i{font:700 5cqw/1 Consolas,monospace;letter-spacing:.08em}
+.cb-scr::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 .7cqw,rgba(0,0,0,.2) .7cqw 1.3cqw),linear-gradient(115deg,rgba(255,255,255,.16),transparent 30%)}
+.cb-panel{left:1cqw;right:1cqw;top:107cqw;height:20cqw;background:linear-gradient(#34363f,#17181c);border-top:.8cqw solid hsl(var(--h) 85% 55%);border-radius:1cqw;clip-path:polygon(5% 0,95% 0,100% 100%,0 100%);display:grid;grid-template-columns:repeat(3,8cqw);gap:1.6cqw 2cqw;padding:2.6cqw 9cqw 0 0;justify-content:end;align-content:start}
+.cb-panel u{width:6cqw;height:6cqw;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff8b8b,#d3122a 60%,#7c0716);box-shadow:0 .6cqw 0 #000}
+.cb-panel u:nth-of-type(3n+2){background:radial-gradient(circle at 40% 35%,#ffe98f,#e9b40c 60%,#8a6500)}
+.cb-panel u:nth-of-type(3n){background:radial-gradient(circle at 40% 35%,#93c6ff,#1767d8 60%,#0a3577)}
+.cb-stick{position:absolute;left:21cqw;top:2cqw;width:2cqw;height:12cqw;background:linear-gradient(90deg,#777,#ddd,#777);transform-origin:50% 100%;transition:transform .25s}
+.cb-stick::before{content:"";position:absolute;left:-2.4cqw;top:-1cqw;width:6.8cqw;height:6.8cqw;border-radius:50%;background:radial-gradient(circle at 38% 32%,#ff9d9d,#d3122a 58%,#6c0612)}
+.cb-low{left:7cqw;right:7cqw;top:129cqw;bottom:3cqw;background:linear-gradient(#17181d,#0a0b0d)}
+.cb-door{position:absolute;left:50%;top:4cqw;transform:translateX(-50%);width:34cqw;height:26cqw;background:linear-gradient(#24262d,#15161a);border:.7cqw solid #3a3d47;border-radius:1cqw;display:flex;justify-content:space-evenly;padding-top:4cqw}
+.cb-door s{width:8cqw;height:11cqw;border-radius:1cqw;background:radial-gradient(circle at 50% 40%,#ff5a3c,#8d1206);box-shadow:inset 0 0 0 .6cqw #000;text-decoration:none}
+.card:hover .cb-marq{filter:brightness(1.25);box-shadow:0 0 7cqw hsl(var(--h) 90% 55%/.75)}
+.card:hover .cb-bez{box-shadow:inset 0 0 0 1cqw #1b1c21,0 0 6cqw hsl(calc(var(--h) + 200) 80% 60%/.45)}
+.card:hover .cb-stick{animation:cbStick 1.1s ease-in-out infinite alternate}
+.card:hover .cb-door s{filter:brightness(1.5)}
+.card:hover .cb-ttl i{animation:cbBlink 1s steps(2) infinite}
+@keyframes cbStick{from{transform:rotate(-20deg)}to{transform:rotate(20deg)}}
+@keyframes cbBlink{50%{opacity:0}}
+.poster.cab .playov{inset:auto;right:5cqw;bottom:5cqw;background:none;z-index:7}
+.poster.cab .playov span{width:38px;height:38px;font-size:14px}
+@media(prefers-reduced-motion:reduce){.card:hover .cb-stick,.card:hover .cb-ttl i{animation:none}}
+/* system logos */
+.sysmeta{position:relative;overflow:hidden}
+.sysmeta>span{position:relative;z-index:1}
+.sm-front{position:relative;z-index:1;height:52px;display:flex;align-items:center;margin-bottom:6px}
+.sm-front .sysname{margin:0}
+.sm-front img{position:absolute;left:0;top:0;height:100%;width:78%;object-fit:contain;object-position:0 50%;opacity:0}
+.sm-front.has img{opacity:1}.sm-front.has .sysname{visibility:hidden}
+.sm-blur{position:absolute;inset:-12% -8%;display:grid;place-items:center;pointer-events:none;opacity:.42;filter:blur(11px) saturate(1.5)}
+.sm-blur .sysname{font-size:44px;text-align:center;white-space:nowrap}
+.sm-blur img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scale(1.12)}
+.sm-blur.has .sysname{display:none}
+.sm-front img.flip,.sm-blur img.flip{filter:invert(1) hue-rotate(180deg)}
+.sm-front img.edge{filter:drop-shadow(0 0 .6px #fff) drop-shadow(0 0 .6px #fff) drop-shadow(0 0 1px #fff)}
+.sm-front img.lift{filter:brightness(1.7)}
+.sm-front img.card{height:34px;top:9px;width:auto;max-width:78%;border-radius:6px}
+html[data-theme="light"] .sm-front img,html[data-theme="light"] .sm-blur img{filter:none}
+.syshead{position:relative;overflow:hidden;border-radius:16px;width:250px;padding:8px 18px;border:1px solid var(--g-line,var(--line));background:var(--g-fill,var(--panel))}
+.syshead .sm-front{margin:0;height:44px}
+.k-dc .jw-tray>img,.card:hover .poster.cartpak.k-dc .jw-tray>img{object-position:75% 50%}
+.k-dc .jw-tray{background:linear-gradient(135deg,#eceef0,#c3c7cc)}
 /* ===== v3.50: movie and show cases. The cover window is exactly 2:3, so
    covers are never cropped: white clamshell VHS, black DVD, blue Blu-ray. ===== */
 .poster.mvx,.card:hover .poster.mvx{container-type:inline-size;perspective:1300px;overflow:visible;background:none;border:0;box-shadow:none;border-radius:4cqw}
@@ -6157,9 +6269,9 @@ function fitBoxArt(img){
 function gameBoxHTML(item,overlay=true){
   const c=caseStyle(item.system);
   return `<div class="poster gamebox" style="--spine:${c.spine};--spine2:${c.spine2};--ar:.75"><div class="box3d">`+
-    `<div class="boxspine"><span>${esc(item.title)}</span><i>${esc(c.label)}</i></div>`+
+    `<div class="boxspine"><span>${esc(item.title)}</span><i>${esc(c.label)}</i>${DISC_CASES[item.system]?`<img loading="lazy" src="/jewel/spine/${item.id}" alt="" onerror="this.remove()">`:""}</div>`+
     `<div class="boxfront"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
-    `<img loading="lazy" src="${item.system==="PlayStation"?"/jewel/front/":"/poster/"}${item.id}" alt="" onload="fitBoxArt(this)" onerror="this.remove()">`+
+    `<img loading="lazy" src="${DISC_CASES[item.system]?"/jewel/front/":"/poster/"}${item.id}" alt="" onload="fitBoxArt(this)" onerror="this.remove()">`+
     (overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div><div class="boxtop"></div></div></div>`;
 }
 function caseType(system){
@@ -6288,10 +6400,14 @@ document.addEventListener("click",e=>{
   const d=e.target.closest(".jc.multi .jd");
   jewelWant=d?{id:c.dataset.id,n:+d.dataset.jd}:null;
 },true);
+// Disc systems whose case opens. k-dvd = tall keep case, the rest are jewel cases.
+const DISC_CASES={"PlayStation":"k-ps1","Sega Dreamcast":"k-dc","PlayStation 2":"k-dvd k-ps2","Xbox":"k-dvd k-xb","Nintendo GameCube":"k-dvd k-gc",
+  "Sega Saturn":"k-dvd k-sat","PlayStation Portable":"k-dvd k-psp","Xbox 360":"k-dvd k-x360","Wii":"k-dvd k-wii","PlayStation Vita":"k-dvd k-vita"};
+function discWord(item){return item.system==="PlayStation Vita"?"game card":item.system==="PlayStation Portable"?"UMD":"disc"}
 function jewelDiscs(item){
   return item.disc_items&&item.disc_items.length?[...item.disc_items].sort((a,b)=>a.n-b.n):[{n:1,id:item.id,path:item.path}];
 }
-function jewelFit(img){const r=img.naturalWidth/img.naturalHeight;if(r<.85||r>1.2)img.classList.add("odd")}
+function jewelFit(img){img.parentNode.classList.add("ok");if(img.naturalWidth>img.naturalHeight*1.25)img.parentNode.classList.add("wide");else if(img.naturalWidth>img.naturalHeight*.76)img.parentNode.classList.add("short");const r=img.naturalWidth/img.naturalHeight;if(r<.85||r>1.2)img.classList.add("odd")}
 function jewelDiscFail(img){
   // No scan of this disc: print the cover on it instead.
   if(img.classList.contains("cov")){img.remove();return}
@@ -6308,12 +6424,16 @@ function jewelLidHTML(item){
   return `<div class="jw-lid"><div class="jw-ins"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
     `<img loading="lazy" src="/jewel/front/${item.id}" alt="" onload="jewelFit(this)" onerror="this.remove()"></div></div>`;
 }
+function jewelPageFail(img){
+  if(img.src.includes("/page/"))img.src="/jewel/front/"+img.dataset.id;else img.remove();
+}
 function jewelPageHTML(item){
+  if(/k-dvd/.test(DISC_CASES[item.system]))return `<div class="jw-lid inner"><div class="jw-ins"><img loading="lazy" data-id="${item.id}" src="/jewel/${item.system==="Sega Saturn"?"page":"front"}/${item.id}" alt="" onload="jewelFit(this)" onerror="jewelPageFail(this)"></div></div>`;
   return `<div class="jw-lid inner"><div class="jw-ins"><img loading="lazy" src="/jewel/page/${item.id}" alt="" onerror="this.remove()"></div></div>`;
 }
 function jewelCardHTML(item){
   const ds=jewelDiscs(item),n=ds.length,step=n>1?Math.min(38,56/(n-1)):0;
-  return `<div class="poster cartpak jc${n>1?" multi":""}"><div class="jc-case">${jewelTrayHTML(item,true)}`+
+  return `<div class="poster cartpak jc ${DISC_CASES[item.system]||""}${n>1?" multi":""}"><div class="jc-case">${jewelTrayHTML(item,true)}`+
     ds.map((d,i)=>`<div class="jd" data-jd="${d.n}" style="--i:${i}${n>1?`;--x:${(step*(i-(n-1)/2)-4).toFixed(1)}cqw;--y:-34cqw;--k:.6;--r:0deg`:""}">`+
       jewelDiscHTML(item,d)+(n>1?`<b class="jw-num">${d.n}</b>`:"")+`</div>`).join("")+
     `<div class="jc-lid">${jewelLidHTML(item)}${jewelPageHTML(item)}</div></div><div class="playov"><span>▶</span></div></div>`;
@@ -6321,24 +6441,27 @@ function jewelCardHTML(item){
 function jewelViewHTML(item){
   // A book: lid, then trays that hold a disc on each side, then the base.
   const ds=jewelDiscs(item),n=ds.length,L=Math.floor(n/2);
-  const disc=d=>d?`<button class="jv-disc" data-jv="${d.n}" aria-label="${n>1?"Disc "+d.n:"The disc"}">${jewelDiscHTML(item,d)}${n>1?`<b class="jw-num">DISC ${d.n}</b>`:""}</button>`:"";
+  const disc=d=>d?`<button class="jv-disc" data-jv="${d.n}" aria-label="${n>1?"Disc "+d.n:"The "+discWord(item)}">${jewelDiscHTML(item,d)}${n>1?`<b class="jw-num">DISC ${d.n}</b>`:""}</button>`:"";
   const total=L+1;
   const z=i=>`--zr:${total-i};--zl:${i+1}`;
   let h=`<div class="jv-base">${jewelTrayHTML(item,true)}${disc(n%2?ds[n-1]:null)}</div>`;
   for(let i=L-1;i>=0;i--)h+=`<div class="jv-leaf" data-leaf="${i+1}" style="${z(i+1)}"><div class="jv-face">${jewelTrayHTML(item,false)}${disc(ds[2*i])}</div><div class="jv-face back">${jewelTrayHTML(item,false)}${disc(ds[2*i+1])}</div></div>`;
+  h+=`<div class="jv-rear"><div class="jw-lid"><div class="jw-ins"><img src="/jewel/back/${item.id}" alt="Back cover" onload="jewelFit(this)" onerror="const b=document.getElementById('jvBack');if(b)b.remove();this.remove()"></div></div></div>`;
   h+=`<div class="jv-leaf jv-lid" data-leaf="0" style="${z(0)}"><div class="jv-face">${jewelLidHTML(item)}</div><div class="jv-face back">${jewelPageHTML(item)}</div></div>`;
-  return `<div class="jv" id="jewelView"><div class="jv-top"><h2>${n>1?n+" discs in this case":"In the case"}</h2><span>Click a disc to take it out</span></div>`+
+  return `<div class="jv ${DISC_CASES[item.system]||""}" id="jewelView"><div class="jv-top"><h2>${n>1?n+" discs in this case":"In the case"}</h2><span>Click ${n>1?"a":"the"} ${discWord(item)} to take it out</span></div>`+
     `<div class="jv-stage"><div class="jv-book shut">${h}</div></div>`+
     `<div class="jv-bar">${n>1?ds.map(d=>`<button class="jv-tab" data-jt="${d.n}">Disc ${d.n}</button>`).join(""):""}`+
-    `<button class="pillbtn" id="jvPlay">▶ Play</button><button class="jv-tab" id="jvShut">Close case</button></div><div class="jv-file" id="jvFile"></div></div>`;
+    `<button class="pillbtn" id="jvPlay">▶ Play</button><button class="jv-tab" id="jvShut">Close case</button><button class="jv-tab" id="jvBack">Back cover</button></div><div class="jv-file" id="jvFile"></div></div>`;
 }
 function bindJewel(item){
   const root=$("jewelView");if(!root)return;
   const ds=jewelDiscs(item),n=ds.length,book=root.querySelector(".jv-book");
-  let cur=ds[0],out=false,open=false;
+  let cur=ds[0],out=false,open=false,rear=false;
   const draw=()=>{
     const k=ds.indexOf(cur),turned=open?1+Math.floor((k+1)/2):0;
-    book.classList.toggle("shut",!open);
+    if(open)rear=false;
+    book.classList.toggle("shut",!open);book.classList.toggle("rear",rear);
+    const bb=$("jvBack");if(bb){bb.classList.toggle("on",rear);bb.textContent=rear?"Front cover":"Back cover"}
     root.querySelectorAll(".jv-leaf").forEach(l=>l.classList.toggle("turned",+l.dataset.leaf<turned));
     root.querySelectorAll(".jv-disc").forEach(b=>{
       const me=+b.dataset.jv===cur.n;b.classList.toggle("out",open&&out&&me);b.tabIndex=open&&me?0:-1});
@@ -6358,6 +6481,7 @@ function bindJewel(item){
   root.querySelectorAll("[data-jt]").forEach(b=>b.onclick=()=>show(ds.find(x=>x.n===+b.dataset.jt),true));
   root.querySelector(".jv-lid").onclick=()=>{if(open){open=false;out=false;draw()}else show(cur,false)};
   $("jvShut").onclick=()=>{if(open){open=false;out=false;draw()}else show(cur,false)};
+  if($("jvBack"))$("jvBack").onclick=()=>{open=false;out=false;rear=!rear;draw()};
   $("jvPlay").onclick=async()=>{
     toast("Launching "+item.title+(n>1?" — Disc "+cur.n:"")+"…");
     const j=await post("/api/launch-game",{id:item.id,path:cur.path});
@@ -6368,17 +6492,28 @@ function bindJewel(item){
   if(want)setTimeout(()=>{if(root.isConnected)root.scrollIntoView({block:"center",behavior:"smooth"})},250);
   setTimeout(()=>{if(root.isConnected&&!open)show(want||cur,!!want)},500);
 }
+// Arcade games never had a case: a cabinet, lit up on hover.
+function cabinetHTML(item,overlay=true){
+  let h=0;for(const c of item.title)h=(h*31+c.charCodeAt(0))%360;
+  const t=esc(item.title),n=item.title.length,fs=n>34?4.6:n>24?5.6:n>15?7:9.4;
+  return `<div class="poster cab" style="--h:${h}"><div class="cb-body"></div>`+
+    `<div class="cb-marq" style="font-size:${fs}cqw"><span>${t}</span></div><div class="cb-spk"></div>`+
+    `<div class="cb-bez"><div class="cb-scr"><div class="cb-ttl"><b>${t}</b><i>INSERT COIN</i></div>`+
+    `<img loading="lazy" src="/poster/${item.id}" alt="" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></div></div>`+
+    `<div class="cb-panel"><i class="cb-stick"></i><u></u><u></u><u></u><u></u><u></u><u></u></div>`+
+    `<div class="cb-low"><div class="cb-door"><s></s><s></s></div></div>`+
+    (overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div>`;
+}
 function gameCardArt(item){
   const pak=CART_PAKS[item.system];if(pak)return cartPakHTML(item,pak);
-  if(item.system==="PlayStation")return jewelCardHTML(item);
+  if(DISC_CASES[item.system])return jewelCardHTML(item);
   if(item.system==="Nintendo 64")return n64BoxHTML(item);
-  if(item.system==="Sega Saturn")return photoCaseHTML(item,"sat","#ececec","LONGBOX");
-  if(item.system==="PlayStation Portable")return photoCaseHTML(item,"psp","#eef0f2","PSP CASE");
-  if(item.system==="Xbox 360")return photoCaseHTML(item,"x360","#dfe8c8","XBOX 360","/front360/"+item.id);
+  if(item.system==="Arcade")return cabinetHTML(item);
   const ct=caseType(item.system);
   return ct?gameCaseHTML(item,ct):gameBoxHTML(item);
 }
 function posterHTML(item,overlay=true){
+  if(item.kind==="game"&&item.system==="Arcade")return cabinetHTML(item,overlay);
   if(item.kind==="game")return gameBoxHTML(item,overlay);
   if(item.kind==="movie"||item.kind==="show")return mvCaseHTML(item,"",overlay);
   return `<div class="poster"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
@@ -6821,6 +6956,21 @@ const SYSART={
  "Commodore 64":{slug:"c64",brand:"retro",accent:"#7c70da"},
  "Commodore Amiga":{slug:"amiga",brand:"amiga",accent:"#f26522"}
 };
+const WM="https://upload.wikimedia.org/wikipedia/commons/";
+const SYSMARKS={"Nintendo Entertainment System":["0/0d/NES_logo.svg","edge"],"Super Nintendo":["3/33/Super_Nintendo_Entertainment_System_logo.svg",""],
+ "Nintendo 64":["5/5f/Nintendo_64_wordmark.svg","edge"],"Nintendo GameCube":["2/29/Nintendo_GameCube_Official_Logo.svg","flip"],
+ "Wii":["b/bc/Wii.svg",""],"Nintendo Switch":["5/5d/Nintendo_Switch_Logo.svg","flip"],"Nintendo Switch 2":["c/c9/Nintendo_Switch_2_logo.svg",""],
+ "Nintendo DS":["a/af/Nintendo_DS_Logo.svg","flip"],"Nintendo 3DS":["8/89/Nintendo_3DS_logo.svg","flip"],"Game Boy":["3/39/Gameboy_logo.svg","flip"],
+ "Game Boy Color":["c/c5/Game_Boy_Color_logo.svg","edge"],"Game Boy Advance":["5/50/Game_Boy_Advance_logo.svg",""],"Sega Dreamcast":["7/7e/Dreamcast_logo.svg","flip"],
+ "Sega Saturn":["b/b9/Sega_Saturn_USA_logo.svg",""],"Sega Genesis":["7/74/Sega_genesis_logo.svg",""],"Sega Game Gear":["b/b8/Game_Gear_logo_Sega.png","card"],
+ "PlayStation":["5/5c/PlayStation_logo_and_wordmark.svg","flip"],"PlayStation 2":["7/76/PlayStation_2_logo.svg","flip"],"PlayStation Portable":["0/0e/PSP_Logo.svg","flip"],
+ "PlayStation Vita":["3/3d/PlayStation_Vita_logo.svg","flip"],"Xbox 360":["1/1b/Xbox_360_logo.svg",""],"Xbox":["0/06/Xbox_wordmark.svg","lift"]};
+function sysMark(name){
+  const st=SYSART[name]||{},m=SYSMARKS[name];
+  const one=`<b class="sysname${st.brand?" brand-"+st.brand:""}">${esc(name)}</b>`+
+    (m?`<img class="${m[1]}" src="${WM+m[0]}" alt="" onload="this.parentNode.classList.add('has')" onerror="this.remove()">`:"");
+  return `<div class="sm-blur" aria-hidden="true">${one}</div><div class="sm-front">${one}</div>`;
+}
 function systemsHTML(){
   const systems=gameSystems();
   if(!systems.length)return "";
@@ -6833,7 +6983,7 @@ function systemsHTML(){
     return `<div class="systile" data-system="${esc(sys.name)}" style="--sysaccent:${st.accent}">
       <div class="sysart"><div class="collage">${picks.map(g=>`<img loading="lazy" src="/poster/${g.id}" alt="" onerror="this.remove()">`).join("")}</div>
       ${st.slug?`<img class="console" loading="lazy" src="/sysart/${st.slug}" alt="" onerror="this.remove()">`:""}</div>
-      <div class="sysmeta"><b class="sysname${st.brand?" brand-"+st.brand:""}">${esc(sys.name)}</b>
+      <div class="sysmeta">${sysMark(sys.name)}
       <span>${sys.count.toLocaleString()} games · ${esc(emu)}</span></div></div>`;
   }).join("");
   return `<div class="rowhead"><h2>Systems</h2></div>
@@ -7234,7 +7384,7 @@ function renderLibrary(){
     $("backSystems2").onclick=()=>{gamesFlat=false;renderLibrary()};
   }
   else if(view==="games"&&libFilter&&libFilter.type==="system"){
-    sec.innerHTML=`<div class="gamesearch">
+    sec.innerHTML=`<div class="gamesearch"><div class="syshead">${sysMark(libFilter.value)}</div>
       <button class="glassbtn" id="backSystems" style="background:var(--card);color:var(--text);border-color:var(--line)">← All systems</button>
       <input type="search" id="gameSearch" placeholder="Search ${esc(libFilter.value)} games" value="${esc(gameSearch)}">
       </div>`;
@@ -8322,7 +8472,7 @@ function openDetail(id){
         <button class="circlebtn" id="detailFolder" title="Open folder">▣</button>
         ${item.kind==="game"?"":`<button class="circlebtn" id="detailExternal" title="External player">↗</button>`}
        </div>${item.kind==="game"&&item.disc_items&&item.disc_items.length>1?`<div class="disc-row"><span>${item.discs} discs — launch:</span>${item.disc_items.map(d=>`<button class="pillbtn" data-discn="${d.n}">Disc ${d.n}</button>`).join("")}</div>`:""}</div></div></div></div>
-   ${item.kind==="game"&&item.system==="PlayStation"?jewelViewHTML(item):""}
+   ${item.kind==="game"&&DISC_CASES[item.system]?jewelViewHTML(item):""}
    ${item.kind==="game"?`<div class="gameinfo" id="gameInfo"><h2>About this game</h2><div class="loading">Loading game info…</div></div>`:`<div class="gameinfo" id="metaInfo" style="display:none"></div><div class="detail-path">${esc(item.path)}</div>`}${eps}`;
   bindJewel(item);
   startDetailPreview(item,playPath);
@@ -10011,7 +10161,8 @@ class Handler(BaseHTTPRequestHandler):
             # PlayStation insert scans: front, back, tray art, booklet page.
             jp = unquote(path[len("/jewel/"):]).split("/")
             jk, jid = (jp + ["", ""])[:2]
-            if (jk not in ("front", "back", "tray", "page")
+            if (jk not in ("front", "back", "tray", "page",
+                              "spine")
                     or not find_item(jid)):
                 self.send_json({"ok": False, "error": "no insert scan"}, 404)
                 return

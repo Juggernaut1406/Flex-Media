@@ -41,6 +41,12 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.7
+
+- Opening cases for Dreamcast, PS2, Xbox, Xbox 360, GameCube, Wii, Saturn,
+  PSP and PS Vita, and arcade cabinets that light up
+- System names shown as their real logos
+
 ## What's new in 1.6
 
 - Movies and shows from before 2007 in big clamshell VHS cases; newer ones
