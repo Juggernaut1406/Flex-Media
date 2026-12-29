@@ -56,7 +56,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.5.1"
+VERSION = "1.6"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -416,6 +416,38 @@ SYSTEM_ORDER = [
 _DISC_OWNER = {}  # disc entry id -> merged library entry id (v1.5)
 
 
+# First-aired years for titles whose files carry no year. Only used to
+# choose the shelf case (VHS before 2007), never shown as a fact.
+FIRST_AIRED = {
+    "dragon ball": 1986, "dragon ball z": 1989, "dragon ball gt": 1996,
+    "dragon ball super": 2015, "dragon ball daima": 2024,
+    "pokemon": 1997, "pokemon chronicles": 2002, "pokemon origins": 2013,
+    "pokemon generations": 2016, "hajime no ippo": 2000,
+    "the boondocks": 2005, "rick and morty": 2013,
+    "my hero academia": 2016, "invincible": 2021,
+    "cyberpunk edgerunners": 2022,
+    "dragon ball goku and the fire brigade": 1988,
+    "dragon ball goku and traffic safety": 1988,
+}
+
+
+def era_year(item):
+    """Year that decides the shelf case: file year, saved info, table."""
+    if item.get("year"):
+        return item["year"]
+    key = unicodedata.normalize("NFKD", item.get("title") or "")
+    key = "".join(c for c in key if not unicodedata.combining(c)).lower()
+    key = " ".join(re.sub(r"[^a-z0-9]+", " ", key).split())
+    if key in FIRST_AIRED:
+        return FIRST_AIRED[key]
+    try:
+        info = json.loads((META_DIR / (item["id"] + ".json"))
+                          .read_text(encoding="utf-8"))
+        return int(info.get("year") or 0) or None
+    except Exception:
+        return None
+
+
 def annotate_library(library):
     """Add collection/genre/studio fields (also to a cached index)."""
     if not library:
@@ -426,8 +458,10 @@ def annotate_library(library):
         m["collection"] = collection_for_movie(movies_root, m.get("path", ""),
                                                m.get("title", ""))
         m.update(movie_metadata(m.get("title", ""), m["collection"]))
+        m["era_year"] = era_year(m)
     for sh in library.get("shows", []):
         sh.update(show_metadata(sh.get("title", "")))
+        sh["era_year"] = era_year(sh)
     counts = {}
     for m in library.get("movies", []):
         counts[m["collection"]] = counts.get(m["collection"], 0) + 1
@@ -3612,7 +3646,8 @@ def auto_art_pipeline():
                 if not vdst.is_file():
                     _download_template(TEMPLATE_BASE + "media/vhs.jpg",
                                        vdst)
-            for nm in ("int-dvd-tray", "int-dvd-lid"):
+            for nm in ("int-dvd-tray", "int-dvd-lid", "vhs-tray",
+                       "vhs-lid", "vhs-tape"):
                 cdst = POSTER_DIR / "cases" / (nm + ".jpg")
                 if not cdst.is_file():
                     _download_template(TEMPLATE_BASE + "cases/" + nm +
@@ -3699,6 +3734,7 @@ def _meta_tvmaze(item):
     out = {"provider": "TVMaze",
            "synopsis": _meta_strip(best.get("summary"))[:1200],
            "genres": best.get("genres") or [],
+           "year": int((best.get("premiered") or "0")[:4] or 0) or None,
            "runtime": (str(runtime) + " min") if runtime else None}
     rating = (best.get("rating") or {}).get("average")
     if rating:
@@ -4740,7 +4776,7 @@ PAGE = r"""<!DOCTYPE html>
 <title>Flex Media</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;900&family=Baloo+2:wght@800&family=Bebas+Neue&family=Cinzel:wght@700&family=Montserrat:ital,wght@0,900;1,900&family=Quicksand:wght@700&family=Oswald:wght@600;700&family=Pinyon+Script&family=Special+Elite&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;900&family=Baloo+2:wght@800&family=Bebas+Neue&family=Cinzel:wght@700&family=Montserrat:ital,wght@0,900;1,900&family=Quicksand:wght@700&family=Oswald:wght@600;700&family=Pinyon+Script&family=Special+Elite&family=Figtree:wght@700&family=Rokkitt:wght@800&display=swap" rel="stylesheet">
 <style>
 :root{--radius:14px}
 html[data-theme=graphite]{--bg:#0b0b0d;--bg2:#141518;--panel:#1c1d21;--card:#232429;--line:#30313a;--text:#f2f2f4;--muted:#a7a9b3;--accent:#e8eaf0;--accent2:#6e727e;--onaccent:#111;--guide:#26272e;--guide-now:#3a3b46}
@@ -5422,22 +5458,22 @@ details.setfold[open]{padding-bottom:12px}
 .studiotile .brandlogo{position:absolute;inset:-14% -6%;width:112%;height:128%;object-fit:contain;opacity:.17;filter:blur(13px) saturate(1.3);pointer-events:none}
 .studiotile .brandlogo.inv{filter:blur(13px) invert(1) brightness(1.7)}
 .studiotile b,.studiotile span{position:relative;z-index:1}
-.studiotile b.bn-netflix,.catbar .bn-netflix{font-family:"Bebas Neue","Arial Narrow",sans-serif;font-weight:400;letter-spacing:.14em;color:#e50914}
+.studiotile b.bn-netflix,.catbar .bn-netflix,.bt.bn-netflix{font-family:"Bebas Neue","Arial Narrow",sans-serif;font-weight:400;letter-spacing:.14em;color:#e50914}
 .studiotile b.bn-netflix{font-size:28px}
-.studiotile b.bn-adultswim,.catbar .bn-adultswim{font-family:"Baloo 2",sans-serif;font-weight:800;letter-spacing:.01em;text-transform:lowercase}
-.studiotile b.bn-madhouse,.catbar .bn-madhouse{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.07em;text-transform:uppercase}
-.studiotile b.bn-bones,.catbar .bn-bones{font-family:"Quicksand",sans-serif;font-weight:700;letter-spacing:.03em;text-transform:lowercase}
-.studiotile b.bn-trigger,.catbar .bn-trigger{font-family:"Montserrat",sans-serif;font-weight:900;font-style:italic;letter-spacing:.03em;text-transform:uppercase}
-.studiotile b.bn-warner,.catbar .bn-warner{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.05em}
-.studiotile b.bn-disney,.catbar .bn-disney{font-family:"Waltograph","Pinyon Script",cursive;font-weight:400}
+.studiotile b.bn-adultswim,.catbar .bn-adultswim,.bt.bn-adultswim{font-family:"Baloo 2",sans-serif;font-weight:800;letter-spacing:.01em;text-transform:lowercase}
+.studiotile b.bn-madhouse,.catbar .bn-madhouse,.bt.bn-madhouse{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.07em;text-transform:uppercase}
+.studiotile b.bn-bones,.catbar .bn-bones,.bt.bn-bones{font-family:"Quicksand",sans-serif;font-weight:700;letter-spacing:.03em;text-transform:lowercase}
+.studiotile b.bn-trigger,.catbar .bn-trigger,.bt.bn-trigger{font-family:"Montserrat",sans-serif;font-weight:900;font-style:italic;letter-spacing:.03em;text-transform:uppercase}
+.studiotile b.bn-warner,.catbar .bn-warner,.bt.bn-warner{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.05em}
+.studiotile b.bn-disney,.catbar .bn-disney,.bt.bn-disney{font-family:"Waltograph","Pinyon Script",cursive;font-weight:400}
 .studiotile b.bn-disney{font-size:31px}
-.studiotile b.bn-toei,.catbar .bn-toei{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.05em;text-transform:uppercase}
-.studiotile b.bn-olm,.catbar .bn-olm{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.1em}
-.studiotile b.bn-lucasfilm,.catbar .bn-lucasfilm{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
-.studiotile b.bn-williams,.catbar .bn-williams{font-family:"Special Elite","Courier New",monospace;font-weight:400}
-.studiotile b.bn-skybound,.catbar .bn-skybound{font-family:"Oswald",sans-serif;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
-.studiotile b.bn-sony,.catbar .bn-sony{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
-.studiotile b.bn-squareenix,.catbar .bn-squareenix{font-family:"Montserrat",sans-serif;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
+.studiotile b.bn-toei,.catbar .bn-toei,.bt.bn-toei{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.05em;text-transform:uppercase}
+.studiotile b.bn-olm,.catbar .bn-olm,.bt.bn-olm{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.1em}
+.studiotile b.bn-lucasfilm,.catbar .bn-lucasfilm,.bt.bn-lucasfilm{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.studiotile b.bn-williams,.catbar .bn-williams,.bt.bn-williams{font-family:"Special Elite","Courier New",monospace;font-weight:400}
+.studiotile b.bn-skybound,.catbar .bn-skybound,.bt.bn-skybound{font-family:"Oswald",sans-serif;font-weight:700;letter-spacing:.07em;text-transform:uppercase}
+.studiotile b.bn-sony,.catbar .bn-sony,.bt.bn-sony{font-family:"Cinzel",serif;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+.studiotile b.bn-squareenix,.catbar .bn-squareenix,.bt.bn-squareenix{font-family:"Montserrat",sans-serif;font-weight:700;letter-spacing:.24em;text-transform:uppercase}
 .mvcase{perspective:900px}
 .mv-front{position:absolute;inset:0;transform-origin:left center;transition:transform .55s cubic-bezier(.3,.7,.3,1);z-index:2}
 .mv-vhs .mv-front{transform-origin:center top}
@@ -5790,6 +5826,98 @@ input[type=search]{padding:10px 0}
 .setupcard{border:1px solid var(--line);background:var(--panel);border-radius:18px;padding:34px 30px;margin:26px 0}
 .setupcard h1{margin:0 0 10px;font-size:30px}
 .setupcard p{color:var(--muted);font-size:16px;line-height:1.55;max-width:720px}
+/* ===== v3.50: movie and show cases. The cover window is exactly 2:3, so
+   covers are never cropped: white clamshell VHS, black DVD, blue Blu-ray. ===== */
+.poster.mvx,.card:hover .poster.mvx{container-type:inline-size;perspective:1300px;overflow:visible;background:none;border:0;box-shadow:none;border-radius:4cqw}
+.card:hover:has(.mvx){z-index:6}
+.card:has(.mvx){position:relative}
+.mx-base,.mx-lid,.mx-out,.mx-in{position:absolute;inset:0;border-radius:inherit}
+.mx-base{overflow:hidden}
+.mx-lid{z-index:4;transform-origin:0 50%;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,.7,.3,1);border-radius:4cqw}
+.mx-out,.mx-in{backface-visibility:hidden}
+.mx-out{transform:translateZ(.1px)}
+.mx-in{transform:rotateY(180deg)}
+.card:hover .mvx .mx-lid,.detail-poster:hover .mvx .mx-lid{transform:rotateY(-112deg)}
+.mx-ins{position:absolute;overflow:hidden;background:linear-gradient(150deg,var(--card),var(--bg2))}
+.mx-ins::before{content:"";position:absolute;inset:-8%;background:var(--art,none) center/cover;filter:blur(9px) brightness(.62) saturate(1.2)}
+.mvx .mx-ins img,.card:hover .mvx .mx-ins img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:none;border-radius:0}
+.mx-ins.ok .ph{display:none}
+.mx-ins em{display:none;position:absolute;left:5%;right:5%;bottom:14%;color:#fff;font:800 8.4cqw/1.12 inherit;font-size:8.4cqw;font-style:normal;text-align:center;text-shadow:0 1px 4px #000;max-height:4.6em;overflow:hidden}
+.mx-ins.wide em{display:block}
+.mvx .mx-ins.wide img,.card:hover .mvx .mx-ins.wide img{height:66%}
+.mx-gloss{position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(108deg,rgba(255,255,255,.34),rgba(255,255,255,.07) 20%,transparent 34%,transparent 74%,rgba(255,255,255,.13))}
+.mvx .badge{z-index:3;top:9cqw;left:auto;right:6cqw}
+.mx-tag{position:absolute;z-index:5;right:5cqw;bottom:6cqw;font-size:max(9px,5.4cqw);font-weight:800;letter-spacing:.08em;color:#fff;background:rgba(8,9,12,.74);padding:.22em .6em;border-radius:.35em;transition:opacity .2s}
+.card:hover .mx-tag,.detail-poster:hover .mx-tag{opacity:0}
+.poster.mvx .playov{inset:auto;right:6cqw;bottom:6cqw;background:none;z-index:7}
+.poster.mvx .playov span{width:38px;height:38px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.45)}
+.poster.mvx .previewvid,.poster.mvx .previewtag{z-index:8}
+.poster.mvx .previewvid{border-radius:4cqw}
+/* VHS clamshell */
+.mvx-vhs .mx-out{border-radius:5cqw;background:linear-gradient(90deg,#cfccc3,#fffefa 4%,#ebe8df 8.5%,#fbfaf5 11%,#f4f2ea 90%,#d3d0c6);box-shadow:inset 0 0 0 .5cqw rgba(255,255,255,.9),inset 0 -2.4cqw 3cqw -1cqw rgba(96,88,70,.42),inset -2cqw 0 2.6cqw -1cqw rgba(96,88,70,.34),inset 0 1.6cqw 2cqw -.8cqw #fff,1.2cqw 1.4cqw 0 #dedbd1,2.4cqw 2.6cqw 0 #c3c0b5,3.2cqw 6cqw 9cqw rgba(0,0,0,.5)}
+.mvx-vhs .mx-ins{left:7.5cqw;right:2.5cqw;top:7.5cqw;bottom:7.5cqw;border-radius:1.6cqw;box-shadow:0 0 0 .7cqw rgba(120,113,96,.28),0 0 0 1.3cqw rgba(255,255,255,.75)}
+.mvx-vhs .mx-spine{position:absolute;left:1.4cqw;width:4.2cqw;top:6cqw;bottom:6cqw;border-radius:2cqw;background:linear-gradient(90deg,#d8d5cb,#fff 45%,#d2cfc4);box-shadow:.5cqw 0 .8cqw rgba(90,84,66,.35)}
+.mvx-vhs .mx-in{border-radius:5cqw;background:url(/caseart/vhs-lid) center/90% 95% no-repeat,#f3f1ea;box-shadow:inset 0 0 2cqw rgba(96,88,70,.5)}
+.mvx-vhs .mx-base{border-radius:5cqw;background:linear-gradient(90deg,#d9d6cc,#faf9f4 8%,#efede5);box-shadow:inset 0 0 2.4cqw rgba(96,88,70,.45),2.4cqw 2.6cqw 0 #c3c0b5,3cqw 6cqw 9cqw rgba(0,0,0,.45)}
+.mvx-vhs .mx-tray{position:absolute;left:9cqw;top:4cqw;width:82cqw;height:142cqw;border-radius:2cqw;background:url(/caseart/vhs-tray) center/100% 100%}
+.mx-hole{position:absolute;left:16.6cqw;top:14.4cqw;width:68cqw;height:122.4cqw;border-radius:2cqw;background:repeating-linear-gradient(135deg,#dedbd2 0 1.6cqw,#ece9e1 1.6cqw 3.2cqw);box-shadow:inset 0 2cqw 4cqw rgba(60,55,40,.6)}
+.mx-tape{position:absolute;left:16.6cqw;top:14.4cqw;width:68cqw;height:122.4cqw;border-radius:1.6cqw;background:url(/caseart/vhs-tape) center/100% 100%,#141416;transition:transform .5s cubic-bezier(.25,.9,.3,1)}
+.card:hover .mx-tape,.detail-poster:hover .mx-tape{transform:translateY(-7cqw) scale(1.05);transition-delay:.3s;box-shadow:0 5cqw 6cqw rgba(0,0,0,.5)}
+.mx-label{position:absolute;left:30.5%;top:29.5%;width:46%;height:42.5%;background:#f4f3ef;overflow:hidden;border-radius:.6cqw}
+.mvx .mx-label img,.card:hover .mvx .mx-label img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:none;border-radius:0}
+/* DVD */
+.mvx-dvd,.poster.mvx-dvd .mx-lid,.poster.mvx-bd .mx-lid{border-radius:1.8cqw}
+.mvx-dvd .mx-out{border-radius:1.8cqw;background:linear-gradient(90deg,#08090a,#303237 1.6%,#101113 3.4%,#1b1c1f);box-shadow:inset 0 0 0 .4cqw rgba(255,255,255,.12),1cqw 1cqw 0 #0a0b0c,2cqw 5cqw 8cqw rgba(0,0,0,.5)}
+.mvx-dvd .mx-ins{left:3.5cqw;right:1.17cqw;top:3.5cqw;bottom:3.5cqw}
+.mvx-dvd .mx-in{border-radius:1.8cqw;background:url(/caseart/int-dvd-lid) center/100% 100%,#131417}
+.mvx-dvd .mx-base,.mvx-bd .mx-base{border-radius:1.8cqw;background:#101113;box-shadow:inset 0 0 0 .5cqw rgba(255,255,255,.1),2cqw 5cqw 8cqw rgba(0,0,0,.45)}
+.mvx-dvd .mx-tray,.mvx-bd .mx-tray{position:absolute;inset:0;background:url(/caseart/int-dvd-tray) center/auto 100% no-repeat}
+.mx-disc{position:absolute;left:4cqw;top:29cqw;width:88cqw;height:88cqw;border-radius:50%;overflow:hidden;background:conic-gradient(from 20deg,#c9ccd4,#f3f4f7,#aeb3bf,#eceef2,#b9bdc8,#f6f7f9,#c9ccd4);transition:transform .6s cubic-bezier(.25,.9,.3,1)}
+.mvx .mx-disc img,.card:hover .mvx .mx-disc img{position:absolute;inset:2.4%;width:95.2%;height:95.2%;object-fit:cover;border-radius:50%;transform:none}
+.mx-disc i{position:absolute;left:50%;top:50%;width:33%;height:33%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#141518 0 30%,#dfe2e8 31% 50%,#a9aebb 51% 53%,rgba(236,238,243,.9) 54% 68%,transparent 69%)}
+.mx-disc::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 35deg,transparent 0 8%,rgba(255,255,255,.28) 13%,transparent 19% 57%,rgba(255,255,255,.22) 63%,transparent 69%)}
+.card:hover .mx-disc,.detail-poster:hover .mx-disc{transform:translateY(-6cqw) scale(1.03) rotate(-14deg);transition-delay:.3s}
+/* Blu-ray */
+.mvx-bd .mx-out{border-radius:3cqw;background:linear-gradient(90deg,#0a4fa0,#4aa3ee 2.6%,#1569bf 6%,#1f7fd8 50%,#1466ba);box-shadow:inset 0 0 0 .5cqw rgba(190,226,255,.5),1cqw 1cqw 0 #0b478f,2cqw 5cqw 8cqw rgba(0,0,0,.5)}
+.mvx-bd .mx-ins{left:6cqw;right:3cqw;top:10.5cqw;bottom:3cqw}
+.mvx-bd .mx-band{position:absolute;left:0;right:0;top:0;height:10.5cqw;display:grid;place-items:center;color:#fff;font-weight:700;font-style:italic;font-size:6cqw;letter-spacing:.05em;text-shadow:0 1px 2px rgba(0,20,60,.6)}
+.mvx-bd .mx-in{border-radius:3cqw;background:linear-gradient(rgba(24,112,205,.62),rgba(16,84,165,.62)),url(/caseart/int-dvd-lid) center/100% 100%}
+.mvx-bd .mx-tray::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(30,125,220,.55),rgba(16,84,165,.6))}
+.detail-poster:has(.mvx){width:236px;flex:0 0 236px;margin-left:82px}
+@media (max-width:1100px){.detail-poster:has(.mvx){width:172px;flex:0 0 172px;margin-left:24px}}
+@media (prefers-reduced-motion:reduce){.mx-lid,.mx-tape,.mx-disc{transition:none}}
+/* ===== v3.51: networks and studios in their own wordmark or lettering ===== */
+.studiotile{padding:9px 12px;gap:6px}
+.bmark{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;width:100%;height:44px;min-width:0}
+.studiotile .bmark b{max-width:100%;line-height:1.05;text-wrap:balance}
+.studiotile .bmark b.lng{font-size:16px;letter-spacing:.05em}
+.bmark img{position:absolute;inset:0;margin:auto;max-width:86%;max-height:100%;width:86%;height:100%;object-fit:contain;opacity:0;transition:opacity .25s}
+.bmark.has img{opacity:1}
+.bmark.has b{visibility:hidden}
+.bmark img.inv{filter:invert(1)}
+.bmark img.dark{filter:invert(1) hue-rotate(180deg) saturate(4) brightness(1.9)}
+html[data-theme="light"] .bn-nippontv:not(.badge){color:#a87b00}
+html[data-theme="light"] .bmark img.inv,html[data-theme="light"] .bmark img.dark{filter:none}
+.bmark.both{gap:9px}
+.bmark.both img{display:none;position:static;order:-1;margin:0;width:auto;height:36px;max-width:46px;flex:none}
+.bmark.both.has img{display:block}
+.bmark.both.has b{visibility:visible;font-size:16px;text-align:left;max-width:calc(100% - 55px)}
+.bmark.both.has b.lng{font-size:13px}
+.studiotile b.bn-sony,.catbar .bn-sony,.bt.bn-sony{font-family:"Rokkitt","Rockwell",serif;font-weight:800;letter-spacing:.03em}
+.studiotile b.bn-sony{font-size:23px}
+.catbar .bmark{width:190px;height:40px;flex:none}
+.catbar .bmark b{font-size:20px;white-space:nowrap}
+.bn-fujitv{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:-.01em;color:#ff5a36}
+.bn-tvtokyo{font-family:"Montserrat",sans-serif;font-weight:900;font-style:italic;letter-spacing:-.02em;text-transform:uppercase;color:#ff3b4e}
+.bn-nippontv{font-family:"Quicksand",sans-serif;font-weight:700;color:#ffd21f}
+.bn-prime{font-family:"Figtree",sans-serif;font-weight:700;letter-spacing:-.03em;text-transform:lowercase;color:#2fa4ff}
+.studiotile b.bn-prime{font-size:25px;position:relative;padding-bottom:9px}
+.studiotile b.bn-prime::after{content:"";position:absolute;left:8%;width:46%;bottom:0;height:9px;border-bottom:2.6px solid #2fa4ff;border-radius:0 0 50% 50%/0 0 100% 100%}
+.bn-tac{font-family:"Archivo",sans-serif;font-weight:900;letter-spacing:.02em}
+.badge.bt{font-size:11px}
+.badge.bt,.chip .bt{letter-spacing:.03em}
+.badge.bn-disney,.chip .bn-disney{font-size:14px;line-height:1}
+.badge.bn-netflix,.chip .bn-netflix{font-size:13.5px;line-height:1;letter-spacing:.06em;color:#ff2a35}
 </style>
 <aside>
   <div class="logo">Flex <span>Media</span><small>Movies · Shows · Games</small></div>
@@ -6252,9 +6380,38 @@ function gameCardArt(item){
 }
 function posterHTML(item,overlay=true){
   if(item.kind==="game")return gameBoxHTML(item,overlay);
+  if(item.kind==="movie"||item.kind==="show")return mvCaseHTML(item,"",overlay);
   return `<div class="poster"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
     `<img loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()">`+
     (overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div>`;
+}
+// Movies and shows: puffy clamshell VHS before 2007, then Blu-ray when the
+// files are HD or Blu-ray rips, otherwise DVD.
+function mvFormat(item){
+  const y=+(item.year||item.era_year||0);
+  if(y&&y<2007)return "vhs";
+  if(item.kind==="movie"&&+item.size>=2e9)return "bd"; // that big is HD even when the name does not say so
+  const files=item.kind==="show"?(item.episodes||[]).slice(0,40).map(e=>e.path):[item.path,...(item.versions||[]).map(v=>v&&v.path)];
+  return files.some(f=>/blu-?ray|bd-?rip|br-?rip|1080p|2160p|4k|uhd/i.test(String(f||"")))?"bd":"dvd";
+}
+function mvFit(img){
+  const box=img.parentNode;if(!box||!img.naturalWidth)return;
+  const r=img.naturalWidth/img.naturalHeight;
+  box.style.setProperty("--art",'url("'+img.getAttribute("src")+'")');
+  box.classList.add("ok");if(r>1)box.classList.add("wide");
+}
+function mvCaseHTML(item,badge,overlay){
+  const f=mvFormat(item),src="/poster/"+item.id;
+  const label={vhs:"VHS",dvd:"DVD",bd:"Blu-ray"}[f];
+  const art=`<img loading="lazy" src="${src}" alt="" onerror="this.remove()"`;
+  const media=f==="vhs"
+    ?`<div class="mx-hole"></div><div class="mx-tape"><div class="mx-label">${art}></div></div>`
+    :`<div class="mx-disc">${art}><i></i></div>`;
+  return `<div class="poster mvx mvx-${f}"><div class="mx-base"><div class="mx-tray"></div>${media}</div>`+
+    `<div class="mx-lid"><div class="mx-out"><div class="mx-spine"></div>${f==="bd"?'<div class="mx-band">Blu-ray</div>':""}`+
+    `<div class="mx-ins"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>${art} onload="mvFit(this)"><em>${esc(item.title)}</em></div>`+
+    (badge?`<span class="badge${brandCls(badge)}">${esc(badge)}</span>`:"")+`<div class="mx-gloss"></div></div><div class="mx-in"></div></div>`+
+    `<span class="mx-tag">${label}</span>`+(overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div>`;
 }
 function cardHTML(item){
   const badge=item.kind==="game"?(item.system||""):(item.network||item.studio||"");
@@ -6263,13 +6420,7 @@ function cardHTML(item){
   if(item.kind==="game")
     return `<div class="card" data-id="${item.id}">${gameCardArt(item)}
     <h3>${esc(item.title)}</h3><p>${esc(sub)||"&nbsp;"}</p></div>`;
-  const era=(item.year&&item.year<2007)?"vhs":"dvd";
-  const inside=era==="vhs"
-    ? `<div class="mv-inside"><img class="mv-vhsimg" loading="lazy" src="/vhsart/${item.id}" alt=""><span class="mv-tag">VHS</span></div>`
-    : `<div class="mv-inside mv-dvdin" style="background-image:url(/caseart/int-dvd-tray)"><div class="kc-discwrap"><div class="kc-media"><img class="kc-art" loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()"><i class="kc-hole"></i></div></div><span class="mv-tag">DVD</span></div>`;
-  return `<div class="card" data-id="${item.id}"><div class="poster mvcase mv-${era}">${inside}<div class="mv-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
-    (badge?`<span class="badge">${esc(badge)}</span>`:"")+
-    `<img loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()"><div class="playov"><span>▶</span></div></div></div>
+  return `<div class="card" data-id="${item.id}">${mvCaseHTML(item,badge,true)}
     <h3>${esc(item.title)}</h3><p>${esc(sub)||"&nbsp;"}</p></div>`;
 }
 let previewTimer=null,previewEl=null;
@@ -6386,7 +6537,7 @@ function bindCards(root){
         const tag=document.createElement("span");tag.className="previewtag";tag.textContent="PREVIEW";
         poster.appendChild(tag);previewEl=v;
         v.play().catch(()=>{});
-      },650);
+      },c.querySelector(".mvx")?2600:650);
     });
     c.addEventListener("mouseleave",stopPreview);
   });
@@ -6529,7 +6680,7 @@ function continueHTML(kind){
   return `<div class="rowhead"><h2>Continue watching</h2></div>`+rowWrap(list.map(c=>`
     <div class="contcard" data-cont="${esc(c.path)}" data-id="${c.id||""}">
       <div class="poster"><div class="ph"><b>${esc(initials(c.title))}</b><span>${esc(c.title)}</span></div>
-      ${c.badge?`<span class="badge">${esc(c.badge)}</span>`:""}
+      ${c.badge?`<span class="badge${brandCls(c.badge)}">${esc(c.badge)}</span>`:""}
       ${c.id?`<img loading="lazy" src="/poster/${c.id}" alt="" onerror="this.remove()">`:""}
       <div class="playov"><span>▶</span></div></div>
       <h3>${esc(c.title)}</h3><p>${esc(c.subtitle||"")}</p>
@@ -6586,33 +6737,44 @@ function genresHTML(kind){
   return tiles?`<div class="rowhead"><h2>Genres</h2></div>`+rowWrap(tiles):"";
 }
 const STUDIO_BRANDS={
- "Disney":{cls:"bn-disney",logo:"https://upload.wikimedia.org/wikipedia/commons/d/d2/2002_Disney_Channel_wordmark.svg"},
+ "Disney":{cls:"bn-disney",text:1,logo:"https://upload.wikimedia.org/wikipedia/commons/d/d2/2002_Disney_Channel_wordmark.svg"},
  "Toei Animation":{cls:"bn-toei"},
- "OLM":{cls:"bn-olm",logo:"https://upload.wikimedia.org/wikipedia/commons/8/85/OLM_logo.svg"},
- "Lucasfilm":{cls:"bn-lucasfilm",logo:"https://upload.wikimedia.org/wikipedia/commons/2/25/Lucasfilm_logo.svg"},
+ "OLM":{cls:"bn-olm",both:1,logo:"https://upload.wikimedia.org/wikipedia/commons/8/85/OLM_logo.svg"},
+ "Lucasfilm":{cls:"bn-lucasfilm",dark:1,logo:"https://upload.wikimedia.org/wikipedia/commons/2/25/Lucasfilm_logo.svg"},
  "Williams Street":{cls:"bn-williams"},
  "Skybound":{cls:"bn-skybound"},
- "Sony Pictures":{cls:"bn-sony",logo:"https://upload.wikimedia.org/wikipedia/commons/d/d7/Sony_Pictures_logo.svg"},
- "Square Enix":{cls:"bn-squareenix",logo:"https://upload.wikimedia.org/wikipedia/commons/a/af/Square_Enix_logo.svg"},
+ "Sony Pictures":{cls:"bn-sony",text:1,logo:"https://upload.wikimedia.org/wikipedia/commons/d/d7/Sony_Pictures_logo.svg"},
+ "Square Enix":{cls:"bn-squareenix",dark:1,logo:"https://upload.wikimedia.org/wikipedia/commons/a/af/Square_Enix_logo.svg"},
  "Netflix":{cls:"bn-netflix",logo:"https://upload.wikimedia.org/wikipedia/commons/0/08/Netflix_2015_logo.svg"},
  "Adult Swim":{cls:"bn-adultswim",logo:"https://upload.wikimedia.org/wikipedia/commons/e/e4/Adult_Swim_2003_logo.svg",inv:1},
  "Madhouse":{cls:"bn-madhouse",logo:"https://upload.wikimedia.org/wikipedia/commons/4/44/Madhouse_studio_logo.svg",inv:1},
- "Bones":{cls:"bn-bones",logo:"https://upload.wikimedia.org/wikipedia/commons/f/f9/Bones_logo.svg"},
+ "Bones":{cls:"bn-bones",dark:1,logo:"https://upload.wikimedia.org/wikipedia/commons/f/f9/Bones_logo.svg"},
  "Studio Trigger":{cls:"bn-trigger",logo:"https://upload.wikimedia.org/wikipedia/commons/6/63/Trigger_Logo.svg",inv:1},
- "Warner Bros.":{cls:"bn-warner",logo:"https://upload.wikimedia.org/wikipedia/commons/4/4e/Warner_Bros._logo_2023.svg"},
- "Warner Bros. Animation":{cls:"bn-warner",logo:"https://upload.wikimedia.org/wikipedia/commons/e/e7/Warner_Bros._Animation_logo.svg"}
+ "Warner Bros.":{cls:"bn-warner",both:1,logo:"https://upload.wikimedia.org/wikipedia/commons/4/4e/Warner_Bros._logo_2023.svg"},
+ "Warner Bros. Animation":{cls:"bn-warner",dark:1,both:1,logo:"https://upload.wikimedia.org/wikipedia/commons/e/e7/Warner_Bros._Animation_logo.svg"},
+ "Nippon TV":{cls:"bn-nippontv",dark:1,both:1,logo:"https://upload.wikimedia.org/wikipedia/commons/5/5e/Nippon_TV_logo_2014.svg"},
+ "Fuji TV":{cls:"bn-fujitv"},
+ "TV Tokyo":{cls:"bn-tvtokyo"},
+ "Prime Video":{cls:"bn-prime"},
+ "Group TAC":{cls:"bn-tac"}
 };
+// The brand's own wordmark when it loads, its lettering when it does not.
+function brandMark(br,name){
+  return `<div class="bmark${br&&br.both?" both":""}"><b class="${br?br.cls:""}${String(name).length>13?" lng":""}">${esc(name)}</b>`+
+    (br&&br.logo&&!br.text?`<img class="${br.inv?"inv":br.dark?"dark":""}" src="${br.logo}" alt="${esc(name)}" onload="this.parentNode.classList.add('has')" onerror="this.remove()">`:"")+`</div>`;
+}
+function brandCls(name){const br=brandFor(name);return br?" bt "+br.cls:""}
 function brandFor(name){
   const key=String(name||"").trim().replace(/\.$/,"").toLowerCase();
-  for(const k in STUDIO_BRANDS)if(k.toLowerCase()===key)return STUDIO_BRANDS[k];
+  for(const k in STUDIO_BRANDS)if(k.replace(/[.]$/,"").toLowerCase()===key)return STUDIO_BRANDS[k];
   return null;
 }
 function studiosHTML(kind){
   const entries=studioEntries(kind);
   if(!entries.length)return "";
   const tiles=entries.map(e=>{const br=brandFor(e.name);return `<div class="studiotile" data-studio-type="${e.type}" data-studio="${esc(e.name)}">
-    ${br?`<img class="brandlogo${br.inv?" inv":""}" src="${br.logo}" alt="" loading="lazy" onerror="this.remove()">`:""}
-    <b class="${br?br.cls:""}">${esc(e.name)}</b><span>${e.type==="network"?"Network":"Studio"} · ${e.count} ${kind==="movies"?"movies":"shows"}</span></div>`}).join("");
+    ${br&&br.logo?`<img class="brandlogo${br.inv?" inv":""}" src="${br.logo}" alt="" loading="lazy" onerror="this.remove()">`:""}
+    ${brandMark(br,e.name)}<span>${e.type==="network"?"Network":"Studio"} · ${e.count} ${kind==="movies"?"movies":"shows"}</span></div>`}).join("");
   return `<div class="rowhead"><h2>${kind==="movies"?"Studios &amp; Networks":"Networks &amp; Studios"}</h2></div>`+rowWrap(tiles);
 }
 function categoryRowsHTML(kind){
@@ -7089,8 +7251,8 @@ function renderLibrary(){
   else if(catPage){
     const typeLabel={genre:"Genre",studio:"Studio",network:"Network",collection:"Collection"}[libFilter.type]||"Category";
     const cbr=(libFilter.type==="studio"||libFilter.type==="network")?brandFor(libFilter.value):null;
-    sec.innerHTML=`<div class="catbar">${cbr?`<img class="brandlogo${cbr.inv?" inv":""}" src="${cbr.logo}" alt="" onerror="this.remove()">`:""}<button class="glassbtn catback" id="catBack">← All ${labels[view]}</button>`+
-      `<span>${typeLabel} · ${labels[view]}</span>${cbr?` · <span class="brandname ${cbr.cls}">${esc(libFilter.value)}</span>`:""}</div>`;
+    sec.innerHTML=`<div class="catbar">${cbr&&cbr.logo?`<img class="brandlogo${cbr.inv?" inv":""}" src="${cbr.logo}" alt="" onerror="this.remove()">`:""}<button class="glassbtn catback" id="catBack">← All ${labels[view]}</button>`+
+      `<span>${typeLabel} · ${labels[view]}</span>${cbr?brandMark(cbr,libFilter.value):""}</div>`;
     $("catBack").onclick=clearFilter;
   }
   else if(isLib){sec.innerHTML=sectionsHTML(view);bindSections(sec,view)}
@@ -8150,8 +8312,8 @@ function openDetail(id){
        <div class="detail-badges">
          ${item.collection?`<button class="chip" data-dcollection="${esc(item.collection)}">${esc(item.collection)}</button>`:""}
          ${(item.genres||[]).map(g=>`<button class="chip" data-dgenre="${esc(g)}">${esc(g)}</button>`).join("")}
-         ${item.studio?`<button class="chip" data-dstudio="${esc(item.studio)}">Studio · ${esc(item.studio)}</button>`:""}
-         ${item.network&&item.network!==item.studio&&item.kind!=="game"?`<button class="chip" data-dnetwork="${esc(item.network)}">Network · ${esc(item.network)}</button>`:""}
+         ${item.studio?`<button class="chip" data-dstudio="${esc(item.studio)}">Studio · <span class="${brandCls(item.studio)}">${esc(item.studio)}</span></button>`:""}
+         ${item.network&&item.network!==item.studio&&item.kind!=="game"?`<button class="chip" data-dnetwork="${esc(item.network)}">Network · <span class="${brandCls(item.network)}">${esc(item.network)}</span></button>`:""}
          ${item.kind==="game"?`<button class="chip" data-dsystem="${esc(item.system||"")}">${esc(item.system||"")}</button>
            <span class="chip">${item.emulator?"Emulator · "+esc(item.emulator):"No emulator found for this system"}</span>`:""}
        </div>

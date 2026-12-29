@@ -41,16 +41,18 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
-## What's new in 1.5
+## What's new in 1.6
 
+- Movies and shows from before 2007 in big clamshell VHS cases; newer ones
+  in DVD or Blu-ray cases that open
 - Glass-style interface with a cleaner, more readable look
 - Slide-out boxes and labeled cartridges for NES, SNES, N64, Genesis,
   Game Boy / Color / Advance, DS, 3DS, Switch, and Game Gear
 - PlayStation jewel cases with discs that pop out, and multi-disc games
   grouped into one case
 
-Version 1.5 is source code only for now; the installer on the Releases
-page is still 1.4.
+Download the installer and see the full list of changes on the
+[Releases page](https://github.com/Juggernaut1406/Flex-Media/releases).
 
 ## Getting started
 
