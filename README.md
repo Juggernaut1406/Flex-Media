@@ -1,10 +1,11 @@
-# TommyFlex Media
+# Flex Media
 
 A personal media center app for Windows. One window for your movies, TV
 shows, live TV, and game library — with your games launching through the
 emulators you already use.
 
-This is a hobby project, built for fun and shared as-is.
+This is a hobby project, built for fun and shared as-is. (It was called
+TommyFlex Media up to v1.0.)
 
 ## What it does
 
@@ -20,10 +21,20 @@ This is a hobby project, built for fun and shared as-is.
   info and screenshots. Each system launches through **your own emulator**
   install — you set the emulator executable and launch arguments per
   system.
-- **More sections** — Music, Music Videos, Audiobooks, Podcasts, Books,
-  Gallery, and Verticals, each of which you can show or hide in Settings.
-- **Themes** — gray/black by default (no purple), with more themes in
-  Settings.
+- **Internet Archive** — search and stream video and audio from
+  archive.org right inside the app.
+- **More sections** — Music (with YouTube Music and Spotify sign-in
+  views), Music Videos, Audiobooks, Podcasts (search, subscribe, and
+  play shows), Books, Gallery, and Verticals, each of which you can show
+  or hide in Settings.
+- **Updates** — a "Check for updates" button in Settings compares your
+  version with the latest release here and can download and install it.
+- **Themes & colors** — gray/black by default (no purple), a set of
+  preset themes, and per-section / per-part custom colors with automatic
+  contrast so icons and labels always stay readable.
+- **Automatic scanning** — point a section at a folder on any drive and
+  it keeps itself up to date; Settings shows exactly what was found in
+  each folder, or a plain error if a folder can't be read.
 
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
@@ -60,10 +71,56 @@ the app's data folder.
 
 - Windows only.
 - The local server the UI runs on binds to 127.0.0.1 only; nothing is
-  exposed on your network by default.
-- Optional phone/Fire Stick companion apps connect over your home network
-  only, with the host enabled in Settings.
+  exposed on your network by default. The server verifies that requests
+  come from the app itself (a per-install token plus host/origin
+  checks), so websites you visit can't change its settings or launch
+  programs through it.
+- Optional phone/Fire Stick companion apps connect over your home
+  network only, with the host enabled in Settings and a PIN required
+  for every request.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](LICENSE). The Apache license covers
+Flex Media's own code only; third-party components and all content keep
+their own licenses and owners — see Credits below.
+
+## Credits
+
+Flex Media is built with, and grateful to, these projects and services:
+
+- **[pywebview](https://pywebview.flowrl.com/)** (BSD-3-Clause License) —
+  the desktop window, running on the **Microsoft Edge WebView2 Runtime**
+  (© Microsoft Corporation).
+- **[Phosphor Icons](https://phosphoricons.com/)** (MIT License) — the
+  sidebar icon set.
+- **[FFmpeg](https://ffmpeg.org/)** — playback helpers, transcoding,
+  thumbnails, and subtitle extraction. FFmpeg is licensed under the
+  LGPL/GPL; the bundled Windows build (from Gyan.dev) includes GPL
+  components such as libx264. See https://ffmpeg.org/legal.html.
+- **[faster-whisper](https://github.com/SYSTRAN/faster-whisper)** (MIT
+  License) running **[OpenAI Whisper](https://github.com/openai/whisper)**
+  speech-recognition models (MIT License) — generates subtitles when a
+  video has none.
+- **[Internet Archive](https://archive.org/)** — the Internet Archive
+  section streams video and audio from archive.org, and game detail pages
+  use its Video Snaps for previews. Content on the Internet Archive
+  belongs to its respective owners.
+- **Posters & information** — [Wikipedia](https://www.wikipedia.org/)
+  (game info and artwork), [Kitsu](https://kitsu.app/),
+  [AniList](https://anilist.co/), [Jikan](https://jikan.moe/)
+  (MyAnimeList data), the Apple iTunes Search API (podcasts and artwork),
+  and [TVMaze](https://www.tvmaze.com/).
+- **Console photography** — system pictures include photographs from
+  Wikimedia Commons; the PlayStation 2 photograph is by Evan-Amos,
+  licensed CC BY-SA 3.0.
+- **Music services** — the Music section opens the official YouTube Music
+  and Spotify web players in embedded views; you sign in on their own
+  sites. YouTube Music is a trademark of Google LLC; Spotify is a
+  trademark of Spotify AB.
+- **Python** (PSF License) runs the app, and **PyInstaller** (GPL 2.0
+  with bootloader exception) packages the installer build.
+
+All games, media, artwork, and streamed content belong to their
+respective owners and are not covered by this repository's Apache
+license.

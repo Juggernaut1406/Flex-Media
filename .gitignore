@@ -1,4 +1,4 @@
-# TommyFlex Media local data — never commit your own library setup
+# Flex Media local data — never commit your own library setup
 config.json
 index.json
 posters/
@@ -18,7 +18,7 @@ build/
 dist/
 build-work/
 *.spec
-TommyFlex-Media-Setup.exe
+Flex-Media-Setup.exe
 
 # OS / editor noise
 Thumbs.db
