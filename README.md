@@ -13,8 +13,9 @@ TommyFlex Media up to v1.0.)
   collections, genres, and studio/network pages. Built-in player with
   subtitles (English auto-on), skip intro, next episode, audio/track
   selection, and a pop-out player.
-- **Live TV** — a cable-box style channel guide built from your own media,
-  with smaller on-screen controls.
+- **Live TV** — a channel guide built from your own media, with themed
+  channels, a 24-hour search, and a screen that stays in view while you
+  scroll.
 - **Games** — your game library organized system-first (NES, SNES, Genesis,
   PlayStation, Xbox, Switch, and many more), with box art, cases that open
   to show each system's cartridge/disc/card, and game detail pages with
@@ -26,8 +27,8 @@ TommyFlex Media up to v1.0.)
 - **Internet Archive** — search and stream video and audio from
   archive.org right inside the app, and save titles to watch again or play
   on Live TV.
-- **More sections** — Music (with YouTube Music and Spotify sign-in
-  views), Music Videos, Audiobooks, Podcasts (search, subscribe, and
+- **More sections** — Music (with the Dawn FM app inside it, plus
+  YouTube Music and Spotify sign-in views), Music Videos, Audiobooks, Podcasts (search, subscribe, and
   play shows), Books, Gallery, and Verticals, each of which you can show
   or hide in Settings.
 - **Updates** — a "Check for updates" button in Settings compares your
@@ -41,6 +42,14 @@ TommyFlex Media up to v1.0.)
 
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
+
+## What's new in 1.11
+
+- The Live TV screen sits at the top and stays there while you scroll
+- A bigger guide: 1, 3 or 6 hours, and search the next 24 hours
+- More channels made from your own videos
+- Dawn FM inside the Music page, with its settings in Settings
+- The Spelunkr button is gone
 
 ## What's new in 1.10
 
@@ -163,6 +172,10 @@ Flex Media is built with, and grateful to, these projects and services:
   and Spotify web players in embedded views; you sign in on their own
   sites. YouTube Music is a trademark of Google LLC; Spotify is a
   trademark of Spotify AB.
+- **[Dawn FM](https://github.com/wenujacodes/DawnFM)** (GPL-3.0) by
+  wenujacodes and contributors: the music app shown on the Music page. It
+  is a separate program with its own sign-ins. Flex Media doesn't include
+  it; a button downloads it from its official releases page.
 - **Python** (PSF License) runs the app, and **PyInstaller** (GPL 2.0
   with bootloader exception) packages the installer build.
 

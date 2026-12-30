@@ -57,7 +57,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.10"
+VERSION = "1.11"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -71,7 +71,7 @@ _mutex_handle = None
 _window = None
 _fullscreen = False
 
-SETTINGS_TABS = ["libraries", "emulators", "sections", "tv", "player",
+SETTINGS_TABS = ["libraries", "emulators", "sections", "tv", "player", "music",
                  "app", "appearance"]
 
 DEFAULT_CONFIG = {
@@ -5451,7 +5451,10 @@ def build_channels():
     shows = lib.get("shows", [])
     all_eps = [program_for_episode(s, e)
                for s in shows for e in s.get("episodes", [])]
-    movie_progs = [program_for_movie(m) for m in movies]
+    extras = {m["path"] for m in movies if str(
+        m.get("collection") or "").endswith("Extras")}
+    movie_progs = [program_for_movie(m) for m in movies
+                   if m["path"] not in extras]
 
     def eps_matching(words):
         return [program_for_episode(s, e) for s in shows
@@ -5460,7 +5463,8 @@ def build_channels():
 
     def movies_matching(words):
         return [program_for_movie(m) for m in movies
-                if any(w in norm_title(m["title"]) for w in words)]
+                if m["path"] not in extras
+                and any(w in norm_title(m["title"]) for w in words)]
 
     channels = []
 
@@ -5490,6 +5494,53 @@ def build_channels():
                 for e in show.get("episodes", [])]
         add(number, show["title"], pool, "marathon")
         number += 1
+    # Themed channels, made from whatever is in the library.
+    def themed(name, wants):
+        pool = [p for s in shows if wants(s)
+                for p in (program_for_episode(s, e)
+                          for e in s.get("episodes", []))]
+        pool += [program_for_movie(m) for m in movies if wants(m)
+                 and not str(m.get("collection") or "").endswith("Extras")]
+        paths = {p["path"] for p in pool}
+        if len(paths) < 6:
+            return
+        for c in channels:          # nearly the same as one we have? skip
+            other = {p["path"] for p in c["pool"]}
+            if len(paths & other) > .8 * len(paths | other):
+                return
+        nonlocal theme
+        add(theme, name, pool, "shuffle")
+        theme += 1
+    theme = max(60, number)
+    has = lambda g: lambda i: g in (i.get("genres") or [])
+    for name, genre in (("Laugh Track", "Comedy"), ("Far Out", "Sci-Fi & Fantasy"),
+                        ("Big Action", "Action & Adventure"),
+                        ("Toon Block", "Animation"), ("Anime Express", "Anime"),
+                        ("Family Room", "Family"), ("Crime Time", "Crime"),
+                        ("Drama Club", "Drama"), ("Scream Screen", "Horror"),
+                        ("True Stories", "Documentary"), ("Date Night", "Romance"),
+                        ("Edge of Your Seat", "Thriller")):
+        themed(name, has(genre))
+    for name, first in (("The 80s", 1980), ("The 90s", 1990),
+                        ("The 2000s", 2000), ("The 2010s", 2010),
+                        ("Fresh Picks", 2020)):
+        themed(name, lambda i, f=first: f <= int(
+            i.get("year") or i.get("era_year") or 0) < f + 10)
+    for label in sorted({str(i.get("network") or i.get("studio") or "")
+                         for i in shows + movies} - {""}):
+        if sum((s.get("network") or s.get("studio")) == label
+               for s in shows) >= 2:
+            themed(label + " Block", lambda i, n=label:
+                   (i.get("network") or i.get("studio")) == n)
+    for label in sorted({str(m.get("collection") or "") for m in movies} - {""}):
+        if sum(m.get("collection") == label for m in movies) >= 5:
+            films = [program_for_movie(m) for m in movies
+                     if m.get("collection") == label]
+            if not any({p["path"] for p in films} == {p["path"] for p in c["pool"]}
+                       for c in channels):
+                add(theme, label, films, "shuffle")
+                theme += 1
+    number = max(number, theme)
     # Titles saved from the Internet Archive: films share one channel,
     # every show gets its own.
     kept = [r for r in ia_saved() if r.get("tv", True)]
@@ -5556,23 +5607,70 @@ def schedule_window(channel, window_start, window_end, now):
     return programs
 
 
-def tv_guide():
+CHANNEL_COLORS = ("#c62828", "#1565c0", "#2e7d32", "#ef6c00", "#6a1b9a",
+                  "#00838f", "#ad1457", "#f9a825", "#4e342e", "#283593",
+                  "#558b2f", "#d84315", "#37474f", "#00695c", "#9e9d24")
+
+
+def _channel_color(number):
+    return CHANNEL_COLORS[number * 4 % len(CHANNEL_COLORS)]
+
+
+def tv_guide(begin=0, hours=0):
+    """What is on. Without arguments: now and the next hours. begin/hours
+    pick what the guide shows; "now" and "next" are always the live ones."""
     now = time.time()
-    window_start = int(now // 900) * 900 - 900
-    window_end = window_start + 3 * 3600
+    live = (int(now // 900) * 900 - 900, int(now // 900) * 900 + 3 * 3600)
+    hours = min(6, max(1, hours)) if hours else 0
+    view = live
+    if hours:
+        first = begin if begin > now else int((now - 600) // 300) * 300
+        first = min(first, now + 26 * 3600)
+        view = (first, first + hours * 3600)
     channels = []
     for channel in build_channels():
-        programs = schedule_window(channel, window_start, window_end, now)
+        programs = schedule_window(channel, live[0], live[1], now)
         now_prog = next((p for p in programs if p["is_now"]), None)
         idx = programs.index(now_prog) if now_prog in programs else -1
         channels.append({
             "number": channel["number"], "name": channel["name"],
-            "saved": channel["saved"], "programs": programs, "now": now_prog,
+            "saved": channel["saved"], "color": _channel_color(channel["number"]),
+            "programs": programs if view == live else
+            schedule_window(channel, view[0], view[1], now), "now": now_prog,
             "next": programs[idx + 1] if 0 <= idx + 1 < len(programs) else None,
         })
-    return {"now": now, "window_start": window_start,
-            "window_end": window_end, "channels": channels,
+    return {"now": now, "window_start": view[0], "window_end": view[1],
+            "channels": channels,
             "probed": _state["probed"], "probe_total": _state["probe_total"]}
+
+
+def tv_find(words="", number=None):
+    """The next 24 hours: one channel's list, or every program that fits."""
+    now = time.time()
+    end = now + 24 * 3600
+    want = norm_title(words).split()
+    rows = []
+    every = [(c["number"], str(c["number"]), c["name"],
+              _channel_color(c["number"]),
+              lambda c=c: schedule_window(c, now, end, now))
+             for c in build_channels()]
+    for num, label, name, color, get in every:
+        if number is not None and num != number:
+            continue
+        for p in get():
+            if p.get("kind") == "break":
+                continue
+            text = norm_title("%s %s %s" % (p["title"], p.get("subtitle")
+                                            or "", name))
+            if want and not all(w in text for w in want):
+                continue
+            rows.append({"number": num, "label": label, "channel": name,
+                         "color": color, "title": p["title"],
+                         "subtitle": p.get("subtitle") or "",
+                         "start": p["start"], "end": p["end"],
+                         "is_now": p["start"] <= now < p["end"]})
+    rows.sort(key=lambda r: r["start"])
+    return {"ok": True, "rows": rows[:120], "total": len(rows)}
 
 
 # ---------------------------------------------------------------- streaming
@@ -5659,7 +5757,7 @@ def stream_command(path, offset, transcode, audio_index=None, soft=False,
         # The Archive sometimes leaves a connection hanging: try again soon.
         cmd += ["-reconnect", "1", "-reconnect_streamed", "1",
                 "-reconnect_on_network_error", "1",
-                "-reconnect_delay_max", "2", "-rw_timeout", "4000000"]
+                "-reconnect_delay_max", "2", "-rw_timeout", "12000000"]
     cmd += ["-i", str(path), "-map", "0:v:0"]
     if preview:
         pass  # hover preview is muted: no audio track at all
@@ -6074,6 +6172,32 @@ nav button.active .navicon{transform:scale(1.05);border-color:var(--g1);box-shad
 .iaacts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
 .iaacts .pillbtn,.iaacts .glassbtn{margin:0;min-height:46px}
 .iaacts .glassbtn{background:var(--card);color:var(--text);border-color:var(--line)}
+.guide-show{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.guide-show .glassbtn{margin:0;min-height:42px;padding:0 16px;background:var(--card);color:var(--text);border-color:var(--line)}
+.guide-show .glassbtn.on{background:var(--accent);color:var(--onaccent);border-color:var(--accent)}
+.guide .ruler{margin-left:236px}.guide .gchan,.guide .gchan:active{flex-basis:236px;gap:14px;padding:10px 16px}
+.guide .grow{min-height:106px}.guide .gchan .num,.found .num{min-width:46px;height:34px;padding:0 7px;border-radius:9px;display:inline-grid;place-items:center;font-size:16px;font-weight:700;background:color-mix(in srgb,var(--text) 12%,transparent);color:var(--text)}
+.guide .gname{line-height:1.25;text-align:left}
+.guide .gprog{top:7px;bottom:7px;padding:9px 14px;display:flex;flex-direction:column;justify-content:center}
+.guide .gprog b{font-size:16px;line-height:1.25;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.guide .gprog span{font-size:14px;margin-top:3px}.guide .gprog.tight{padding:8px 9px}.guide .gprog.tight b{font-size:14px;line-height:1.25;-webkit-line-clamp:4;hyphens:auto;overflow-wrap:break-word}.guide .gprog.tight span{display:none}.guide .gprog.slim *{display:none}
+.guide-tools{display:flex;gap:10px 12px;align-items:center;flex-wrap:wrap;margin:0 0 14px}.guide-tools form{display:flex;gap:8px;flex:1 1 320px;max-width:520px}
+.guide-tools #guideQ{flex:1;min-width:0;min-height:44px;padding:0 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--text) 26%,transparent);background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text);font:inherit;font-size:15px}
+.guide-tools [data-gkey^="page:"]:not([data-gkey="page:0"]){font-size:24px;line-height:1;padding:0 16px 4px}
+.guide-tools .glassbtn{margin:0;min-height:44px;background:var(--card);color:var(--text);border-color:var(--line)}.guide-tools .glassbtn:disabled{opacity:.4;cursor:default}.guide-tools .glassbtn svg{width:20px;height:20px;vertical-align:middle}
+.guide-show .gap{width:6px}
+.found-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 2px 8px;font-size:17px}.found-head .glassbtn{margin:0;background:var(--card);color:var(--text);border-color:var(--line)}
+.found-list{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:18px;margin-bottom:20px}.found-list:empty{display:none}
+.found{display:grid;grid-template-columns:118px 1fr minmax(170px,240px);gap:14px;align-items:center;width:100%;padding:11px 18px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}.found:last-child{border-bottom:0}.found:hover{background:color-mix(in srgb,var(--text) 8%,transparent)}
+.found .t{color:var(--muted);font-variant-numeric:tabular-nums}.found.now .t{color:var(--text);font-weight:700}.found .w b{display:block;font-size:16px}.found small{color:var(--muted);font-size:14px}.found .c{display:flex;align-items:center;gap:10px}
+.dawn-host{position:relative;margin:14px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden;min-height:380px}
+.dawn-note{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:30px;color:var(--text);font-size:17px}.dawn-note p{margin:0;max-width:52ch;color:var(--muted);font-size:15px;line-height:1.5}.dawn-note:empty{display:none}.dawn-credit{margin:8px 2px 0}
+html.dawn-on,html.dawn-on body{overflow:hidden}
+.tv-about:empty{display:none}.guide-credit,.tv-about{color:var(--muted);font-size:14px;line-height:1.5;margin:8px 2px 12px}
+.tv-about{max-width:80ch;font-size:15px;color:var(--text)}
+.guide-credit button{background:none;border:0;padding:4px 0;font:inherit;color:var(--text);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.tv-break{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px;text-align:center;background:#101114;color:#f4f5f7;z-index:2}
+.tv-break.show{display:flex}.tv-break small{font-size:16px;color:#b9bec9}.tv-break b{font-size:clamp(22px,3vw,44px);line-height:1.2;max-width:22ch;text-wrap:balance}.tv-break span{font-size:16px;color:#b9bec9;font-variant-numeric:tabular-nums}
 .iafilter .iasort{margin-left:auto}
 .iafilter select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px}
 .iafilter select option{background:var(--panel);color:var(--text)}
@@ -6675,7 +6799,7 @@ nav button[data-view="watchlist"].active .navicon{background:transparent;border-
 .settabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;position:sticky;top:60px;z-index:5;background:var(--bg);padding:8px 0}
 .settabs button{border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:7px 15px;font-size:13.5px;font-weight:650;cursor:pointer}
 .settabs button.on{background:var(--accent);color:var(--onaccent);border-color:transparent}
-.setpanel{display:contents}
+.setpanel{display:contents}#dawnSet{grid-column:1/-1;min-width:0}
 .setgrid{gap:12px}
 .setcard{padding:14px 16px;border-radius:14px}
 .setcard h2{font-size:17px}
@@ -7813,6 +7937,27 @@ body{--subk:1}body[data-subsize="small"]{--subk:.8}body[data-subsize="large"]{--
 .sysbanner .count{position:absolute;left:34px;bottom:34px;font-size:19px;font-weight:650}
 .sysbanner .stripe{position:absolute;left:0;right:0;bottom:0;height:14px;display:flex}.sysbanner .stripe i{flex:1}
 @media(max-width:900px){.sysbanner{height:168px}.sysbanner .syslogo{left:22px;top:22px;height:74px}.sysbanner .count{left:22px;bottom:28px}.sysbanner .console{right:18px;height:130px}.sysbanner .console.photo{max-height:120px}}
+
+/* Live TV: the screen by itself at the top, what's on in a slim strip under it */
+#tvDock .tv-top{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;justify-items:center}
+#tvDock .tv-top>.tv-screen{grid-column:1;grid-row:1;order:0;width:min(100%,calc((100vh - 290px)*1.7778));min-width:min(100%,560px)}
+#tvDock .tv-top>.tv-side{grid-column:1;grid-row:2;width:100%;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(200px,1fr) auto;grid-template-areas:"chan times vol" "title next ctl" "sub next ctl";column-gap:30px;row-gap:4px;align-items:center;padding:14px 20px}
+#tvDock .tv-top>.tv-hint{grid-row:3}
+#tvDock .tv-side .tv-chan{grid-area:chan}#tvDock .tv-side .live{margin-left:4px}
+#tvDock .tv-side .tv-title{grid-area:title;font-size:22px;margin:2px 0 0;-webkit-line-clamp:1}
+#tvDock .tv-side .tv-sub{grid-area:sub;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tvDock .tv-side .tv-times{grid-area:times;margin:0}
+#tvDock .tv-side .tv-next{grid-area:next;margin:0;padding:0;background:none;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tvDock .tv-side .tv-next small{display:inline;margin-right:8px}
+#tvDock .tv-side .tv-vol{grid-area:vol;margin:0;grid-template-columns:40px minmax(120px,1fr) 40px 42px;gap:8px}
+#tvDock .tv-side .tv-controls{grid-area:ctl;margin:0;display:flex;flex-wrap:nowrap;gap:8px}
+@media(max-width:1240px){#tvDock .tv-top>.tv-side{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"chan vol" "title ctl" "sub ctl" "times next"}}
+@media(max-width:860px){#tvDock .tv-top>.tv-side{grid-template-columns:minmax(0,1fr);grid-template-areas:"chan" "title" "sub" "times" "next" "vol" "ctl";row-gap:10px}#tvDock .tv-side .tv-controls{flex-wrap:wrap}}
+#tvDock .tv-top.pinned{position:fixed;z-index:12;margin:0;padding:8px;gap:0;border-radius:20px;background:var(--bg);border:1px solid var(--line);box-shadow:0 18px 40px rgba(0,0,0,.45)}
+#tvDock .tv-top.pinned::before{content:"";position:absolute;left:-3px;right:-3px;bottom:50%;height:100vh;background:var(--bg);z-index:-1}#tvDock .tv-top.pinned::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--bg);z-index:-1}
+#tvDock .tv-top.pinned>.tv-screen{width:auto;min-width:0;height:var(--pinh);max-width:100%;aspect-ratio:16/9;border-radius:14px;box-shadow:none}
+#tvDock .tv-top.pinned>.tv-side,#tvDock .tv-top.pinned>.tv-hint{display:none}
+.tv-top.pinned :is(#tvSkipIntro,#tvBack10,#tvFwd10,#tvFwd30,#tvSettingsBtn){display:none}
 </style>
 <aside>
   <div class="logo">Flex <span>Media</span><small>Movies · Shows · Games</small></div>
@@ -8775,6 +8920,7 @@ function leaveDetail(item){
 }
 let winFull=false;   // the app window itself is full screen
 function leaveFull(){
+  if(dawnTimer)dawnStop();
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   if(winFull){winFull=false;post("/api/window/fullscreen",{on:false}).catch(()=>{})}
 }
@@ -9175,7 +9321,7 @@ async function renderHome(){
   if(sectionOn("tv"))try{
     const guide=await (await fetch("/api/tv/guide")).json();
     tvCards=guide.channels.slice(0,10).map(ch=>ch.now?`<div class="card" data-channel="${ch.number}">
-      <div class="poster"><div class="ph"><b>${ch.number}</b><span>${esc(ch.name)}</span></div>
+      <div class="poster"><div class="ph"><b>${chNum(ch)}</b><span>${esc(ch.name)}</span></div>
       <img loading="lazy" src="${ch.now.thumb?esc(ch.now.thumb):"/poster/"+ch.now.poster_id}" alt="" onerror="this.remove()">
       <div class="playov"><span>▶</span></div></div>
       <h3>${esc(ch.now.title)}</h3><p>CH ${ch.number} · ${esc(ch.name)} · now</p></div>`:"").join("");
@@ -9315,11 +9461,54 @@ function serviceBarHTML(){
   <button class="glassbtn" data-svc="dawnfm" hidden style="background:var(--card);color:var(--text);border-color:var(--line)">Dawn FM</button>
   <span class="svchint">Each opens its own sign-in view \u2014 your login stays with that service, and it stays signed in on this PC.</span></div>`;
 }
-function spelunkrHTML(){
-  return `<div class="svcbar" style="margin-top:18px"><span class="svcbarlabel">More live channels</span>
-  <button class="glassbtn" data-svc="spelunkr" style="background:var(--card);color:var(--text);border-color:var(--line)">Spelunkr</button>
-  <span class="svchint">Free 24/7 channels of old Internet Archive videos from spelunkr.tv. Opens in its own window; F11 for full screen.</span></div>`;
+// Dawn FM's own window sits on top of a box on the page.
+let musicTab=localStorage.getItem("tf-music-tab")||"dawn",dawnTimer=null,dawnOn="";
+const dawnHTML=()=>`<div class="dawn-host" id="dawnHost"><div class="dawn-note" id="dawnNote" role="status">Opening Dawn FM\u2026</div></div>
+  <p class="guide-credit dawn-credit">Dawn FM is made by <button data-url="dawn">wenujacodes and contributors</button> (free, GPL-3.0). It is its own app; your sign-ins stay with it.</p>`;
+function dawnBox(){
+  const h=$("dawnHost");if(!h)return null;
+  const top=h.getBoundingClientRect().top+window.scrollY;
+  h.style.height=Math.max(380,innerHeight-top-58)+"px";
+  const r=h.getBoundingClientRect(),d=devicePixelRatio||1;
+  if(r.width<50)return null;
+  return {x:Math.round(r.left*d),y:Math.round(r.top*d),w:Math.round(r.width*d),h:Math.round(r.height*d)};
 }
+function dawnNote(html){const n=$("dawnNote");if(n&&n.dataset.t!==html){n.dataset.t=html;n.innerHTML=html;
+  const o=$("dawnOpen");if(o)o.onclick=()=>dawnSync(true);
+  const g=$("dawnGet");if(g)g.onclick=async()=>{g.disabled=true;await post("/api/dawn",{do:"get"}).catch(()=>{});dawnSync()}}}
+let dawnBusy=false,dawnAgain=null;
+async function dawnSync(launch){
+  if(dawnBusy){dawnAgain=dawnAgain||!!launch;return}
+  dawnBusy=true;
+  try{await dawnSyncNow(launch)}finally{dawnBusy=false}
+  if(dawnAgain!==null){const l=dawnAgain;dawnAgain=null;dawnSync(l)}
+}
+async function dawnSyncNow(launch){
+  const box=dawnBox(),busy=$("playerOverlay").classList.contains("open");
+  if(!box||busy){if(dawnOn==="ready"){dawnOn="";post("/api/dawn",{do:"hide"}).catch(()=>{})}return}
+  let j=null;try{j=await post("/api/dawn",Object.assign({do:"dock",launch:!!launch},box))}catch(e){}
+  if(!$("dawnHost")){post("/api/dawn",{do:"hide"}).catch(()=>{});return}
+  if(!dawnTimer){post("/api/dawn",{do:"hide"}).catch(()=>{});return}
+  const st=j&&j.state||"error",was=dawnOn;dawnOn=st;
+  if(st==="ready"){dawnNote("");if(was!=="ready"&&view==="settings")setTimeout(()=>post("/api/dawn",{do:"settings"}).catch(()=>{}),500)}
+  else if(st==="starting")dawnNote("Opening Dawn FM\u2026");
+  else if(st==="missing")dawnNote(`<b>Dawn FM isn\u2019t on this PC yet</b><p>It plays YouTube Music and Spotify, right here on this page. Sign in with your own account once it\u2019s installed.</p>${j.get?`<p>${esc(j.get)}</p>`:`<button class="pillbtn" id="dawnGet">Get Dawn FM</button>`}`);
+  else if(st==="closed")dawnNote(`<b>Dawn FM is closed</b><button class="pillbtn" id="dawnOpen">Open Dawn FM</button>`);
+  else dawnNote(`<b>Dawn FM can\u2019t be shown here right now</b><button class="pillbtn" id="dawnOpen">Try again</button>`);
+}
+function dawnStart(){
+  // Only the page on screen may hold the box.
+  const here=view==="settings"?$("dawnSet"):$("sections");
+  document.querySelectorAll(".dawn-host,.dawn-credit").forEach(e=>{if(!here.contains(e))e.remove()});
+  clearInterval(dawnTimer);document.documentElement.classList.add("dawn-on");window.scrollTo(0,0);
+  document.querySelectorAll('.dawn-credit [data-url="dawn"]').forEach(b=>b.onclick=()=>window.open("https://github.com/wenujacodes/DawnFM"));
+  dawnSync(true);dawnTimer=setInterval(()=>{if($("dawnHost"))dawnSync();else dawnStop()},700);
+}
+function dawnStop(){
+  clearInterval(dawnTimer);dawnTimer=null;document.documentElement.classList.remove("dawn-on");
+  if(dawnOn){dawnOn="";post("/api/dawn",{do:"hide"}).catch(()=>{})}
+}
+addEventListener("resize",()=>{if(dawnTimer)dawnSync()});
 function wireServiceBar(root){
   // Dawn FM is its own program: the button shows when it is installed.
   const dawn=root.querySelector('[data-svc="dawnfm"]');
@@ -9329,10 +9518,7 @@ function wireServiceBar(root){
     let j=null;
     try{j=await post("/api/service/open",{service:b.dataset.svc})}catch(e){}
     b.disabled=false;
-    if(j&&j.ok&&b.dataset.svc==="spelunkr"){
-      const v=$("tvVideo");if(v)v.pause();     // one sound at a time
-      toast("Spelunkr opened in its own window");
-    }else if(j&&j.ok&&b.dataset.svc==="dawnfm")toast("Opening Dawn FM");
+    if(j&&j.ok&&b.dataset.svc==="dawnfm")toast("Opening Dawn FM");
     else if(j&&j.ok)toast(b.textContent+" opened \u2014 sign in there to see your library");
     else toast("Could not open that service view");
   });
@@ -9439,7 +9625,14 @@ function renderNewLibrary(){
   const sec=$("sections"),grid=$("grid"),gt=$("gridtitle");
   $("rail").innerHTML="";$("more").style.display="none";
   sec.innerHTML="";grid.innerHTML="";
-  if(view==="music"){sec.innerHTML=serviceBarHTML();wireServiceBar(sec)}
+  if(view==="music"&&!window.pywebview){sec.innerHTML=serviceBarHTML();wireServiceBar(sec)}
+  if(view==="music"&&window.pywebview){
+    const bar=serviceBarHTML().replace(/<button class="glassbtn" data-svc="dawnfm"[\s\S]*?<\/button>/,"").replace(/<span class="svchint">[\s\S]*?<\/span>/,"").replace('<span class="svcbarlabel">Music services</span>',
+      `<span class="guide-show" role="group" aria-label="Music to show" style="margin:0">${[["dawn","Dawn FM"],["files","My music files"]].map(([k,l])=>`<button class="glassbtn ${musicTab===k?"on":""}" data-mtab="${k}" aria-pressed="${musicTab===k}">${l}</button>`).join("")}</span><span class="svcbarlabel" style="margin-left:auto">Also open</span>`);
+    sec.innerHTML=bar+(musicTab==="dawn"?dawnHTML():"");wireServiceBar(sec);
+    sec.querySelectorAll("[data-mtab]").forEach(b=>b.onclick=()=>{musicTab=b.dataset.mtab;localStorage.setItem("tf-music-tab",musicTab);dawnStop();renderLibrary()});
+    if(musicTab==="dawn"){gt.style.display="none";$("empty").style.display="none";dawnStart();updateStatus();return}
+  }
   if(view==="podcasts"){sec.innerHTML=`<div id="podOnline"></div>`;renderPodOnline();podLoadSubs().then(()=>{if(view==="podcasts")renderPodOnline()})}
   if(!items.length){
     if(view==="podcasts"){
@@ -9724,7 +9917,7 @@ function renderArchive(){
   }else if(iaSearched||iaResults.length){
     body=iaResultsHTML();
   }else{
-    body=`<p class="iap">Type a title above and hit Search. Good starters: classic cartoons, \u201cNight of the Living Dead\u201d, old sci-fi and serials \u2014 most of it is public domain.</p>`+(iaMedia==="video"?spelunkrHTML():"")+(iaSaved.length&&iaMedia==="video"?iaSavedHTML():"");
+    body=`<p class="iap">Type a title above and hit Search. Good starters: classic cartoons, \u201cNight of the Living Dead\u201d, old sci-fi and serials \u2014 most of it is public domain.</p>`+(iaSaved.length&&iaMedia==="video"?iaSavedHTML():"");
   }
   sec.innerHTML=`
    <div class="libhead"><h1>Internet Archive</h1></div>
@@ -9930,8 +10123,8 @@ function scanSummaryHtml(){
   if(!rows)rows="<p>No library folders are set yet \u2014 add them under Libraries below.</p>";
   return '<p>Last scan: '+((LIB&&LIB.scanned_at)?esc(LIB.scanned_at):"not scanned yet")+'. This is what Flex Media found in each folder.</p>'+rows;
 }
-const TAB_LABELS={libraries:"Libraries",emulators:"Emulators",sections:"Sections",tv:"TV & Phone",player:"Player",app:"App",appearance:"Appearance"};
-const TAB_DEFAULT=["libraries","emulators","sections","tv","player","app","appearance"];
+const TAB_LABELS={libraries:"Libraries",emulators:"Emulators",sections:"Sections",tv:"TV & Phone",player:"Player",music:"Music",app:"App",appearance:"Appearance"};
+const TAB_DEFAULT=["libraries","emulators","sections","tv","player","music","app","appearance"];
 function tabOrder(cfg){
   const saved=(cfg&&cfg.settings_tab_order)||[];
   const out=saved.filter(k=>TAB_DEFAULT.includes(k));
@@ -10013,6 +10206,7 @@ async function renderSettings(){
       <div class="twocol">${[["home","Home"],["tv","Live TV"],["movies","Movies"],["shows","TV Shows"],["games","Games"],["archive","Internet Archive"],["music","Music"],["musicvid","Music Videos"],["audiobooks","Audiobooks"],["podcasts","Podcasts"],["books","Books"],["gallery","Gallery"],["verticals","Verticals"],["watchlist","Watchlist"]].map(([k,label])=>
         `<div class="toggle"><span>${label}</span><button class="sectoggle ${(cfg.sections||{})[k]!==false?"on":""}" data-section="${k}" role="switch" aria-checked="${(cfg.sections||{})[k]!==false}" aria-label="Show ${label}"><i></i></button></div>`).join("")}</div>
     </div>
+    </div><div class="setpanel" data-panel="music"><div id="dawnSet"></div>
     </div><div class="setpanel" data-panel="tv"><div class="setcard"><h2>Flex TV</h2>
       <p>Live-TV style channels built from your own library.</p>
       <div class="toggle"><span>Start TV muted</span><button id="tvMuted" class="${tvMuted?"on":""}" aria-label="Start TV muted"><i></i></button></div>
@@ -10086,6 +10280,8 @@ async function renderSettings(){
     });
   });
   document.querySelectorAll(".setpanel").forEach(p=>{p.style.display=p.dataset.panel===settingsTab?"contents":"none"});
+  if(settingsTab==="music"&&!window.pywebview)$("dawnSet").innerHTML=`<div class="setcard"><h2>Dawn FM</h2><p>Dawn FM shows inside the Flex Media window on your PC. Open its settings there.</p></div>`;
+  else if(settingsTab==="music"){$("dawnSet").innerHTML=dawnHTML();dawnStart()}else if(dawnTimer)dawnStop();
   const aaBtn=document.getElementById("autoArt");
   if(aaBtn)aaBtn.onclick=async()=>{
     const on=!aaBtn.classList.contains("on");
@@ -10881,7 +11077,7 @@ function showTVBar(){
   tvBarTimer=setTimeout(()=>{if(!document.querySelector(".pmenu.open"))bar.classList.remove("show")},3200);
 }
 function tvSeekTo(t){
-  if(!tvProgram)return;
+  if(!tvProgram||tvProgram.kind==="break")return;
   const d=tvProgram.duration||0;
   t=Math.max(0,d?Math.min(t,d-1):t);
   tvStartedOver=true;
@@ -10985,7 +11181,53 @@ function updateTVBar(){
 function fmtTime(epoch){
   return new Date(epoch*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 }
-function clearTVTimers(){tvTimers.forEach(clearInterval);tvTimers=[]}
+let tvBreakTimer=null;
+const chNum=c=>c.number;
+function tvLen(s){s=Math.round(s/60);return s<60?`${s} min`:`${Math.floor(s/60)} hr${s%60?` ${s%60} min`:""}`}
+function tvBreak(prog){
+  clearTimeout(tvBreakTimer);clearInterval(tvBreak.tick);
+  const box=$("tvBreak");if(!box)return;
+  clearTimeout(tvBreak.wait);tvBreakTimer=null;box.classList.remove("tuning");
+  box.classList.toggle("show",!!prog);
+  if(!prog)return;
+  const next=prog.title.replace(/^Up next: /,"");
+  const draw=()=>{const left=Math.max(0,Math.ceil(prog.end-Date.now()/1000));
+    box.innerHTML=`<small>Up next</small><b>${esc(next)}</b><span>${left?`Starts in ${left} second${left===1?"":"s"}`:"Starting"}</span>`};
+  draw();tvBreak.tick=setInterval(draw,1000);
+  tvBreakTimer=setTimeout(async()=>{const still=()=>view==="tv"&&$("tvBreak")===box&&box.classList.contains("show");
+    if(!still())return;
+    await fetchGuide();if(still())tune(tvIdx,true)},Math.max(300,(prog.end-Date.now()/1000)*1000+250));
+}
+async function tvAbout(){
+  const p=tvProgram,box=$("tvAbout");if(!box)return;
+  box.textContent="";
+  if(!p||p.kind==="break")return;
+  if(p.poster_id)try{const d=await (await fetch("/api/meta?id="+encodeURIComponent(p.poster_id))).json();
+    if(tvProgram&&tvProgram.path===p.path&&d.ok)box.textContent=d.synopsis||""}catch(e){}
+}
+// Scrolling down the channels: the picture shrinks and stays at the top.
+function tvPin(){
+  const dock=$("tvDock");if(!dock||view!=="tv"||document.fullscreenElement)return;
+  const top=dock.querySelector(".tv-top"),bar=document.querySelector(".topbar");
+  const y=Math.round(bar?bar.getBoundingClientRect().bottom+10:10),h=Math.round(Math.min(360,Math.max(150,innerHeight*.34)));
+  const on=top.classList.contains("pinned"),r=dock.getBoundingClientRect();
+  if(!on)tvPin.pic=$("tvScreen").offsetHeight;
+  const want=r.top+tvPin.pic<y+h&&innerHeight>420;
+  if(want){
+    if(!on){dock.style.height=dock.offsetHeight+"px";top.classList.add("pinned")}
+    top.style.cssText=`top:${y}px;left:${Math.round(r.left)}px;width:${Math.round(r.width)}px;--pinh:${h}px`;
+    document.documentElement.style.scrollPaddingTop=y+h+40+"px";
+  }else if(on)tvUnpin();
+}
+function tvUnpin(){
+  const dock=$("tvDock"),top=dock&&dock.querySelector(".tv-top");
+  if(top){top.classList.remove("pinned");top.style.cssText="";dock.style.height=""}
+  document.documentElement.style.scrollPaddingTop="";
+}
+addEventListener("scroll",tvPin,{passive:true});
+addEventListener("resize",()=>{if(!document.fullscreenElement){tvUnpin();tvPin()}});
+document.addEventListener("fullscreenchange",()=>setTimeout(tvPin,60));
+function clearTVTimers(){document.documentElement.style.scrollPaddingTop="";tvBreak(null);tvTimers.forEach(clearInterval);tvTimers=[]}
 function stopTV(){
   clearTVTimers();
   const v=$("tvVideo");
@@ -10993,7 +11235,7 @@ function stopTV(){
 }
 function tvShell(){
   $("view-tv").innerHTML=`
-   <div class="tv-top">
+   <div id="tvDock"><div class="tv-top">
     <div class="tv-side">
       <div class="tv-chan" id="tvChan">Flex TV</div>
       <div class="tv-title" id="tvTitle">Loading guide…</div>
@@ -11050,6 +11292,7 @@ function tvShell(){
           <button class="pbtn" id="tvExit" title="Exit TV player" aria-label="Exit TV player" data-icon="close"></button>
         </div>
       </div>
+      <div class="tv-break" id="tvBreak"></div>
       <div class="tv-fallback" id="tvFallback">
         <div style="font-size:20px;font-weight:800">This channel's file won't play in the window</div>
         <div style="color:#cfd2da" id="tvFallbackWhy"></div>
@@ -11058,11 +11301,18 @@ function tvShell(){
     </div>
     <p class="tv-hint"><kbd>↑</kbd><kbd>↓</kbd> change channel <kbd>M</kbd> mute <kbd>F</kbd> full screen <kbd>I</kbd> info in full screen</p>
    </div>
-   ${spelunkrHTML()}
+   </div><p class="tv-about" id="tvAbout"></p>
    <div class="guide-head"><h2>Guide</h2><span class="clock" id="guideClock"></span>
      <span style="color:var(--muted);font-size:13px" id="guideNote"></span></div>
+   <div class="guide-tools"><form id="guideForm" role="search"><input type="search" id="guideQ" placeholder="Search the next 24 hours" aria-label="Search the next 24 hours"><button class="glassbtn">Search</button></form>
+     <button class="glassbtn" id="guideDay">This channel\u2019s next 24 hours</button>
+     <span class="guide-show" id="guideTime" role="group" aria-label="Hours to show"></span></div>
+   <div id="guideFound"></div>
    <div class="guide" id="guide"></div>`;
   wireServiceBar($("view-tv"));
+  tvFindRows=null;tvPage=0;
+  $("guideForm").onsubmit=e=>{e.preventDefault();const q=$("guideQ").value.trim();if(q)tvFind(q);else{tvFindRows=null;drawFind()}};
+  $("guideDay").onclick=()=>{const c=tvGuide&&tvGuide.channels[tvIdx];if(c)tvFind("",c.number)};
   drawIcons($("view-tv"));
   $("tvUp").onclick=()=>channelStep(1);
   $("tvDown").onclick=()=>channelStep(-1);
@@ -11080,7 +11330,7 @@ function tvShell(){
     toast(j.ok?"Playing in your external player":"Could not play that file");
   };
   const v=$("tvVideo");
-  v.addEventListener("ended",()=>{if(view==="tv")tune(tvIdx,true)});
+  v.addEventListener("ended",async()=>{if(view!=="tv")return;await fetchGuide();if(view==="tv")tune(tvIdx,true)});
   v.addEventListener("error",()=>{
     if(view!=="tv"||!tvProgram||!v.getAttribute("src"))return;
     if(!tvRetried){
@@ -11099,6 +11349,7 @@ function tvShell(){
   });
   v.addEventListener("click",()=>{showBanner((+localStorage.getItem("tf-tv-banner")||5)*1000);showTVBar()});
   $("tvScreen").addEventListener("mousemove",showTVBar);
+  v.addEventListener("playing",()=>{clearTimeout(tvBreak.wait);const b=$("tvBreak");if(b.classList.contains("tuning"))b.classList.remove("show","tuning")});
   $("tvPlay").onclick=()=>{const v=$("tvVideo");
     if(v.paused)v.play().catch(()=>{});else v.pause();updateTVBar();showTVBar()};
   $("tvBack10").onclick=()=>tvSeekTo(tvNow()-10);
@@ -11150,7 +11401,7 @@ function toggleMute(){
   if(!v.muted)v.play().catch(()=>{});
 }
 async function fetchGuide(){
-  tvGuide=await (await fetch("/api/tv/guide")).json();
+  tvGuide=await (await fetch(`/api/tv/guide?hours=${tvHours}&from=${tvFrom()}`)).json();
   return tvGuide;
 }
 async function enterTV(){
@@ -11193,7 +11444,8 @@ async function tune(idx,keepLast){
 }
 async function channelStep(delta){
   await fetchGuide();
-  if(view==="tv")tune(tvIdx+delta);
+  if(view!=="tv")return;
+  tune(tvIdx+delta);
 }
 function tvStaticBurst(){
   try{
@@ -11216,10 +11468,19 @@ function tvStaticBurst(){
   }catch(e){}
 }
 function startProgram(prog,offset,startedOver){
+  tvBreak(prog.kind==="break"?prog:null);tvAbout();
+  if(prog.kind==="break"){
+    tvStartedOver=false;tvBase=0;tvInfo=null;$("tvFallback").classList.remove("show");
+    const v=$("tvVideo");v.pause();v.removeAttribute("src");v.load();
+    clearSubtitleTracks(v,"tvSubs");updateTVHeader();return}
   tvStartedOver=startedOver;tvRetried=false;
   tvBase=Math.max(0,offset||0);tvAudio=-1;tvSub=-1;tvRate=1;
   $("tvFallback").classList.remove("show");
   const v=$("tvVideo");
+  clearTimeout(tvBreak.wait);
+  if(/^https:/.test(prog.path))tvBreak.wait=setTimeout(()=>{
+    const b=$("tvBreak");if(!b||tvBreakTimer&&b.classList.contains("show")||!v.paused&&v.currentTime>.1&&v.readyState>2)return;
+    b.innerHTML=`<small>Tuning in</small><b>${esc(prog.title)}</b><span>Internet Archive videos can take a few seconds to start</span>`;b.classList.add("show","tuning")},1300);
   v.src=tvStreamURL(prog.path,tvBase,false);
   v.playbackRate=1;
   applyTVSubtitles();loadTVInfo();
@@ -11234,7 +11495,7 @@ function updateTVHeader(){
   if(!tvGuide||!tvGuide.channels[tvIdx])return;
   const ch=tvGuide.channels[tvIdx];
   if(!tvStartedOver){tvProgram=ch.now;tvNext=ch.next}
-  $("tvChan").innerHTML=`<span class="num">${ch.number}</span><span class="cname">${esc(ch.name)}</span><span class="live${tvStartedOver?" off":""}">${tvStartedOver?"From the start":"LIVE"}</span>`;
+  $("tvChan").innerHTML=`<span class="num">${chNum(ch)}</span><span class="cname">${esc(ch.name)}</span><span class="live${tvStartedOver?" off":""}">${tvStartedOver?"From the start":"LIVE"}</span>`;
   if(tvProgram){
     $("tvTitle").textContent=tvProgram.title;
     $("tvSub").textContent=tvProgram.subtitle||"";
@@ -11265,7 +11526,7 @@ function showBanner(ms){
   const banner=$("tvBanner");if(!banner||!tvGuide)return;
   const ch=tvGuide.channels[tvIdx];
   if(ch&&tvProgram){
-    banner.innerHTML=`<div class="bchan">CH ${ch.number} · ${esc(ch.name)}</div>
+    banner.innerHTML=`<div class="bchan">CH ${chNum(ch)} · ${esc(ch.name)}</div>
       <div class="btitle">${esc(tvProgram.title)}</div>
       <div class="bsub">${esc(tvProgram.subtitle||"")} · ${fmtTime(tvProgram.start)} to ${fmtTime(tvProgram.end)}`+
       (tvNext?` · Next ${fmtTime(tvNext.start)} ${esc(tvNext.title)}`:"")+`</div>
@@ -11276,6 +11537,21 @@ function showBanner(ms){
   clearTimeout(banner._h);
   banner._h=setTimeout(()=>banner.classList.remove("show"),ms||5000);
 }
+let tvHours=+localStorage.getItem("tf-tv-hours")||3,tvPage=0,tvFindRows=null,tvFindTitle="";
+const tvFrom=()=>tvPage?Math.floor(Date.now()/1000/1800)*1800+tvPage*tvHours*3600:0;
+const chBadge=c=>`<span class="num" ${c.color?`style="background:${esc(c.color)};color:${contrastFor(c.color)}"`:""}>${esc(String(chNum(c)))}</span>`;
+// Runs of short shows become one block, so nothing is squashed.
+function guideCells(ch,start,end,px){
+  const out=[];
+  for(const p of ch.programs){
+    if(p.kind==="break"||p.end<=start||p.start>=end)continue;
+    const last=out[out.length-1],wide=(Math.min(p.end,end)-Math.max(p.start,start))*px;
+    const joins=last&&(p.block&&last.block===p.block||!p.block&&!last.block&&wide<96&&last.small);
+    if(joins){last.end=p.end;last.items.push(p);last.small=last.small&&wide<96;continue}
+    out.push({start:p.start,end:p.end,block:p.block||0,small:wide<96,items:[p]});
+  }
+  return out;
+}
 function renderGuide(){
   if(!tvGuide||!$("guide"))return;
   const start=tvGuide.window_start,end=tvGuide.window_end,span=end-start,now=Date.now()/1000;
@@ -11283,29 +11559,69 @@ function renderGuide(){
   $("guideNote").textContent=tvGuide.probe_total&&tvGuide.probed<tvGuide.probe_total
     ?`Reading runtimes ${tvGuide.probed.toLocaleString()}/${tvGuide.probe_total.toLocaleString()} — guide times settle as it finishes`
     :"";
+  const wide=$("guide").clientWidth-GCH,step=tvHours<=1?600:tvHours<=3?1800:3600,live=now>=start&&now<end;
   let ruler="";
-  for(let t=Math.ceil(start/1800)*1800;t<end;t+=1800){
-    if(Math.abs(t-now)<span*.035||now-t>0&&now-t<span*.09)continue;
+  for(let t=Math.ceil(start/step)*step;t<end;t+=step){
+    const x=(t-start)/span*wide,nx=(now-start)/span*wide;
+    if(live&&x<nx+58&&x>nx-96||x>wide-70)continue;
     ruler+=`<span style="left:${((t-start)/span*100).toFixed(2)}%">${fmtTime(t)}</span>`;
   }
+  const focus=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.gkey:"";
+  const chip=(key,on,label,extra="")=>`<button class="glassbtn ${on?"on":""}" data-gkey="${key}" ${on===null?"":`aria-pressed="${!!on}"`} ${extra}>${label}</button>`;
+  $("guideTime").innerHTML=[1,3,6].map(h=>chip("hours:"+h,tvHours===h,h+(h>1?" hours":" hour"))).join("")+
+    `<span class="gap"></span>`+chip("page:-1",null,"\u2039",`aria-label="Earlier" ${tvPage?"":"disabled"}`)+chip("page:0",null,"Now",tvPage?"":"disabled")+
+    chip("page:1",null,"\u203a",`aria-label="Later" ${(tvPage+1)*tvHours>=24?"disabled":""}`);
+  document.querySelectorAll("#guideTime [data-gkey]").forEach(b=>b.onclick=async()=>{
+    const [k,v]=b.dataset.gkey.split(":");
+    if(k==="hours"){tvHours=+v;tvPage=0;localStorage.setItem("tf-tv-hours",v)}
+    else tvPage=+v?Math.max(0,tvPage+ +v):0;
+    await fetchGuide();if(view==="tv")renderGuide()});
+  if(focus){const f=document.querySelector(`[data-gkey="${focus}"]`);if(f&&!f.disabled)f.focus({preventScroll:true})}
+  const px=wide/span;
   const rows=tvGuide.channels.map((ch,i)=>{
-    const progs=ch.programs.map(p=>{
-      const left=Math.max(0,(p.start-start)/span*100);
-      const width=Math.max(2.2,(Math.min(p.end,end)-Math.max(p.start,start))/span*100);
-      return `<button class="gprog ${p.is_now?"now":""}" data-tune="${i}"
-        style="left:${left.toFixed(2)}%;width:calc(${width.toFixed(2)}% - 6px)"
-        title="${esc(p.title)} · ${esc(p.subtitle||"")}">
-        <b>${esc(p.title)}</b><span>${fmtTime(p.start)} · ${esc(p.subtitle||"")}</span></button>`;
+    const progs=guideCells(ch,start,end,px).map(c=>{
+      const a=Math.max(c.start,start),b=Math.min(c.end,end),w=(b-a)*px,p=c.items[0],many=c.items.length>1;
+      const on=c.items.find(x=>x.is_now),ep=/^(S\d+E\d+) · (.*)$/.exec(p.subtitle||"");
+      // A show's own channel: the episode is the title. Elsewhere: the show is.
+      const own=ep&&norm(p.title)===norm(ch.name),title=many?`${ch.name} Marathon`:own?(ep[2]||ep[1]):p.title;
+      const extra=own?ep[1]:ep?[ep[1],ep[2]].filter(Boolean).join(" "):p.subtitle;
+      const sub=many?(on?`Now: ${on.title}`:`${c.items.length} shows, until ${fmtTime(c.end)}`):[fmtTime(p.start),tvLen(p.end-p.start),extra].filter(Boolean).join(" \u00b7 ");
+      const tip=many?c.items.map(x=>fmtTime(x.start)+"  "+x.title).join("\n"):`${p.title}${p.subtitle?" \u00b7 "+p.subtitle:""}\n${fmtTime(p.start)} to ${fmtTime(p.end)}`;
+      return `<button class="gprog ${on?"now":""} ${w<56?"slim":w<130?"tight":""}" data-tune="${i}"
+        style="left:${((a-start)/span*100).toFixed(2)}%;width:calc(${((b-a)/span*100).toFixed(2)}% - 6px)" title="${esc(tip)}" aria-label="${esc(title+", "+sub)}">
+        <b>${esc(title)}</b><span>${esc(sub)}</span></button>`;
     }).join("");
     return `<div class="grow ${i===tvIdx?"current":""}">
-      <button class="gchan" data-tune="${i}"><span class="num">${ch.number}</span>${esc(ch.name)}</button>
+      <button class="gchan" data-tune="${i}">${chBadge(ch)}<span class="gname">${esc(ch.name)}</span></button>
       <div class="gtrack">${progs}</div></div>`;
   }).join("");
-  const chw=200,nowLeft=chw+(now-start)/span*($("guide").clientWidth-chw);
-  $("guide").innerHTML=`<div class="ruler">${ruler}</div>${rows}
-    <div class="nowline" style="left:calc(200px + (100% - 200px)*${((nowLeft-chw)/Math.max(1,$("guide").clientWidth-chw)).toFixed(4)})"><i>${fmtTime(now)}</i></div>`;
-  document.querySelectorAll("[data-tune]").forEach(b=>b.onclick=async()=>{
-    await fetchGuide();tune(+b.dataset.tune)});
+  $("guide").innerHTML=`<div class="ruler">${ruler}</div>${rows}`+(live?`
+    <div class="nowline" style="left:calc(${GCH}px + (100% - ${GCH}px)*${((now-start)/span).toFixed(4)})"><i>${fmtTime(now)}</i></div>`:"");
+  $("guide").querySelectorAll("[data-tune]").forEach(b=>b.onclick=async()=>{
+    const n=tvGuide.channels[+b.dataset.tune].number;
+    await fetchGuide();const i=tvGuide.channels.findIndex(c=>c.number===n);if(i>=0)tune(i)});
+  drawFind();
+}
+const GCH=236,norm=t=>String(t||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+// Search the next 24 hours, or list one channel's day.
+async function tvFind(q,number){
+  tvFindTitle="Looking\u2026";tvFindRows=[];drawFind();
+  let j=null;
+  try{j=await (await fetch("/api/tv/find?q="+encodeURIComponent(q||"")+(number!=null?"&channel="+number:""))).json()}catch(e){}
+  if(!j||!j.ok){tvFindTitle="Couldn\u2019t search the guide. Try again.";tvFindRows=[]}
+  else{tvFindRows=j.rows;
+    tvFindTitle=number!=null?`${j.rows.length?j.rows[0].channel:"This channel"}: the next 24 hours`
+      :j.total?`${j.total} showing${j.total===1?"":"s"} of \u201c${q}\u201d in the next 24 hours`:`Nothing called \u201c${q}\u201d in the next 24 hours`}
+  drawFind();
+}
+function drawFind(){
+  const box=$("guideFound");if(!box)return;
+  if(tvFindRows===null){box.innerHTML="";return}
+  const day=t=>new Date(t*1000).toDateString()===new Date().toDateString()?"":new Date(t*1000).toLocaleDateString([],{weekday:"short"})+" ";
+  box.innerHTML=`<div class="found-head"><b role="status">${esc(tvFindTitle)}</b><button class="glassbtn" id="foundClose">Close</button></div>
+    <div class="found-list">${tvFindRows.map(r=>`<button class="found ${r.is_now?"now":""}" data-num="${r.number}"><span class="t">${r.is_now?"On now":day(r.start)+fmtTime(r.start)}</span><span class="w"><b>${esc(r.title)}</b><small>${esc([r.subtitle,tvLen(r.end-r.start)].filter(Boolean).join(" \u00b7 "))}</small></span><span class="c">${chBadge({color:r.color,number:r.label||r.number})}${esc(r.channel)}</span></button>`).join("")}</div>`;
+  $("foundClose").onclick=()=>{tvFindRows=null;drawFind();$("guideQ").value=""};
+  box.querySelectorAll(".found").forEach(b=>b.onclick=async()=>{await fetchGuide();const i=tvGuide.channels.findIndex(c=>c.number===+b.dataset.num);if(i>=0){tune(i);window.scrollTo({top:0,behavior:"smooth"})}});
 }
 document.addEventListener("keydown",e=>{
   if(view!=="tv")return;
@@ -11751,7 +12067,6 @@ def podcast_unsubscribe(body):
 SERVICE_VIEWS = {
     "youtube": ("YouTube Music", "https://music.youtube.com"),
     "spotify": ("Spotify", "https://open.spotify.com"),
-    "spelunkr": ("Spelunkr", "https://spelunkr.tv/"),
 }
 
 SERVICE_SRC = r"""
@@ -11779,26 +12094,9 @@ try:
     storage = sys.argv[3]
     os.makedirs(storage, exist_ok=True)
     slog("service view starting: %s -> %s (storage %s)" % (title, url, storage))
-    extra = {}
-    if title == "Spelunkr":     # F11 for full screen, Esc to leave it
-        class Keys:
-            _full = False
-
-            def full(self, what):
-                if what == "flip" or self._full:
-                    self._full = not self._full
-                    webview.windows[0].toggle_fullscreen()
-        extra["js_api"] = Keys()
-    win = webview.create_window(title, url, width=1180, height=800,
-                                min_size=(700, 500), resizable=True,
-                                background_color="#101012", **extra)
-    if extra:
-        win.events.loaded += lambda: win.evaluate_js(
-            "if(!window.__fxKeys){window.__fxKeys=1;"
-            "addEventListener('keydown',e=>{if(e.key==='F11'){"
-            "e.preventDefault();e.stopPropagation();"
-            "pywebview.api.full('flip')}else if(e.key==='Escape')"
-            "pywebview.api.full('off')},true)}")
+    webview.create_window(title, url, width=1180, height=800,
+                          min_size=(700, 500), resizable=True,
+                          background_color="#101012")
     webview.start(gui="edgechromium", private_mode=False,
                   storage_path=storage)
     slog("service view exited: %s" % title)
@@ -11817,6 +12115,203 @@ def desktop_app(service):
         if base and exe.is_file():
             return exe
     return None
+
+
+# ------------------------------------------------- Dawn FM inside Music
+# Dawn FM (https://github.com/wenujacodes/DawnFM, GPL-3.0, by its own
+# authors) stays the separate program it is. Its window is placed inside
+# ours, so people get the real thing: its look, sign-ins and settings.
+DAWN_REPO = "wenujacodes/DawnFM"
+_dawn = {"hwnd": 0, "style": 0, "rect": None, "ours": False, "shown": False,
+         "asked": 0.0, "was": False, "get": ""}
+_dawn_lock = threading.Lock()
+
+
+def _dawn_api():
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    u.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+    u.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+    u.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int,
+                                    ctypes.c_ssize_t]
+    u.SetParent.argtypes = [wintypes.HWND, wintypes.HWND]
+    u.SetParent.restype = wintypes.HWND
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + \
+        [ctypes.c_int] * 4 + [wintypes.UINT]
+    return u, ctypes, wintypes
+
+
+def _dawn_find():
+    """Dawn FM's own window, if the program is running."""
+    u, ctypes, wt = _dawn_api()
+    k = ctypes.WinDLL("kernel32")
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+    def each(h, _):
+        name = ctypes.create_unicode_buffer(64)
+        u.GetWindowTextW(h, name, 64)
+        if name.value == "Dawn FM":
+            pid = wt.DWORD()
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            p = k.OpenProcess(0x1000, False, pid.value)
+            path = ctypes.create_unicode_buffer(600)
+            n = wt.DWORD(600)
+            if p:
+                k.QueryFullProcessImageNameW(p, 0, path, ctypes.byref(n))
+                k.CloseHandle(p)
+            r = wt.RECT()
+            u.GetWindowRect(h, ctypes.byref(r))
+            if path.value.lower().endswith("dawnfm.exe") and \
+                    r.right - r.left > 200:
+                found.append(h)
+        return True
+    u.EnumWindows(each, 0)
+    return found[0] if found else 0
+
+
+def dawn_dock(box, launch=False):
+    """Put Dawn FM's window at this place inside ours."""
+    exe = desktop_app("dawnfm")
+    if not exe:
+        return {"state": "missing", "get": _dawn["get"]}
+    if _window is None:
+        return {"state": "nowindow"}
+    u, ctypes, wt = _dawn_api()
+    with _dawn_lock:
+        h = _dawn["hwnd"]
+        if h and not u.IsWindow(h):
+            _dawn.update(hwnd=0, shown=False)
+            h = 0
+        if not h:
+            h = _dawn_find()
+            if not h:
+                if launch and time.time() - _dawn["asked"] > 15:
+                    _dawn.update(asked=time.time(), ours=True)
+                    open_desktop_app(exe)
+                starting = time.time() - _dawn["asked"] < 15
+                return {"state": "starting" if starting else "closed"}
+            if not u.IsWindowVisible(h) and not launch and not _dawn["shown"]:
+                return {"state": "closed"}
+            r = wt.RECT()
+            u.GetWindowRect(h, ctypes.byref(r))
+            _dawn.update(hwnd=h, style=u.GetWindowLongPtrW(h, -16),
+                         rect=(r.left, r.top, r.right - r.left,
+                               r.bottom - r.top))
+            if u.IsIconic(h) or u.IsZoomed(h):
+                u.ShowWindow(h, 9)
+                _dawn["style"] = u.GetWindowLongPtrW(h, -16)
+            # No frame of its own, and a child of our window.
+            u.SetWindowLongPtrW(h, -16, (_dawn["style"] & ~0x80CF0000)
+                                | 0x40000000)
+            u.SetParent(h, int(_window.native.Handle.ToInt64()))
+            log("dawn fm: docked")
+        if u.IsIconic(h) or u.IsZoomed(h):
+            u.ShowWindow(h, 9)
+        now = u.GetWindowLongPtrW(h, -16)
+        if now & 0x80CF0000 or not now & 0x40000000:
+            u.SetWindowLongPtrW(h, -16, (now & ~0x80CF0000) | 0x40000000)
+        x, y, w, t = (int(v) for v in box)
+        u.SetWindowPos(h, 0, x, y, max(300, w), max(200, t), 0x0010 | 0x0040)
+        _dawn["shown"] = True
+        return {"state": "ready"}
+
+
+def dawn_hide():
+    """Another page is open: out of sight, the music plays on."""
+    u, _, _ = _dawn_api()
+    with _dawn_lock:
+        h = _dawn["hwnd"]
+        if h and _dawn["shown"] and u.IsWindow(h):
+            u.ShowWindow(h, 0)
+        _dawn["shown"] = False
+    return {"state": "hidden"}
+
+
+def dawn_release():
+    """Give Dawn FM its own window back; close it if we opened it."""
+    try:
+        u, _, _ = _dawn_api()
+        h = _dawn["hwnd"]
+        if not h or not u.IsWindow(h):
+            return
+        u.ShowWindow(h, 0)
+        u.SetParent(h, None)
+        u.SetWindowLongPtrW(h, -16, _dawn["style"])
+        u.SetWindowPos(h, 0, *_dawn["rect"], 0x0020 | 0x0010)
+        if _dawn["ours"]:
+            u.PostMessageW(h, 0x10, 0, 0)
+        else:
+            u.ShowWindow(h, 8)
+        _dawn.update(hwnd=0, shown=False)
+    except Exception as exc:
+        log("dawn fm: could not undock (%r)" % exc)
+
+
+def dawn_settings():
+    """Show Dawn FM's own settings page (its account button opens it)."""
+    h = _dawn["hwnd"]
+    if not h:
+        return {"ok": False}
+    began = time.time()
+    import clr
+    wpf = r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF"
+    if wpf not in sys.path:
+        sys.path.append(wpf)
+    clr.AddReference("UIAutomationClient")
+    clr.AddReference("UIAutomationTypes")
+    import System
+    from System.Windows.Automation import (AutomationElement, TreeScope,
+                                           PropertyCondition, InvokePattern)
+    root = AutomationElement.FromHandle(System.IntPtr(int(h)))
+    named = lambda n: root.FindFirst(
+        TreeScope.Descendants,
+        PropertyCondition(AutomationElement.NameProperty, n))
+    if named("Sign out") or named("Transfer from Spotify"):
+        return {"ok": True}
+    b = named("My account") or named("Settings")
+    if not b:
+        return {"ok": False}
+    b.GetCurrentPattern(InvokePattern.Pattern).Invoke()
+    log("dawn fm: settings opened in %.1fs" % (time.time() - began))
+    return {"ok": True}
+
+
+def dawn_get():
+    """Download Dawn FM's official installer from its own page, check it
+    against the fingerprint GitHub lists, and start it."""
+    def work():
+        try:
+            rel = _http_json("https://api.github.com/repos/%s/releases/latest"
+                             % DAWN_REPO)
+            asset = next(a for a in rel.get("assets") or []
+                         if a["name"].endswith("windows-x64-setup.exe")
+                         and a["browser_download_url"].startswith(
+                             "https://github.com/%s/" % DAWN_REPO))
+            want = str(asset.get("digest") or "")
+            _dawn["get"] = "Downloading Dawn FM\u2026"
+            req = urllib.request.Request(asset["browser_download_url"],
+                                         headers={"User-Agent": "FlexMedia"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            if not want.startswith("sha256:") or \
+                    hashlib.sha256(data).hexdigest() != want[7:]:
+                raise ValueError("the download doesn't match")
+            dst = APP_DIR / "downloads" / asset["name"]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+            _dawn["get"] = "Finish the Dawn FM installer that just opened."
+            os.startfile(str(dst))
+        except Exception as exc:
+            log("dawn fm: download failed (%r)" % exc)
+            _dawn["get"] = ("The download didn't work. Check your internet "
+                            "and try again.")
+    if not _dawn["get"].startswith("Downloading"):
+        _dawn["get"] = "Downloading Dawn FM\u2026"
+        threading.Thread(target=work, daemon=True).start()
+    return {"ok": True}
 
 
 def open_desktop_app(exe):
@@ -12407,6 +12902,44 @@ def ia_save(ident, on=True, tv=None):
     return ia_saved_list()
 
 
+def first_to_play(makers, flags, gap=5.0, limit=60.0):
+    """Archive servers answer in 2 seconds or in 25, at random. Start one
+    try; every few seconds without a picture start another beside it, and
+    keep whichever plays first. -> (process, its first bytes)"""
+    import queue
+    ready, procs = queue.Queue(), []
+
+    def start(cmd):
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, creationflags=flags)
+        procs.append(p)
+        threading.Thread(target=lambda: ready.put((p, p.stdout.read1(65536))),
+                         daemon=True).start()
+
+    begun, waiting, left, win = time.time(), 0, list(makers), None
+    while time.time() - begun < limit and not win:
+        if left:
+            start(left.pop(0)())
+            waiting += 1
+        try:
+            p, data = ready.get(timeout=gap if left else 2)
+            waiting -= 1
+            if data:
+                win = (p, data)
+        except queue.Empty:
+            pass
+        if not waiting and not left:
+            break
+    for p in procs:
+        if not win or p is not win[0]:
+            p.kill()
+    if len(procs) > 1:
+        log("online video: try %d of %d played after %.1fs" % (
+            procs.index(win[0]) + 1 if win else 0, len(procs),
+            time.time() - begun))
+    return win or (procs[0], b"")
+
+
 def ia_stream_url(raw):
     """The address, if it is a file on archive.org; otherwise None."""
     raw = str(raw or "")
@@ -12958,7 +13491,17 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/tv/guide":
             if _state["library"] is None:
                 do_scan()
-            self.send_json(tv_guide())
+            args = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+            try:
+                view = float(args.get("from") or 0), int(args.get("hours") or 0)
+            except ValueError:
+                view = 0, 0
+            self.send_json(tv_guide(*view))
+        elif path == "/api/tv/find":
+            args = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+            num = args.get("channel") or ""
+            self.send_json(tv_find(args.get("q") or "",
+                                   int(num) if num.isdigit() else None))
         elif path == "/api/game-preview":
             item = find_item((parse_qs(parsed.query).get("id")
                               or [None])[0])
@@ -13219,24 +13762,13 @@ class Handler(BaseHTTPRequestHandler):
                info.get("vcodec"), info.get("acodec")))
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc, chunk = None, b""
-        # An online video that sends nothing for a while gets a fresh try.
-        for patience in ((6, 8, 12, 40) if isinstance(target, str) else (0,)):
+        if isinstance(target, str):
+            proc, chunk = first_to_play(
+                [lambda: cmd] * 4, flags)
+        else:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL,
                                     creationflags=flags)
-            if not patience:
-                break
-            started = time.time()
-            alarm = threading.Timer(patience, proc.kill)
-            alarm.start()
-            chunk = proc.stdout.read1(65536)
-            alarm.cancel()
-            if chunk:
-                break
-            proc.kill()
-            proc.wait()
-            log("online video sent nothing after %.0fs, trying again"
-                % (time.time() - started))
         try:
             if isinstance(target, str) and not chunk:
                 self.send_json({"ok": False, "error": "no answer"}, 502)
@@ -13282,7 +13814,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/art/get", "/api/art/use",
                 "/api/popout", "/api/update/start", "/api/open-github",
                 "/api/podcasts/subscribe", "/api/podcasts/unsubscribe",
-                "/api/service/open", "/api/pick-folder", "/api/pick-file"):
+                "/api/dawn", "/api/service/open", "/api/pick-folder", "/api/pick-file"):
             self.send_json({"ok": False,
                             "error": "That action only works on the PC"}, 403)
             return
@@ -13559,6 +14091,23 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/restart":
             self.send_json({"ok": True, "restarting": True})
             restart_app()
+        elif path == "/api/dawn":
+            act = body.get("do")
+            try:
+                if act == "dock":
+                    box = [float(body.get(k) or 0) for k in "xywh"]
+                    self.send_json(dawn_dock(box, bool(body.get("launch"))))
+                elif act == "hide":
+                    self.send_json(dawn_hide())
+                elif act == "settings":
+                    self.send_json(dawn_settings())
+                elif act == "get":
+                    self.send_json(dawn_get())
+                else:
+                    self.send_json({"ok": False}, 400)
+            except Exception as exc:
+                log("dawn fm: %r" % exc)
+                self.send_json({"state": "error"})
         elif path == "/api/service/open":
             program = desktop_app(body.get("service"))
             self.send_json({"ok": open_desktop_app(program) if program
@@ -13903,6 +14452,7 @@ def run_desktop_window(webview, url):
                                 width=int(width), height=int(height))
 
     def on_closing():
+        dawn_release()
         save_config()
         write_status()
         log("desktop window closing, geometry=%s" % CONFIG.get("window"))
@@ -13927,7 +14477,7 @@ def run_desktop_window(webview, url):
 
 def run_helper():
     """The installed app has no separate Python: it opens its extra windows
-    (music services, Spelunkr, pop-out) by starting itself with the helper's
+    (music services, pop-out) by starting itself with the helper's
     name. True when this copy was only that window."""
     if len(sys.argv) < 2:
         return False
