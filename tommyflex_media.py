@@ -57,7 +57,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.9"
+VERSION = "1.10"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -9312,15 +9312,28 @@ function serviceBarHTML(){
   return `<div class="svcbar"><span class="svcbarlabel">Music services</span>
   <button class="glassbtn" data-svc="youtube" style="background:var(--card);color:var(--text);border-color:var(--line)">YouTube Music</button>
   <button class="glassbtn" data-svc="spotify" style="background:var(--card);color:var(--text);border-color:var(--line)">Spotify</button>
+  <button class="glassbtn" data-svc="dawnfm" hidden style="background:var(--card);color:var(--text);border-color:var(--line)">Dawn FM</button>
   <span class="svchint">Each opens its own sign-in view \u2014 your login stays with that service, and it stays signed in on this PC.</span></div>`;
 }
+function spelunkrHTML(){
+  return `<div class="svcbar" style="margin-top:18px"><span class="svcbarlabel">More live channels</span>
+  <button class="glassbtn" data-svc="spelunkr" style="background:var(--card);color:var(--text);border-color:var(--line)">Spelunkr</button>
+  <span class="svchint">Free 24/7 channels of old Internet Archive videos from spelunkr.tv. Opens in its own window; F11 for full screen.</span></div>`;
+}
 function wireServiceBar(root){
+  // Dawn FM is its own program: the button shows when it is installed.
+  const dawn=root.querySelector('[data-svc="dawnfm"]');
+  if(dawn)fetch("/api/service/apps").then(r=>r.json()).then(j=>{dawn.hidden=!j.dawnfm}).catch(()=>{});
   root.querySelectorAll("[data-svc]").forEach(b=>b.onclick=async()=>{
     b.disabled=true;
     let j=null;
     try{j=await post("/api/service/open",{service:b.dataset.svc})}catch(e){}
     b.disabled=false;
-    if(j&&j.ok)toast(b.textContent+" opened \u2014 sign in there to see your library");
+    if(j&&j.ok&&b.dataset.svc==="spelunkr"){
+      const v=$("tvVideo");if(v)v.pause();     // one sound at a time
+      toast("Spelunkr opened in its own window");
+    }else if(j&&j.ok&&b.dataset.svc==="dawnfm")toast("Opening Dawn FM");
+    else if(j&&j.ok)toast(b.textContent+" opened \u2014 sign in there to see your library");
     else toast("Could not open that service view");
   });
 }
@@ -9711,7 +9724,7 @@ function renderArchive(){
   }else if(iaSearched||iaResults.length){
     body=iaResultsHTML();
   }else{
-    body=`<p class="iap">Type a title above and hit Search. Good starters: classic cartoons, \u201cNight of the Living Dead\u201d, old sci-fi and serials \u2014 most of it is public domain.</p>`+(iaSaved.length&&iaMedia==="video"?iaSavedHTML():"");
+    body=`<p class="iap">Type a title above and hit Search. Good starters: classic cartoons, \u201cNight of the Living Dead\u201d, old sci-fi and serials \u2014 most of it is public domain.</p>`+(iaMedia==="video"?spelunkrHTML():"")+(iaSaved.length&&iaMedia==="video"?iaSavedHTML():"");
   }
   sec.innerHTML=`
    <div class="libhead"><h1>Internet Archive</h1></div>
@@ -9750,6 +9763,7 @@ function renderArchive(){
   const back=$("iaBack");
   if(back)back.onclick=()=>{leavePlace();iaItem=null;renderArchive();landPlace()};
   if(!iaItem)iaBindResults();
+  wireServiceBar(sec);
   sec.querySelectorAll(".iaVid").forEach(b=>b.onclick=()=>{
     const v=iaItem.videos[+b.dataset.i];
     if(v)playRemote(v.url,iaItem.title,v.title)});
@@ -11044,9 +11058,11 @@ function tvShell(){
     </div>
     <p class="tv-hint"><kbd>↑</kbd><kbd>↓</kbd> change channel <kbd>M</kbd> mute <kbd>F</kbd> full screen <kbd>I</kbd> info in full screen</p>
    </div>
+   ${spelunkrHTML()}
    <div class="guide-head"><h2>Guide</h2><span class="clock" id="guideClock"></span>
      <span style="color:var(--muted);font-size:13px" id="guideNote"></span></div>
    <div class="guide" id="guide"></div>`;
+  wireServiceBar($("view-tv"));
   drawIcons($("view-tv"));
   $("tvUp").onclick=()=>channelStep(1);
   $("tvDown").onclick=()=>channelStep(-1);
@@ -11735,6 +11751,7 @@ def podcast_unsubscribe(body):
 SERVICE_VIEWS = {
     "youtube": ("YouTube Music", "https://music.youtube.com"),
     "spotify": ("Spotify", "https://open.spotify.com"),
+    "spelunkr": ("Spelunkr", "https://spelunkr.tv/"),
 }
 
 SERVICE_SRC = r"""
@@ -11762,15 +11779,54 @@ try:
     storage = sys.argv[3]
     os.makedirs(storage, exist_ok=True)
     slog("service view starting: %s -> %s (storage %s)" % (title, url, storage))
+    extra = {}
+    if title == "Spelunkr":     # F11 for full screen, Esc to leave it
+        class Keys:
+            _full = False
+
+            def full(self, what):
+                if what == "flip" or self._full:
+                    self._full = not self._full
+                    webview.windows[0].toggle_fullscreen()
+        extra["js_api"] = Keys()
     win = webview.create_window(title, url, width=1180, height=800,
                                 min_size=(700, 500), resizable=True,
-                                background_color="#101012")
+                                background_color="#101012", **extra)
+    if extra:
+        win.events.loaded += lambda: win.evaluate_js(
+            "if(!window.__fxKeys){window.__fxKeys=1;"
+            "addEventListener('keydown',e=>{if(e.key==='F11'){"
+            "e.preventDefault();e.stopPropagation();"
+            "pywebview.api.full('flip')}else if(e.key==='Escape')"
+            "pywebview.api.full('off')},true)}")
     webview.start(gui="edgechromium", private_mode=False,
                   storage_path=storage)
     slog("service view exited: %s" % title)
 except Exception:
     slog("service view FAILED:\n" + traceback.format_exc())
 """
+
+
+def desktop_app(service):
+    """A separate program Flex Media can open, if it is on this PC."""
+    if str(service or "").strip().lower() != "dawnfm":
+        return None
+    for base in (os.environ.get("LOCALAPPDATA", "") + "\\Programs",
+                 os.environ.get("ProgramFiles", "")):
+        exe = Path(base) / "Dawn FM" / "dawnfm.exe"
+        if base and exe.is_file():
+            return exe
+    return None
+
+
+def open_desktop_app(exe):
+    try:
+        os.startfile(str(exe), cwd=str(exe.parent))
+        log("opened %s" % exe.name)
+        return True
+    except OSError as exc:
+        log("could not open %s: %r" % (exe.name, exc))
+        return False
 
 
 def open_service_view(service):
@@ -12842,6 +12898,8 @@ class Handler(BaseHTTPRequestHandler):
                             "subtitles": [], "sidecar_subtitles": [],
                             "generated_subtitles": False, "resume_t": 0,
                             "autoplay_next": True, "online": True})
+        elif path == "/api/service/apps":
+            self.send_json({"ok": True, "dawnfm": bool(desktop_app("dawnfm"))})
         elif path == "/api/ia/saved":
             self.send_json(ia_saved_list())
         elif path == "/api/media-info":
@@ -13502,7 +13560,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "restarting": True})
             restart_app()
         elif path == "/api/service/open":
-            self.send_json({"ok": open_service_view(body.get("service"))})
+            program = desktop_app(body.get("service"))
+            self.send_json({"ok": open_desktop_app(program) if program
+                            else open_service_view(body.get("service"))})
         elif path == "/api/podcasts/subscribe":
             self.send_json(podcast_subscribe(body))
         elif path == "/api/podcasts/unsubscribe":
@@ -13865,7 +13925,25 @@ def run_desktop_window(webview, url):
     log("desktop window closed")
 
 
+def run_helper():
+    """The installed app has no separate Python: it opens its extra windows
+    (music services, Spelunkr, pop-out) by starting itself with the helper's
+    name. True when this copy was only that window."""
+    if len(sys.argv) < 2:
+        return False
+    source = {"service_view.pyw": SERVICE_SRC,
+              "popout.pyw": POPOUT_SRC}.get(Path(sys.argv[1]).name)
+    if source is None:
+        return False
+    sys.argv = sys.argv[1:]
+    exec(compile(source, sys.argv[0], "exec"),
+         {"__name__": "__main__", "__file__": sys.argv[0]})
+    return True
+
+
 def main():
+    if getattr(sys, "frozen", False) and run_helper():
+        return
     # Always run under Python 3.12, even if .pyw is associated elsewhere.
     if os.name == "nt" and "python312" not in sys.executable.lower() \
             and Path(PYTHON312).exists() and not os.environ.get("TF_REEXEC"):

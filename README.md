@@ -42,6 +42,12 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.10
+
+- Spelunkr's free 24/7 channels, opened from Live TV or Internet Archive
+- A Dawn FM button on the Music page if you have that app installed
+- Music services and the video pop-out open again in the installed version
+
 ## What's new in 1.9
 
 - Internet Archive search that finds whole movies and shows with episodes,
