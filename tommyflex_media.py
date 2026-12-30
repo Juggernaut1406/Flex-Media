@@ -1,4 +1,4 @@
-"""Flex Media - Tom's own media library app.
+"""Flex Media - a personal media library app.
 
 Python 3.12 desktop app: a real native window (pywebview / WebView2,
 own title, icon and taskbar entry - no browser tabs or address bar)
@@ -57,7 +57,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.11"
+VERSION = "1.12"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -108,7 +108,8 @@ DEFAULT_CONFIG = {
         "verticals": "",
     },
 }
-THEMES = ["graphite", "midnight", "crimson", "emerald", "dragon", "teal", "ocean", "forest", "sunset", "monochrome", "light"]  # no purple; graphite gray/black is default
+THEMES = ["graphite", "midnight", "crimson", "emerald", "dragon", "teal", "ocean", "forest", "sunset", "monochrome", "light",
+          "dreamcast", "playstation", "gamecube"]  # graphite gray/black is default
 VIDEO_EXTS = {".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv", ".webm", ".ts",
               ".m2ts", ".mts", ".m2v", ".vob", ".mpg", ".mpeg", ".flv", ".ogv", ".3gp",
               ".asf", ".f4v", ".3g2", ".divx", ".rm", ".rmvb"}
@@ -152,7 +153,7 @@ def log(msg):
 
 def load_config():
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
-    # Test/dev overrides (not used on Tom's PC).
+    # Test/dev overrides (not used on the user's PC).
     for key, env in (("movies", "TF_MOVIES"), ("shows", "TF_SHOWS"), ("games", "TF_GAMES")):
         if os.environ.get(env):
             cfg["libraries"][key] = os.environ[env]
@@ -298,9 +299,9 @@ def item_id(path):
 
 
 # ------------------------------------------------- collections / metadata
-# Original curated mapping for Tom's actual library (app-side only;
+# Original curated mapping for the user's actual library (app-side only;
 # nothing on disk is moved or renamed). Genres use the category names
-# Tom asked for; studio/network = where it came from.
+# the user asked for; studio/network = where it came from.
 GENRE_ORDER = ["Animation", "Action & Adventure", "Anime",
                "Sci-Fi & Fantasy", "Comedy", "Crime", "Drama", "Family"]
 # Top folder under Movies -> collection name shown in the app.
@@ -407,7 +408,7 @@ def collection_for_movie(root, path, title):
         return "Star Wars"
     return "Standalone Movies"
 
-# Systems hidden from the Games systems view at Tom's request
+# Systems hidden from the Games systems view at the user's request
 # (2026-12-28, v3.22). Nothing is deleted: the game files stay on
 # disk and the scan still finds them - they are only filtered out
 # of the library the UI shows. To bring a system back, remove its
@@ -567,6 +568,176 @@ def mark_doubles(games):
                     g["double_of"] = best["id"]
 
 
+# ---- arcade: MAME files are called "sfiii3"; Arcade Database
+# (adb.arcadeitalia.net) knows the real name and has the lit sign (marquee),
+# a screenshot and a short gameplay video of most games.
+ARCADE_PATH = APP_DIR / "arcade.json"
+ARCADE_DIR = POSTER_DIR / "arcade"
+ARCADE_SITE = "https://adb.arcadeitalia.net/"
+ARCADE_VIDEOS = ("mamearcade-video-snaps", "mame-video-snaps-sq")
+_arcade = {}
+
+
+def _arcade_rom(g):
+    return str(g.get("rom_stem") or "").strip().lower()
+
+
+def _arcade_load():
+    if not _arcade and ARCADE_PATH.is_file():
+        try:
+            _arcade.update(json.loads(ARCADE_PATH.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+
+
+def _arcade_get(url, timeout=25):
+    import gzip
+    req = urllib.request.Request(url, headers={"User-Agent": "FlexMedia"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read(40 * 1024 * 1024)
+    return gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+
+
+def note_arcade(games):
+    """Real names and which pictures there are, from what is on disk."""
+    _arcade_load()
+    names = None
+    for g in games:
+        if g.get("system") != "Arcade":
+            continue
+        rom = _arcade_rom(g)
+        info = _arcade.get(rom) or {}
+        title = info.get("title") or ""
+        if not title:
+            if names is None:
+                names = _mame_titles_cache or {}
+                cache = GAME_POSTER_DIR / "_mame_titles.json"
+                if not names and cache.is_file():
+                    try:
+                        names = json.loads(cache.read_text(encoding="utf-8"))
+                    except Exception:
+                        names = {}
+            title = re.sub(r"\s*[\(\[].*$", "", str(names.get(rom) or ""))
+        if title:
+            g["title"] = title
+        if info.get("year"):
+            g["year"] = g.get("year") or (
+                int(info["year"]) if str(info["year"]).isdigit() else None)
+        g["sign"] = info.get("marquee") or 0
+        g["scr"] = info.get("screen") or 0
+
+
+def fetch_arcade(games):
+    """Look up arcade games not asked about before, one at a time."""
+    _arcade_load()
+    if any(g.get("system") == "Arcade" for g in games):
+        _archive_files(ARCADE_VIDEOS[0])   # so the first preview is quick
+    fresh = 0
+    for g in games:
+        rom = _arcade_rom(g)
+        if g.get("system") != "Arcade" or not rom or rom in _arcade:
+            continue
+        if fresh >= 200 or not re.fullmatch(r"[a-z0-9_]{1,24}", rom):
+            continue
+        try:
+            rows = json.loads(_arcade_get(
+                ARCADE_SITE + "service_scraper.php?ajax=query_mame&lang=en"
+                "&game_name=" + rom)).get("result") or [{}]
+        except Exception as exc:
+            log("arcade: stopped looking (%r)" % exc)
+            break
+        row = rows[0]
+        info = {"title": row.get("short_title") or "",
+                "year": row.get("year") or "",
+                "maker": row.get("manufacturer") or "",
+                "parent": row.get("cloneof") or ""}
+        for kind, key, ext in (("marquee", "marquee", ".jpg"),
+                               ("ingame", "screen", ".png")):
+            for name in (rom, info["parent"]):
+                if not name or info.get(key) or not info["title"]:
+                    continue
+                try:
+                    data = _arcade_get("%smedia/mame/machines/%s/%s"
+                                       % (ARCADE_SITE, name, kind))
+                    if _is_picture(data):
+                        ARCADE_DIR.mkdir(parents=True, exist_ok=True)
+                        (ARCADE_DIR / ("%s-%s%s" % (rom, kind, ext))
+                         ).write_bytes(data)
+                        info[key] = 1
+                except urllib.error.HTTPError as exc:
+                    if exc.code != 404:      # busy: leave the rest for later
+                        info = None
+                        break
+                except Exception:
+                    info = None
+                    break
+            if info is None:
+                break
+        if info is None:
+            log("arcade: the site is busy, carrying on next time")
+            break
+        _arcade[rom] = info
+        fresh += 1
+        if fresh % 25 == 0:
+            ARCADE_PATH.write_text(json.dumps(_arcade), encoding="utf-8")
+        time.sleep(4)
+    if fresh:
+        ARCADE_PATH.write_text(json.dumps(_arcade), encoding="utf-8")
+        note_arcade(games)
+        log("arcade: %d games looked up" % fresh)
+
+
+GB_KINDS_PATH = APP_DIR / "gb-cartridges.json"
+_gb_kinds = {}
+
+
+def gb_cart_kind(path):
+    """"black" (plays on both), "clear" (Color only) or "gray", from the
+    byte every Game Boy game carries at 0x143."""
+    import zipfile
+    exts = (".gb", ".gbc", ".cgb", ".sgb")
+    try:
+        if str(path).lower().endswith(".zip"):
+            with zipfile.ZipFile(path) as box:
+                names = [i for i in box.infolist()
+                         if i.filename.lower().endswith(exts)]
+                with box.open(max(names, key=lambda i: i.file_size)) as fh:
+                    head = fh.read(0x150)
+        elif str(path).lower().endswith(exts):
+            with open(path, "rb") as fh:
+                head = fh.read(0x150)
+        else:
+            return ""
+        flag = head[0x143]
+        return "clear" if flag & 0xC0 == 0xC0 else \
+            "black" if flag & 0x80 else "gray"
+    except Exception:
+        return ""
+
+
+def note_gb_kinds(games, read=False):
+    """Put the kind on each Game Boy game; read=True opens files not seen
+    before (in the background, once per game)."""
+    if not _gb_kinds and GB_KINDS_PATH.is_file():
+        try:
+            _gb_kinds.update(json.loads(
+                GB_KINDS_PATH.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    fresh = 0
+    for g in games:
+        if g.get("system") not in ("Game Boy", "Game Boy Color"):
+            continue
+        if read and g["id"] not in _gb_kinds:
+            _gb_kinds[g["id"]] = gb_cart_kind(g.get("path") or "")
+            fresh += 1
+        if _gb_kinds.get(g["id"]):
+            g["shell"] = _gb_kinds[g["id"]]
+    if fresh:
+        GB_KINDS_PATH.write_text(json.dumps(_gb_kinds), encoding="utf-8")
+        log("game boy cartridges read: %d" % fresh)
+
+
 def annotate_library(library):
     """Add collection/genre/studio fields (also to a cached index)."""
     if not library:
@@ -578,6 +749,8 @@ def annotate_library(library):
                                                m.get("title", ""))
         m.update(movie_metadata(m.get("title", ""), m["collection"]))
         m["era_year"] = era_year(m)
+        m["cover"] = int((POSTER_DIR / "covers" / (
+            str(m.get("id")) + ".jpg")).is_file())
     for sh in library.get("shows", []):
         sh.update(show_metadata(sh.get("title", "")))
         sh["era_year"] = era_year(sh)
@@ -594,7 +767,7 @@ def annotate_library(library):
         # Old cached index has system folders as games; treat as system.
         system = g.get("system") or normalize_system(g.get("title", ""))
         if system in HIDDEN_SYSTEMS:
-            continue  # hidden at Tom's request (v3.22); files untouched
+            continue  # hidden at the user's request (v3.22); files untouched
         g.setdefault("system", system)
         kept_games.append(g)
         systems[system] = systems.get(system, 0) + 1
@@ -626,12 +799,16 @@ def annotate_library(library):
             _base = stem[:_m.start()] + _paren_re.sub("", stem[_m.end():])
             return (re.sub(r"\s+", " ", _base).strip(" -").lower(),
                     int(_m.group(1)))
-        _m = _bare_re.search(stem)
-        if _m:
-            return (re.sub(r"\s+", " ", stem[:_m.start()]).strip(" -").lower(),
-                    int(_m.group(1)))
         _folder = Path(g.get("folder") or "").name
         _fm = _disc_re.search(_folder)
+        _m = _bare_re.search(stem)
+        if _m and _fm:
+            # "Game.chd" and "Game Disc 2.chd", each in a "(Disc N)"
+            # folder: the folders say they belong together.
+            stem = re.sub(r"\s+", " ", stem[:_m.start()]).strip(" -")
+        elif _m:
+            return (re.sub(r"\s+", " ", stem[:_m.start()]).strip(" -").lower(),
+                    int(_m.group(1)))
         if _fm:
             _fbase = (_folder[:_fm.start()] +
                       _paren_re.sub("", _folder[_fm.end():]))
@@ -692,7 +869,9 @@ def annotate_library(library):
     for g in kept_games:
         for _sid in (g.get("discset") or []):
             _DISC_OWNER[_sid] = g["id"]
+    note_arcade(kept_games)
     mark_doubles(kept_games)
+    note_gb_kinds(kept_games)
     library["games"] = kept_games
     _order = {name: i for i, name in enumerate(SYSTEM_ORDER)}
     library["game_systems"] = [
@@ -1307,7 +1486,7 @@ def detect_emulators(games_root):
 
 def emulator_for_game(game):
     """Return (display name, command list) or (None, None).
-    Tom's individual emulator per system is primary; RetroArch is
+    the user's individual emulator per system is primary; RetroArch is
     only the fallback where he has none."""
     emus = detect_emulators(CONFIG["libraries"]["games"])
     system = game.get("system", "")
@@ -3430,7 +3609,8 @@ def game_video(item):
     out = GAME_VIDEO_DIR / (item["id"] + ".mp4")
     if out.exists() and out.stat().st_size > 100000:
         return out
-    miss = GAME_VIDEO_DIR / (item["id"] + ".miss")
+    arcade = item.get("system") == "Arcade"
+    miss = GAME_VIDEO_DIR / (item["id"] + (".amiss" if arcade else ".miss"))
     if miss.exists() and time.time() - miss.stat().st_mtime < 7 * 86400:
         return None
     system = item.get("system", "")
@@ -3446,7 +3626,8 @@ def game_video(item):
     want_nums = set(re.findall(r"\d+", _norm_title(search_names[0])))
     best = None  # (score, identifier, filename)
     any_index = False
-    for ident in _discover_archive(system):
+    for ident in (ARCADE_VIDEOS if system == "Arcade"
+                  else _discover_archive(system)):
         names, ok = _archive_files(ident)
         if not ok or not names:
             continue
@@ -3633,7 +3814,7 @@ def _wiki_game_info(item):
 
 def game_info(item):
     """About / release / facts / screenshots for the game detail page.
-    No file path: Tom asked for game information instead."""
+    No file path: the user asked for game information instead."""
     regions, langs, extras = _rom_tags(item)
     facts = []
     def fact(label, value):
@@ -3765,14 +3946,87 @@ CART_QUADS = {  # label corners (TL, TR, BR, BL), fractions of photo
 _art_lock = threading.Lock()
 
 
+def _picture_type(data):
+    """What a picture really is, whatever its file is called. Artwork made
+    smaller keeps its .png name."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:2] == b"\xff\xd8":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data[4:12] == b"ftypavif":
+        return "image/avif"
+    return ""
+
+
+CASE_ART_DIRS = ("cartcache", "n64casecache", "satcache", "pspcache",
+                 "x360cache", "dblcache", "vhscache")
+
+
+def save_smaller(path, **how):
+    """Store one picture smaller under the same name. False leaves it be."""
+    import io
+    from PIL import Image
+    stat = path.stat()
+    with Image.open(path) as im:
+        im = im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB")
+    buf = io.BytesIO()
+    im.save(buf, **how)
+    data = buf.getvalue()
+    if len(data) >= stat.st_size or \
+            Image.open(io.BytesIO(data)).size != im.size:
+        return False
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    os.utime(tmp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    tmp.replace(path)
+    return True
+
+
+def shrink_case_art():
+    """Finished case and cartridge pictures are only ever looked at, so new
+    ones are stored as AVIF: about a fifth of the size. Needs Pillow."""
+    try:
+        from PIL import features
+        if not features.check("avif"):
+            return
+    except Exception:
+        return
+    done = 0
+    for sub in CASE_ART_DIRS:
+        for path in (POSTER_DIR / sub).glob("*.png"):
+            try:
+                with open(path, "rb") as fh:
+                    if fh.read(8) != b"\x89PNG\r\n\x1a\n":
+                        continue
+                done += save_smaller(path, format="AVIF", quality=92,
+                                     subsampling="4:4:4", speed=6)
+            except Exception as exc:
+                log("smaller art: %s left as it is (%r)" % (path.name, exc))
+    if done:
+        log("smaller art: %d new pictures" % done)
+
+
 def _image_size(path):
-    """(width, height) of a PNG or JPEG without any imaging library."""
+    """(width, height) of a PNG, JPEG or WebP without an imaging library."""
     try:
         with open(path, "rb") as fh:
             data = fh.read(65536)
         if data[:8] == b"\x89PNG\r\n\x1a\n":
             w, h = struct.unpack(">II", data[16:24])
             return int(w), int(h)
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            kind = data[12:16]
+            if kind == b"VP8X":
+                return (int.from_bytes(data[24:27], "little") + 1,
+                        int.from_bytes(data[27:30], "little") + 1)
+            if kind == b"VP8L":
+                bits = int.from_bytes(data[21:25], "little")
+                return (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+            if kind == b"VP8 ":
+                w, h = struct.unpack("<HH", data[26:30])
+                return w & 0x3FFF, h & 0x3FFF
         if data[:2] == b"\xff\xd8":
             i = 2
             while i + 9 < len(data):
@@ -3942,7 +4196,7 @@ def _warp_to_template(ffmpeg, template, quad_fracs, cover, out):
 
 
 def auto_art_pipeline():
-    """Download missing templates and build photo-cart composites for
+    """Download missing templates and look up what is new for
     the systems in the library. Runs after scans; cached throughout."""
     if not CONFIG.get("auto_art", True):
         return
@@ -3953,319 +4207,18 @@ def auto_art_pipeline():
         games = lib.get("games") or []
         if not games:
             return
+        note_gb_kinds(games, read=True)
+        fetch_arcade(games)
         ensure_art_templates({g.get("system") for g in games})
-        ffmpeg = find_ffmpeg()
-        if not ffmpeg:
-            return
-        slug_by_system = {v: k for k, v in MEDIA_TEMPLATES.items()
-                          if k in CART_QUADS}
-        out_dir = POSTER_DIR / "cartcache"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        for g in games:
-            slug = slug_by_system.get(g.get("system"))
-            if not slug:
-                continue
-            cover = GAME_POSTER_DIR / (g["id"] + ".png")
-            out = out_dir / (g["id"] + ".png")
-            if not cover.is_file() or cover.stat().st_size <= 3000:
-                continue
-            if out.is_file() and \
-                    out.stat().st_mtime >= cover.stat().st_mtime:
-                continue
-            try:
-                _build_one_composite(ffmpeg, slug, cover, out)
-            except Exception:
-                pass
-        # Photo-case composites: PS1 double jewel, N64 clamshell,
-        # Saturn longbox (per-game art warped onto the case photos).
-        try:
-            dbl_t = POSTER_DIR / "cases" / "int-ps1-dbl.jpg"
-            n64c_t = POSTER_DIR / "media" / "n64case.jpg"
-            sat_t = POSTER_DIR / "media" / "satcase.jpg"
-            psp_t = POSTER_DIR / "media" / "pspcase.jpg"
-            x360_t = POSTER_DIR / "media" / "x360case.jpg"
-            if not psp_t.is_file():
-                _download_template(TEMPLATE_BASE + "media/pspcase.jpg",
-                                   psp_t)
-            if not x360_t.is_file():
-                _download_template(TEMPLATE_BASE + "media/x360case.jpg",
-                                   x360_t)
-            if not n64c_t.is_file():
-                _download_template(TEMPLATE_BASE + "media/n64case.jpg",
-                                   n64c_t)
-            if not sat_t.is_file():
-                _download_template(TEMPLATE_BASE + "media/satcase.jpg",
-                                   sat_t)
-            for _sub in ("dblcache", "n64casecache", "satcache",
-                         "pspcache", "x360cache", "x360front"):
-                (POSTER_DIR / _sub).mkdir(parents=True, exist_ok=True)
-
-            def _topband(path):
-                """(mean brightness, white fraction) of a cover's top
-                band, via ffmpeg; used to detect the XBOX 360 banner."""
-                try:
-                    sz = _image_size(path)
-                    if not sz:
-                        return (0.0, 0.0)
-                    w, h = sz
-                    bh = max(4, int(h * 0.09))
-                    vf = ("crop=%d:%d:0:%d,scale=64:8,format=gray"
-                          % (w, bh, int(h * 0.015)))
-                    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                    data = subprocess.run(
-                        [ffmpeg, "-v", "error", "-i", str(path),
-                         "-vf", vf, "-f", "rawvideo", "-"],
-                        capture_output=True, creationflags=flags).stdout
-                    if not data:
-                        return (0.0, 0.0)
-                    mean = sum(data) / len(data)
-                    white = sum(1 for b in data if b > 215) / len(data)
-                    return (mean, white)
-                except Exception:
-                    return (0.0, 0.0)
-
-            def _banner360(cover, out):
-                """Composite the standard white XBOX 360 / XBOX LIVE
-                banner onto a cover that is missing it."""
-                try:
-                    sz = _image_size(cover)
-                    if not sz:
-                        return False
-                    w, h = sz
-                    bh = max(8, int(h * 0.115))
-                    fs = max(8, int(bh * 0.46))
-                    font = "C\\:/Windows/Fonts/arialbd.ttf"
-                    filt = (
-                        "color=c=white:s=%dx%d[bg];"
-                        "[0:v]scale=%d:%d[art];"
-                        "[bg][art]overlay=0:%d[v];[v]"
-                        "drawtext=fontfile='%s':text='XBOX 360':"
-                        "fontcolor=0x1E1E1E:fontsize=%d:x=%d:y=%d,"
-                        "drawtext=fontfile='%s':text='XBOX LIVE':"
-                        "fontcolor=0x1E1E1E:fontsize=%d:"
-                        "x=w-tw-%d:y=%d[out]"
-                        % (w, h, w, h - bh, bh, font, fs,
-                           int(w * 0.03), int(bh * 0.26), font, fs,
-                           int(w * 0.03), int(bh * 0.26)))
-                    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                    r = subprocess.run(
-                        [ffmpeg, "-v", "error", "-i", str(cover),
-                         "-filter_complex", filt, "-map", "[out]",
-                         "-y", str(out)], capture_output=True,
-                        creationflags=flags)
-                    return (r.returncode == 0 and out.is_file()
-                            and out.stat().st_size > 3000)
-                except Exception:
-                    return False
-
-            # Uniform Xbox 360 fronts first (composites use them).
-            for g in games:
-                if g.get("system") != "Xbox 360":
-                    continue
-                try:
-                    gid = g["id"]
-                    cover = GAME_POSTER_DIR / (gid + ".png")
-                    if not (cover.is_file()
-                            and cover.stat().st_size > 3000):
-                        continue
-                    out = POSTER_DIR / "x360front" / (gid + ".png")
-                    if (out.is_file() and out.stat().st_mtime
-                            >= cover.stat().st_mtime):
-                        continue
-                    mean, white = _topband(cover)
-                    if mean > 175 and white > 0.60:
-                        shutil.copyfile(cover, out)
-                    elif not _banner360(cover, out):
-                        try:
-                            out.unlink()
-                        except Exception:
-                            pass
-                except Exception:
-                    pass
-
-            def _disc_art(sid):
-                lp = POSTER_DIR / "labels" / (sid + ".png")
-                if lp.is_file() and lp.stat().st_size > 3000:
-                    return lp
-                return GAME_POSTER_DIR / (sid + ".png")
-
-            def _stale(out, srcs):
-                if not out.is_file():
-                    return True
-                m = out.stat().st_mtime
-                return any(s.is_file() and s.stat().st_mtime > m
-                           for s in srcs)
-
-            for g in games:
-                try:
-                    gsys = g.get("system")
-                    gid = g["id"]
-                    gposter = GAME_POSTER_DIR / (gid + ".png")
-                    if not (gposter.is_file() and
-                            gposter.stat().st_size > 3000):
-                        continue
-                    if gsys == "Nintendo 64" and n64c_t.is_file():
-                        out = (POSTER_DIR / "n64casecache" /
-                               (gid + ".png"))
-                        if _stale(out, (gposter, n64c_t)):
-                            tmp = (POSTER_DIR / "n64casecache" /
-                                   (".tmp-" + gid + ".png"))
-                            if _warp_to_template(ffmpeg, n64c_t,
-                                                 N64C_BOOKLET,
-                                                 gposter, tmp):
-                                _warp_to_template(ffmpeg, tmp,
-                                                  N64C_LABEL,
-                                                  gposter, out)
-                            try:
-                                tmp.unlink()
-                            except Exception:
-                                pass
-                    elif gsys == "Sega Saturn" and sat_t.is_file():
-                        out = POSTER_DIR / "satcache" / (gid + ".png")
-                        dart = _disc_art(gid)
-                        if _stale(out, (gposter, sat_t, dart)):
-                            tmp = (POSTER_DIR / "satcache" /
-                                   (".tmp-" + gid + ".png"))
-                            if _warp_to_template(ffmpeg, sat_t,
-                                                 SAT_MANUAL,
-                                                 gposter, tmp):
-                                _warp_to_template(ffmpeg, tmp,
-                                                  SAT_DISC, dart, out)
-                            try:
-                                tmp.unlink()
-                            except Exception:
-                                pass
-                    elif gsys == "PlayStation Portable" and psp_t.is_file():
-                        out = POSTER_DIR / "pspcache" / (gid + ".png")
-                        dart = _disc_art(gid)
-                        if _stale(out, (gposter, psp_t, dart)):
-                            tmp = (POSTER_DIR / "pspcache" /
-                                   (".tmp-" + gid + ".png"))
-                            if _warp_to_template(ffmpeg, psp_t,
-                                                 PSP_MANUAL,
-                                                 gposter, tmp):
-                                _warp_to_template(ffmpeg, tmp,
-                                                  PSP_DISC, dart, out)
-                            try:
-                                tmp.unlink()
-                            except Exception:
-                                pass
-                    elif gsys == "Xbox 360" and x360_t.is_file():
-                        out = POSTER_DIR / "x360cache" / (gid + ".png")
-                        dart = _disc_art(gid)
-                        front = (POSTER_DIR / "x360front" /
-                                 (gid + ".png"))
-                        if not front.is_file():
-                            front = gposter
-                        if _stale(out, (front, x360_t, dart)):
-                            tmp = (POSTER_DIR / "x360cache" /
-                                   (".tmp-" + gid + ".png"))
-                            if _warp_to_template(ffmpeg, x360_t,
-                                                 X360_MANUAL,
-                                                 front, tmp):
-                                _warp_to_template(ffmpeg, tmp,
-                                                  X360_DISC, dart, out)
-                            try:
-                                tmp.unlink()
-                            except Exception:
-                                pass
-                    elif (gsys == "PlayStation" and dbl_t.is_file()
-                          and g.get("disc_items")):
-                        items = sorted(g["disc_items"],
-                                       key=lambda d: d["n"])
-                        if len(items) < 2:
-                            continue
-                        out = POSTER_DIR / "dblcache" / (gid + ".png")
-                        srcs = [gposter, dbl_t] + \
-                            [_disc_art(d["id"]) for d in items]
-                        if not _stale(out, tuple(srcs)):
-                            continue
-                        ok = True
-                        cur = None
-                        steps = []
-                        tmp0 = (POSTER_DIR / "dblcache" /
-                                (".tmp-" + gid + "-0.png"))
-                        steps.append(tmp0)
-                        if _warp_to_template(ffmpeg, dbl_t, DBL_INSERT,
-                                             gposter, tmp0):
-                            cur = tmp0
-                        else:
-                            ok = False
-                        peeks = items[2:]
-                        for j, d in enumerate(reversed(peeks)):
-                            if not ok:
-                                break
-                            shift = 0.0592 * (len(peeks) - j)
-                            quad = [(x, y - shift)
-                                    for (x, y) in DBL_LDISC]
-                            nxt = (POSTER_DIR / "dblcache" /
-                                   (".tmp-%s-p%d.png" % (gid, j)))
-                            steps.append(nxt)
-                            if _warp_to_template(ffmpeg, cur, quad,
-                                                 _disc_art(d["id"]),
-                                                 nxt):
-                                cur = nxt
-                            else:
-                                ok = False
-                        if ok:
-                            tmp1 = (POSTER_DIR / "dblcache" /
-                                    (".tmp-" + gid + "-1.png"))
-                            steps.append(tmp1)
-                            if _warp_to_template(
-                                    ffmpeg, cur, DBL_LDISC,
-                                    _disc_art(items[0]["id"]), tmp1):
-                                _warp_to_template(
-                                    ffmpeg, tmp1, DBL_RDISC,
-                                    _disc_art(items[1]["id"]), out)
-                        for s_ in steps:
-                            try:
-                                s_.unlink()
-                            except Exception:
-                                pass
-                except Exception:
-                    pass
-        except Exception:
-            pass
-        # Movies/shows: era templates + VHS label composites.
-        media_items = (lib.get("movies") or []) + (lib.get("shows") or [])
-        if media_items:
-            if any((it.get("year") or 0) and (it.get("year") or 0) < 2007
-                   for it in media_items):
-                vdst = POSTER_DIR / "media" / "vhs.jpg"
-                if not vdst.is_file():
-                    _download_template(TEMPLATE_BASE + "media/vhs.jpg",
-                                       vdst)
-            for nm in ("int-dvd-tray", "int-dvd-lid", "vhs-tray",
-                       "vhs-lid", "vhs-tape"):
+        # The page draws every case, box and tape itself now, so there are no
+        # ready-made pictures to build; only the clamshell photos are used.
+        if any(0 < (it.get("year") or 0) < 2007 for it in
+               (lib.get("movies") or []) + (lib.get("shows") or [])):
+            for nm in ("vhs-tray", "vhs-lid"):
                 cdst = POSTER_DIR / "cases" / (nm + ".jpg")
                 if not cdst.is_file():
                     _download_template(TEMPLATE_BASE + "cases/" + nm +
                                        ".jpg", cdst)
-            vtpl = POSTER_DIR / "media" / "vhs.jpg"
-            if vtpl.is_file():
-                vdir = POSTER_DIR / "vhscache"
-                vdir.mkdir(parents=True, exist_ok=True)
-                for it in media_items:
-                    yr = it.get("year") or 0
-                    if not (yr and yr < 2007):
-                        continue
-                    poster = real_poster_path(it)
-                    if not (poster.is_file() and
-                            poster.stat().st_size > 3000):
-                        lp = it.get("local_poster")
-                        if lp and Path(lp).is_file():
-                            poster = Path(lp)
-                        else:
-                            continue
-                    vout = vdir / (it["id"] + ".png")
-                    if vout.is_file() and \
-                            vout.stat().st_mtime >= poster.stat().st_mtime:
-                        continue
-                    try:
-                        _warp_to_template(ffmpeg, vtpl, VHS_QUAD,
-                                          poster, vout)
-                    except Exception:
-                        pass
     except Exception:
         pass
     finally:
@@ -4680,7 +4633,7 @@ SYSTEM_PHOTOS = {  # system -> (slug the page asks for, Commons file)
     "Sega CD": ("", "Sega-CD-Model2-Set.png"),
     "Sega Dreamcast": ("dreamcast", "Dreamcast-Console-Set.png"),
     "Sega Game Gear": ("gamegear", "Game-Gear-Handheld.jpg"),
-    "Sega Genesis": ("genesis", "Sega-Genesis-Mk2-6button.png"),
+    "Sega Genesis": ("genesis", "Sega-Genesis-Mod1-Set.png"),
     "Sega Master System": ("", "Sega-Master-System-Set.png"),
     "Sega Saturn": ("saturn", "Sega-Saturn-Console-Set-Mk1.png"),
     "Super Nintendo": ("snes", "SNES-Mod1-Console-Set.png"),
@@ -4820,8 +4773,17 @@ def find_label(system, stem, title="", disc=0):
     return None
 
 
+# Scans filed under each other's name in the collection.
+LABEL_MIXUPS = {
+    "Resident Evil - Code - Veronica (USA) (Disc 1).png":
+        "Resident Evil - Code - Veronica (USA) (Disc 2).png",
+    "Resident Evil - Code - Veronica (USA) (Disc 2).png":
+        "Resident Evil - Code - Veronica (USA) (Disc 1).png"}
+
+
 def label_url(pack, name):
     idx = _label_index(pack)
+    name = LABEL_MIXUPS.get(name, name)
     path = idx["names"].get(name) if idx else None
     return path and (LABEL_ITEM + urllib.parse.quote(pack + ".rar") + "/"
                      + urllib.parse.quote(path, safe=""))
@@ -5445,7 +5407,7 @@ def program_for_episode(show, ep):
 
 
 def build_channels():
-    """Cable-style channels from Tom's own library. No holiday channel."""
+    """Cable-style channels from the user's own library. No holiday channel."""
     lib = _state.get("library") or {}
     movies = lib.get("movies", [])
     shows = lib.get("shows", [])
@@ -6452,7 +6414,7 @@ body[data-subsize="large"] .suboverlay{font-size:clamp(20px,2.6vw,29px)}
 .kc-lidback{position:absolute;inset:0;transform:rotateY(180deg);backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:8px 4px 4px 8px;background:linear-gradient(210deg,var(--kc2,#26272e),var(--kc,#17181d));border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;padding:10px}
 .kc-lidback span{font-size:10px;font-weight:700;letter-spacing:.05em;color:rgba(255,255,255,.55);text-align:center;writing-mode:vertical-rl;max-height:92%;overflow:hidden;white-space:nowrap}
 .kc-media{position:relative;overflow:hidden;background:#101013}
-/* ===== v3.32 GLASS PASS, v3.34 SCOPED TO UI CHROME ONLY (Tom: glass on UI/icons, NOT on games) ===== */
+/* ===== v3.32 GLASS PASS, v3.34 SCOPED TO UI CHROME ONLY (the user: glass on UI/icons, NOT on games) ===== */
 body{background:radial-gradient(1100px 700px at 85% -10%,rgba(120,140,175,.14),transparent 60%),radial-gradient(900px 650px at -10% 110%,rgba(90,110,150,.10),transparent 60%),var(--bg)}
 aside{background:linear-gradient(165deg,rgba(255,255,255,.10),rgba(255,255,255,.03) 42%,rgba(255,255,255,.05));backdrop-filter:blur(26px) saturate(1.5);-webkit-backdrop-filter:blur(26px) saturate(1.5);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 50px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.25)}
 nav button{border:1px solid transparent}
@@ -6748,50 +6710,50 @@ nav button{color:var(--sidefg,var(--muted))}
 nav button.active{color:var(--sidefg2,var(--text))}
 .setcard{color:var(--cardfg,var(--text))}
 nav button[data-view="home"] .navicon{background:var(--sec-home,var(--card));color:var(--secfg-home,var(--iconfg,#eef1f6))}
-nav button[data-view="home"].active{background:var(--sec-home,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-home,var(--sidefg2,var(--text)))}
-nav button[data-view="home"].active .navicon{background:transparent;border-color:var(--secfg-home,var(--accent2));color:var(--secfg-home,var(--iconfg,#eef1f6))}
+nav button[data-view="home"].active{background:var(--sec-home,var(--navhi));color:var(--secfg-home,var(--sidefg2,var(--text)))}
+nav button[data-view="home"].active .navicon{background:transparent;border-color:var(--secfg-home,var(--tintline));color:var(--secfg-home,var(--tintfg))}
 nav button[data-view="tv"] .navicon{background:var(--sec-tv,var(--card));color:var(--secfg-tv,var(--iconfg,#eef1f6))}
-nav button[data-view="tv"].active{background:var(--sec-tv,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-tv,var(--sidefg2,var(--text)))}
-nav button[data-view="tv"].active .navicon{background:transparent;border-color:var(--secfg-tv,var(--accent2));color:var(--secfg-tv,var(--iconfg,#eef1f6))}
+nav button[data-view="tv"].active{background:var(--sec-tv,var(--navhi));color:var(--secfg-tv,var(--sidefg2,var(--text)))}
+nav button[data-view="tv"].active .navicon{background:transparent;border-color:var(--secfg-tv,var(--tintline));color:var(--secfg-tv,var(--tintfg))}
 nav button[data-view="movies"] .navicon{background:var(--sec-movies,var(--card));color:var(--secfg-movies,var(--iconfg,#eef1f6))}
-nav button[data-view="movies"].active{background:var(--sec-movies,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-movies,var(--sidefg2,var(--text)))}
-nav button[data-view="movies"].active .navicon{background:transparent;border-color:var(--secfg-movies,var(--accent2));color:var(--secfg-movies,var(--iconfg,#eef1f6))}
+nav button[data-view="movies"].active{background:var(--sec-movies,var(--navhi));color:var(--secfg-movies,var(--sidefg2,var(--text)))}
+nav button[data-view="movies"].active .navicon{background:transparent;border-color:var(--secfg-movies,var(--tintline));color:var(--secfg-movies,var(--tintfg))}
 nav button[data-view="shows"] .navicon{background:var(--sec-shows,var(--card));color:var(--secfg-shows,var(--iconfg,#eef1f6))}
-nav button[data-view="shows"].active{background:var(--sec-shows,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-shows,var(--sidefg2,var(--text)))}
-nav button[data-view="shows"].active .navicon{background:transparent;border-color:var(--secfg-shows,var(--accent2));color:var(--secfg-shows,var(--iconfg,#eef1f6))}
+nav button[data-view="shows"].active{background:var(--sec-shows,var(--navhi));color:var(--secfg-shows,var(--sidefg2,var(--text)))}
+nav button[data-view="shows"].active .navicon{background:transparent;border-color:var(--secfg-shows,var(--tintline));color:var(--secfg-shows,var(--tintfg))}
 nav button[data-view="games"] .navicon{background:var(--sec-games,var(--card));color:var(--secfg-games,var(--iconfg,#eef1f6))}
-nav button[data-view="games"].active{background:var(--sec-games,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-games,var(--sidefg2,var(--text)))}
-nav button[data-view="games"].active .navicon{background:transparent;border-color:var(--secfg-games,var(--accent2));color:var(--secfg-games,var(--iconfg,#eef1f6))}
+nav button[data-view="games"].active{background:var(--sec-games,var(--navhi));color:var(--secfg-games,var(--sidefg2,var(--text)))}
+nav button[data-view="games"].active .navicon{background:transparent;border-color:var(--secfg-games,var(--tintline));color:var(--secfg-games,var(--tintfg))}
 nav button[data-view="archive"] .navicon{background:var(--sec-archive,var(--card));color:var(--secfg-archive,var(--iconfg,#eef1f6))}
-nav button[data-view="archive"].active{background:var(--sec-archive,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-archive,var(--sidefg2,var(--text)))}
-nav button[data-view="archive"].active .navicon{background:transparent;border-color:var(--secfg-archive,var(--accent2));color:var(--secfg-archive,var(--iconfg,#eef1f6))}
+nav button[data-view="archive"].active{background:var(--sec-archive,var(--navhi));color:var(--secfg-archive,var(--sidefg2,var(--text)))}
+nav button[data-view="archive"].active .navicon{background:transparent;border-color:var(--secfg-archive,var(--tintline));color:var(--secfg-archive,var(--tintfg))}
 nav button[data-view="music"] .navicon{background:var(--sec-music,var(--card));color:var(--secfg-music,var(--iconfg,#eef1f6))}
-nav button[data-view="music"].active{background:var(--sec-music,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-music,var(--sidefg2,var(--text)))}
-nav button[data-view="music"].active .navicon{background:transparent;border-color:var(--secfg-music,var(--accent2));color:var(--secfg-music,var(--iconfg,#eef1f6))}
+nav button[data-view="music"].active{background:var(--sec-music,var(--navhi));color:var(--secfg-music,var(--sidefg2,var(--text)))}
+nav button[data-view="music"].active .navicon{background:transparent;border-color:var(--secfg-music,var(--tintline));color:var(--secfg-music,var(--tintfg))}
 nav button[data-view="musicvid"] .navicon{background:var(--sec-musicvid,var(--card));color:var(--secfg-musicvid,var(--iconfg,#eef1f6))}
-nav button[data-view="musicvid"].active{background:var(--sec-musicvid,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-musicvid,var(--sidefg2,var(--text)))}
-nav button[data-view="musicvid"].active .navicon{background:transparent;border-color:var(--secfg-musicvid,var(--accent2));color:var(--secfg-musicvid,var(--iconfg,#eef1f6))}
+nav button[data-view="musicvid"].active{background:var(--sec-musicvid,var(--navhi));color:var(--secfg-musicvid,var(--sidefg2,var(--text)))}
+nav button[data-view="musicvid"].active .navicon{background:transparent;border-color:var(--secfg-musicvid,var(--tintline));color:var(--secfg-musicvid,var(--tintfg))}
 nav button[data-view="audiobooks"] .navicon{background:var(--sec-audiobooks,var(--card));color:var(--secfg-audiobooks,var(--iconfg,#eef1f6))}
-nav button[data-view="audiobooks"].active{background:var(--sec-audiobooks,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-audiobooks,var(--sidefg2,var(--text)))}
-nav button[data-view="audiobooks"].active .navicon{background:transparent;border-color:var(--secfg-audiobooks,var(--accent2));color:var(--secfg-audiobooks,var(--iconfg,#eef1f6))}
+nav button[data-view="audiobooks"].active{background:var(--sec-audiobooks,var(--navhi));color:var(--secfg-audiobooks,var(--sidefg2,var(--text)))}
+nav button[data-view="audiobooks"].active .navicon{background:transparent;border-color:var(--secfg-audiobooks,var(--tintline));color:var(--secfg-audiobooks,var(--tintfg))}
 nav button[data-view="podcasts"] .navicon{background:var(--sec-podcasts,var(--card));color:var(--secfg-podcasts,var(--iconfg,#eef1f6))}
-nav button[data-view="podcasts"].active{background:var(--sec-podcasts,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-podcasts,var(--sidefg2,var(--text)))}
-nav button[data-view="podcasts"].active .navicon{background:transparent;border-color:var(--secfg-podcasts,var(--accent2));color:var(--secfg-podcasts,var(--iconfg,#eef1f6))}
+nav button[data-view="podcasts"].active{background:var(--sec-podcasts,var(--navhi));color:var(--secfg-podcasts,var(--sidefg2,var(--text)))}
+nav button[data-view="podcasts"].active .navicon{background:transparent;border-color:var(--secfg-podcasts,var(--tintline));color:var(--secfg-podcasts,var(--tintfg))}
 nav button[data-view="books"] .navicon{background:var(--sec-books,var(--card));color:var(--secfg-books,var(--iconfg,#eef1f6))}
-nav button[data-view="books"].active{background:var(--sec-books,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-books,var(--sidefg2,var(--text)))}
-nav button[data-view="books"].active .navicon{background:transparent;border-color:var(--secfg-books,var(--accent2));color:var(--secfg-books,var(--iconfg,#eef1f6))}
+nav button[data-view="books"].active{background:var(--sec-books,var(--navhi));color:var(--secfg-books,var(--sidefg2,var(--text)))}
+nav button[data-view="books"].active .navicon{background:transparent;border-color:var(--secfg-books,var(--tintline));color:var(--secfg-books,var(--tintfg))}
 nav button[data-view="gallery"] .navicon{background:var(--sec-gallery,var(--card));color:var(--secfg-gallery,var(--iconfg,#eef1f6))}
-nav button[data-view="gallery"].active{background:var(--sec-gallery,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-gallery,var(--sidefg2,var(--text)))}
-nav button[data-view="gallery"].active .navicon{background:transparent;border-color:var(--secfg-gallery,var(--accent2));color:var(--secfg-gallery,var(--iconfg,#eef1f6))}
+nav button[data-view="gallery"].active{background:var(--sec-gallery,var(--navhi));color:var(--secfg-gallery,var(--sidefg2,var(--text)))}
+nav button[data-view="gallery"].active .navicon{background:transparent;border-color:var(--secfg-gallery,var(--tintline));color:var(--secfg-gallery,var(--tintfg))}
 nav button[data-view="verticals"] .navicon{background:var(--sec-verticals,var(--card));color:var(--secfg-verticals,var(--iconfg,#eef1f6))}
-nav button[data-view="verticals"].active{background:var(--sec-verticals,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-verticals,var(--sidefg2,var(--text)))}
-nav button[data-view="verticals"].active .navicon{background:transparent;border-color:var(--secfg-verticals,var(--accent2));color:var(--secfg-verticals,var(--iconfg,#eef1f6))}
+nav button[data-view="verticals"].active{background:var(--sec-verticals,var(--navhi));color:var(--secfg-verticals,var(--sidefg2,var(--text)))}
+nav button[data-view="verticals"].active .navicon{background:transparent;border-color:var(--secfg-verticals,var(--tintline));color:var(--secfg-verticals,var(--tintfg))}
 nav button[data-view="watchlist"] .navicon{background:var(--sec-watchlist,var(--card));color:var(--secfg-watchlist,var(--iconfg,#eef1f6))}
-nav button[data-view="watchlist"].active{background:var(--sec-watchlist,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-watchlist,var(--sidefg2,var(--text)))}
-nav button[data-view="watchlist"].active .navicon{background:transparent;border-color:var(--secfg-watchlist,var(--accent2));color:var(--secfg-watchlist,var(--iconfg,#eef1f6))}
+nav button[data-view="watchlist"].active{background:var(--sec-watchlist,var(--navhi));color:var(--secfg-watchlist,var(--sidefg2,var(--text)))}
+nav button[data-view="watchlist"].active .navicon{background:transparent;border-color:var(--secfg-watchlist,var(--tintline));color:var(--secfg-watchlist,var(--tintfg))}
 #sideSettings .navicon{background:var(--sec-settings,var(--card));color:var(--secfg-settings,var(--iconfg,#eef1f6))}
-#sideSettings.active{background:var(--sec-settings,color-mix(in srgb,var(--panel) 88%,transparent));color:var(--secfg-settings,var(--sidefg2,var(--text)))}
-#sideSettings.active .navicon{background:transparent;border-color:var(--secfg-settings,var(--accent2));color:var(--secfg-settings,var(--iconfg,#eef1f6))}
+#sideSettings.active{background:var(--sec-settings,var(--navhi));color:var(--secfg-settings,var(--sidefg2,var(--text)))}
+#sideSettings.active .navicon{background:transparent;border-color:var(--secfg-settings,var(--tintline));color:var(--secfg-settings,var(--tintfg))}
 .colorrow{display:flex;align-items:center;gap:10px;padding:5px 0}
 .colorrow span{flex:1}
 .colorrow input[type=color]{width:46px;height:30px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px;cursor:pointer}
@@ -6954,7 +6916,7 @@ aside{background:linear-gradient(165deg,color-mix(in srgb,var(--panel) 52%,trans
 :root{--g-fill:color-mix(in srgb,var(--panel) 46%,transparent);--g-fill2:color-mix(in srgb,var(--card) 50%,transparent);--g-line:rgba(255,255,255,.12);--g-line2:rgba(255,255,255,.24);--g-hi:rgba(255,255,255,.14);--g-sheen:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.015) 45%,transparent);--g-shadow:0 18px 44px rgba(0,0,0,.30);--g-blur:blur(28px) saturate(1.6);--glow1:color-mix(in srgb,var(--accent) 24%,transparent);--glow2:color-mix(in srgb,var(--accent2) 30%,transparent)}
 html[data-theme=graphite]{--glow1:rgba(92,128,176,.30);--glow2:rgba(58,112,124,.26)}
 html[data-theme=monochrome]{--glow1:rgba(255,255,255,.13);--glow2:rgba(255,255,255,.09)}
-html[data-theme=light]{--iconfg:#2b2d33;--g-fill:rgba(255,255,255,.62);--g-fill2:rgba(255,255,255,.72);--g-line:rgba(20,24,34,.11);--g-line2:rgba(20,24,34,.26);--g-hi:rgba(255,255,255,.95);--g-sheen:linear-gradient(180deg,rgba(255,255,255,.55),transparent 60%);--g-shadow:0 14px 34px rgba(30,38,56,.12);--glow1:rgba(120,158,210,.40);--glow2:rgba(120,190,196,.32)}
+html:is([data-theme=light],[data-theme=dreamcast]){--iconfg:#2b2d33;--g-fill:rgba(255,255,255,.62);--g-fill2:rgba(255,255,255,.72);--g-line:rgba(20,24,34,.11);--g-line2:rgba(20,24,34,.26);--g-hi:rgba(255,255,255,.95);--g-sheen:linear-gradient(180deg,rgba(255,255,255,.55),transparent 60%);--g-shadow:0 14px 34px rgba(30,38,56,.12);--glow1:rgba(120,158,210,.40);--glow2:rgba(120,190,196,.32)}
 /* soft light behind everything: this is what the glass has to show through */
 body{background:var(--bg)}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(62vw 58vh at 88% -6%,var(--glow1),transparent 70%),radial-gradient(52vw 62vh at -4% 34%,var(--glow2),transparent 70%),radial-gradient(60vw 50vh at 62% 112%,var(--glow1),transparent 72%)}
@@ -7050,13 +7012,6 @@ input[type=search]{padding:10px 0}
 .cp-gba .cp-body{clip-path:polygon(.2% 4%,1.1% 1.7%,2.7% .8%,22% .3%,78% .3%,97.3% .8%,98.9% 1.7%,99.8% 4%,99.8% 18.4%,98.3% 19.8%,98.1% 97.4%,97% 99.7%,3% 99.7%,1.9% 97.4%,1.8% 19.8%,.2% 18.4%);background:url(/cartshell/gba) 50% 28.2%/108.7% 118.5% no-repeat,linear-gradient(180deg,#8d8d90,#7b7b7e)}
 .cp-gba .cp-label{left:12.3%;top:20.6%;width:75.4%;height:67.4%}
 .cp-genesis .cp-shell{filter:drop-shadow(0 0 1px rgba(255,255,255,.55)) drop-shadow(0 8px 12px rgba(0,0,0,.42))}
-/* v3.44: Game Boy Color carts get a see-through colored shell. Change
-   --gbc to recolor them; the photo keeps its own light and shadow. */
-.cp-gbc{--gbc:#00a878}
-.cp-gbc .cp-body{filter:brightness(.74) contrast(1.18) saturate(1.2)}
-.cp-gbc .cp-body::before{content:"";position:absolute;left:9%;right:9%;top:24%;bottom:7%;border-radius:3%;background:linear-gradient(180deg,rgba(0,0,0,.30),rgba(0,0,0,.16));filter:blur(3px)}
-.cp-gbc .cp-body::after{content:"";position:absolute;inset:0;background:var(--gbc);mix-blend-mode:color}
-.cp-gbc .cp-shell::after{content:"";position:absolute;inset:0;pointer-events:none;clip-path:inset(1% 2% 74% 2% round 3%);background:linear-gradient(115deg,rgba(255,255,255,.26),transparent 45%)}
 /* ===== v3.45: the cartridge box; the labeled cartridge slides up out of
    the top on hover. N64 has its own opening, see v3.58. ===== */
 .cp-n64{--car:1.436}
@@ -7235,7 +7190,7 @@ input[type=search]{padding:10px 0}
 .k-dvd .jw-ins.wide .ph b{display:none}
 .k-dvd .jw-lid .jw-ins.wide img,.card:hover .poster.cartpak.k-dvd .jw-ins.wide img{z-index:1;height:52%}
 .k-sat{--car:.62;--p1:#33353a;--p2:#101114;--dw:84;--dy:50}
-.k-psp{--car:.592;--p1:#4a4e57;--p2:#191b20;--dw:64;--dy:60}
+.k-psp{--car:.592;--p1:#eef0f3;--p2:#c3cad3;--dw:64;--dy:47}
 .k-x360{--p1:#9ccb52;--p2:#5c8f22;--dy:50}
 .k-wii{--p1:#ffffff;--p2:#d5d9de;--dy:50}
 .k-vita{--car:.78;--p1:#2f9be6;--p2:#0d559b;--dw:30;--dy:48}
@@ -7331,40 +7286,35 @@ input[type=search]{padding:10px 0}
 /* these 360 covers were scanned without the strip across the top */
 .k-x360 .jw-lid .jw-ins.short{background:url(https://upload.wikimedia.org/wikipedia/commons/1/1b/Xbox_360_logo.svg) 7% 3.2%/50% auto no-repeat,linear-gradient(#fff,#dfe4d8 11.6%,#8dbb45 11.7%,#8dbb45)}
 .k-x360 .jw-lid .jw-ins.short img{object-position:50% 100%!important}
-/* arcade cabinet */
-.poster.cab,.card:hover .poster.cab{aspect-ratio:.6;container-type:inline-size;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible}
+/* arcade cabinet: one drawing, with the game's sign and screen set into it */
+.poster.cab,.card:hover .poster.cab{aspect-ratio:1000/1780;container-type:inline-size;background:none;border:0;box-shadow:none;border-radius:0;overflow:visible;transition:transform .35s cubic-bezier(.25,.9,.3,1)}
+.card:hover .poster.cab{transform:scale(1.045)}
 .cab>div{position:absolute}
-.cb-body{inset:0;border-radius:4cqw 4cqw 1.5cqw 1.5cqw;background:linear-gradient(90deg,hsl(var(--h) 85% 55%) 0 1.4cqw,#1d1e24 1.4cqw 6cqw,#0c0d10 6cqw 94cqw,#1d1e24 94cqw 98.6cqw,hsl(var(--h) 85% 55%) 98.6cqw);box-shadow:0 3cqw 8cqw rgba(0,0,0,.5)}
-.cb-marq{left:6cqw;right:6cqw;top:4cqw;height:20cqw;display:grid;place-items:center;text-align:center;overflow:hidden;border-radius:1.5cqw;border:.8cqw solid #2c2e36;background:radial-gradient(circle at 50% 50%,hsl(var(--h) 80% 44%),hsl(calc(var(--h) + 45) 85% 20%));color:#fff;font-family:"Archivo",Impact,sans-serif;font-weight:900;line-height:1;text-transform:uppercase;letter-spacing:.01em;text-shadow:0 .5cqw 0 hsl(calc(var(--h) + 45) 90% 14%),0 0 2cqw rgba(0,0,0,.5);transition:box-shadow .3s,filter .3s;filter:brightness(.85)}
-.cb-marq span{padding:0 2cqw;max-height:3.1em;overflow:hidden}
-.cb-spk{left:18cqw;right:18cqw;top:25.6cqw;height:2.6cqw;background:repeating-linear-gradient(90deg,#000 0 1cqw,#2c2e36 1cqw 2.2cqw);border-radius:2cqw}
-.cb-bez{left:7cqw;right:7cqw;top:30cqw;height:76cqw;border-radius:2cqw;background:#050506;box-shadow:inset 0 0 0 1cqw #1b1c21,inset 0 0 5cqw 1cqw #000}
-.cb-scr{position:absolute;inset:4cqw 6cqw;border-radius:3cqw;overflow:hidden;background:radial-gradient(circle at 50% 40%,hsl(calc(var(--h) + 200) 60% 22%),#05060a 75%)}
-.cab .cb-scr img,.card:hover .poster.cab .cb-scr img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:none;border-radius:0}
+.cb-body{inset:0;filter:drop-shadow(0 2cqw 5cqw rgba(0,0,0,.45))}
+.cb-marq{left:9.7%;right:9.7%;top:2.75%;height:14.5%;overflow:hidden;border-radius:.6cqw;background:#08080a;display:grid;place-items:center;filter:brightness(.86);transition:filter .3s}
+.cb-marq img,.card:hover .poster.cab .cb-marq img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:none;border-radius:0}
+.cb-marq.wide::before{content:"";position:absolute;inset:-12%;background:var(--sg) center/100% 100%;filter:blur(1.6cqw) brightness(.6)}
+.cb-marq.wide img,.card:hover .poster.cab .cb-marq.wide img{object-fit:fill;top:14%;height:72%}
+.cb-marq span{display:none}
+.cb-marq.made{background:radial-gradient(120% 160% at 50% 50%,hsl(var(--h) 82% 46%),hsl(calc(var(--h) + 40) 78% 20%))}
+.cb-marq.made span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;padding:0 3cqw;text-align:center;color:#fff;font-family:"Archivo",Impact,"Arial Narrow",sans-serif;font-weight:900;line-height:1.05;text-transform:uppercase;text-shadow:0 .5cqw 0 rgba(0,0,0,.55),0 0 2cqw rgba(0,0,0,.4);text-wrap:balance}
+.cb-marq::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.22),transparent 30%,transparent 72%,rgba(0,0,0,.28));pointer-events:none}
+.cb-scr{left:20%;right:20%;top:27.6%;height:27.4%;border-radius:3.2cqw;overflow:hidden;background:#050608}
+.cab .cb-scr img,.card:hover .poster.cab .cb-scr img,.cb-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:none;border-radius:0}
+.cab .cb-scr img{filter:brightness(.72) saturate(.95);transition:filter .3s}.card:hover .cab .cb-scr img{filter:none}
+.cb-vid{z-index:2;background:#000;opacity:0;transition:opacity .35s}.cb-vid.on{opacity:1}
 .cb-scr.ok .cb-ttl{display:none}
-.cb-ttl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6cqw;padding:3cqw;text-align:center;color:#fff}
-.cb-ttl b{font:900 8cqw/1.05 "Archivo",Impact,sans-serif;text-transform:uppercase;color:hsl(calc(var(--h) + 60) 95% 66%);text-shadow:0 .5cqw 0 hsl(var(--h) 90% 30%);max-height:4.3em;overflow:hidden}
-.cb-ttl i{font:700 5cqw/1 Consolas,monospace;letter-spacing:.08em}
-.cb-scr::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 .7cqw,rgba(0,0,0,.2) .7cqw 1.3cqw),linear-gradient(115deg,rgba(255,255,255,.16),transparent 30%)}
-.cb-panel{left:1cqw;right:1cqw;top:107cqw;height:20cqw;background:linear-gradient(#34363f,#17181c);border-top:.8cqw solid hsl(var(--h) 85% 55%);border-radius:1cqw;clip-path:polygon(5% 0,95% 0,100% 100%,0 100%);display:grid;grid-template-columns:repeat(3,8cqw);gap:1.6cqw 2cqw;padding:2.6cqw 9cqw 0 0;justify-content:end;align-content:start}
-.cb-panel u{width:6cqw;height:6cqw;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff8b8b,#d3122a 60%,#7c0716);box-shadow:0 .6cqw 0 #000}
-.cb-panel u:nth-of-type(3n+2){background:radial-gradient(circle at 40% 35%,#ffe98f,#e9b40c 60%,#8a6500)}
-.cb-panel u:nth-of-type(3n){background:radial-gradient(circle at 40% 35%,#93c6ff,#1767d8 60%,#0a3577)}
-.cb-stick{position:absolute;left:21cqw;top:2cqw;width:2cqw;height:12cqw;background:linear-gradient(90deg,#777,#ddd,#777);transform-origin:50% 100%;transition:transform .25s}
-.cb-stick::before{content:"";position:absolute;left:-2.4cqw;top:-1cqw;width:6.8cqw;height:6.8cqw;border-radius:50%;background:radial-gradient(circle at 38% 32%,#ff9d9d,#d3122a 58%,#6c0612)}
-.cb-low{left:7cqw;right:7cqw;top:129cqw;bottom:3cqw;background:linear-gradient(#17181d,#0a0b0d)}
-.cb-door{position:absolute;left:50%;top:4cqw;transform:translateX(-50%);width:34cqw;height:26cqw;background:linear-gradient(#24262d,#15161a);border:.7cqw solid #3a3d47;border-radius:1cqw;display:flex;justify-content:space-evenly;padding-top:4cqw}
-.cb-door s{width:8cqw;height:11cqw;border-radius:1cqw;background:radial-gradient(circle at 50% 40%,#ff5a3c,#8d1206);box-shadow:inset 0 0 0 .6cqw #000;text-decoration:none}
-.card:hover .cb-marq{filter:brightness(1.25);box-shadow:0 0 7cqw hsl(var(--h) 90% 55%/.75)}
-.card:hover .cb-bez{box-shadow:inset 0 0 0 1cqw #1b1c21,0 0 6cqw hsl(calc(var(--h) + 200) 80% 60%/.45)}
-.card:hover .cb-stick{animation:cbStick 1.1s ease-in-out infinite alternate}
-.card:hover .cb-door s{filter:brightness(1.5)}
+.cb-ttl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4cqw;padding:3cqw;text-align:center;color:#fff}
+.cb-ttl b{font:900 6cqw/1.08 "Archivo",Impact,sans-serif;text-transform:uppercase;color:#ffd24a;max-height:4.4em;overflow:hidden}
+.cb-ttl i{font:700 4cqw/1 Consolas,monospace;letter-spacing:.08em}
+.cb-glass{left:20%;right:20%;top:27.6%;height:27.4%;border-radius:3.2cqw;z-index:3;pointer-events:none;background:repeating-linear-gradient(transparent 0 .5cqw,rgba(0,0,0,.13) .5cqw .95cqw),linear-gradient(118deg,rgba(255,255,255,.2),rgba(255,255,255,.04) 26%,transparent 38%);box-shadow:inset 0 0 5cqw rgba(0,0,0,.75),inset 0 0 0 .5cqw rgba(0,0,0,.7)}
+.card:hover .cb-marq,.detail-poster .cb-marq{filter:brightness(1.12);box-shadow:0 0 6cqw rgba(255,238,205,.5),0 7cqw 9cqw -2cqw rgba(255,238,205,.28)}
+.card:hover .cb-glass{box-shadow:inset 0 0 4cqw rgba(0,0,0,.55),inset 0 0 0 .5cqw rgba(0,0,0,.7),0 0 8cqw rgba(150,190,255,.3)}
 .card:hover .cb-ttl i{animation:cbBlink 1s steps(2) infinite}
-@keyframes cbStick{from{transform:rotate(-20deg)}to{transform:rotate(20deg)}}
 @keyframes cbBlink{50%{opacity:0}}
-.poster.cab .playov{inset:auto;right:5cqw;bottom:5cqw;background:none;z-index:7}
+.poster.cab .playov{inset:auto;right:3cqw;bottom:4cqw;background:none;z-index:7}
 .poster.cab .playov span{width:38px;height:38px;font-size:14px}
-@media(prefers-reduced-motion:reduce){.card:hover .cb-stick,.card:hover .cb-ttl i{animation:none}}
+@media(prefers-reduced-motion:reduce){.card:hover .cb-ttl i{animation:none}.poster.cab{transition:none}}
 .k-dc .jw-tray>img,.card:hover .poster.cartpak.k-dc .jw-tray>img{object-position:75% 50%}
 .k-dc .jw-tray{background:linear-gradient(135deg,#eceef0,#c3c7cc)}
 /* ===== v3.50: movie and show cases. The cover window is exactly 2:3, so
@@ -7643,8 +7593,8 @@ input[type=search]{padding:10px 0}
 .bmark.has b{visibility:hidden}
 .bmark img.inv{filter:invert(1)}
 .bmark img.dark{filter:invert(1) hue-rotate(180deg) saturate(4) brightness(1.9)}
-html[data-theme="light"] .bn-nippontv:not(.badge){color:#a87b00}
-html[data-theme="light"] .bmark img.inv,html[data-theme="light"] .bmark img.dark{filter:none}
+html:is([data-theme="light"],[data-theme="dreamcast"]) .bn-nippontv:not(.badge){color:#a87b00}
+html:is([data-theme="light"],[data-theme="dreamcast"]) .bmark img.inv,html:is([data-theme="light"],[data-theme="dreamcast"]) .bmark img.dark{filter:none}
 .bmark.both{gap:9px}
 .bmark.both img{display:none;position:static;order:-1;margin:0;width:auto;height:36px;max-width:46px;flex:none}
 .bmark.both.has img{display:block}
@@ -7940,7 +7890,11 @@ body{--subk:1}body[data-subsize="small"]{--subk:.8}body[data-subsize="large"]{--
 
 /* Live TV: the screen by itself at the top, what's on in a slim strip under it */
 #tvDock .tv-top{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;justify-items:center}
-#tvDock .tv-top>.tv-screen{grid-column:1;grid-row:1;order:0;width:min(100%,calc((100vh - 290px)*1.7778));min-width:min(100%,560px)}
+#tvStick{position:sticky;top:0;z-index:12;background:var(--bg);display:flex;justify-content:center;padding-bottom:12px;margin-inline:-4px;box-shadow:0 14px 22px -12px rgba(0,0,0,.6)}
+#tvStick .tv-screen{height:min(48vh,calc((100vw - 290px)*.5625));width:auto;max-width:100%;aspect-ratio:16/9;border-radius:20px;border-color:var(--g-line)}
+#tvStick .tv-screen:fullscreen{height:100%;width:100%;max-width:none;aspect-ratio:auto;border-radius:0}
+@media(max-width:820px){#tvStick .tv-screen{height:min(42vh,calc((100vw - 40px)*.5625))}}
+#tvDock{margin-top:8px}
 #tvDock .tv-top>.tv-side{grid-column:1;grid-row:2;width:100%;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(200px,1fr) auto;grid-template-areas:"chan times vol" "title next ctl" "sub next ctl";column-gap:30px;row-gap:4px;align-items:center;padding:14px 20px}
 #tvDock .tv-top>.tv-hint{grid-row:3}
 #tvDock .tv-side .tv-chan{grid-area:chan}#tvDock .tv-side .live{margin-left:4px}
@@ -7953,11 +7907,355 @@ body{--subk:1}body[data-subsize="small"]{--subk:.8}body[data-subsize="large"]{--
 #tvDock .tv-side .tv-controls{grid-area:ctl;margin:0;display:flex;flex-wrap:nowrap;gap:8px}
 @media(max-width:1240px){#tvDock .tv-top>.tv-side{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"chan vol" "title ctl" "sub ctl" "times next"}}
 @media(max-width:860px){#tvDock .tv-top>.tv-side{grid-template-columns:minmax(0,1fr);grid-template-areas:"chan" "title" "sub" "times" "next" "vol" "ctl";row-gap:10px}#tvDock .tv-side .tv-controls{flex-wrap:wrap}}
-#tvDock .tv-top.pinned{position:fixed;z-index:12;margin:0;padding:8px;gap:0;border-radius:20px;background:var(--bg);border:1px solid var(--line);box-shadow:0 18px 40px rgba(0,0,0,.45)}
-#tvDock .tv-top.pinned::before{content:"";position:absolute;left:-3px;right:-3px;bottom:50%;height:100vh;background:var(--bg);z-index:-1}#tvDock .tv-top.pinned::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--bg);z-index:-1}
-#tvDock .tv-top.pinned>.tv-screen{width:auto;min-width:0;height:var(--pinh);max-width:100%;aspect-ratio:16/9;border-radius:14px;box-shadow:none}
-#tvDock .tv-top.pinned>.tv-side,#tvDock .tv-top.pinned>.tv-hint{display:none}
-.tv-top.pinned :is(#tvSkipIntro,#tvBack10,#tvFwd10,#tvFwd30,#tvSettingsBtn){display:none}
+
+
+
+
+
+
+/* Movies and TV: what to show, sort and filters in one bar; the rest in Filters */
+.vidkind{display:inline-flex;gap:2px;padding-right:8px;margin-right:6px;border-right:1px solid var(--g-line)}
+.filterpanel.vidfilters.open{display:grid;gap:22px;padding:22px 24px}
+.vidfilters section>h3{font-size:17px;font-weight:650;margin:0 0 10px}.vidfilters section>div{display:flex;flex-wrap:wrap;gap:8px}
+.vidfilters .chip{min-height:40px;display:inline-flex;align-items:center;gap:9px}.vidfilters .chip i{font-style:normal;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}.vidfilters .chip.active i{color:inherit;opacity:.75}
+.vidfilters section>.vidbrands{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.vidfilters .studiotile{width:auto;min-width:0;height:66px;min-height:0;padding:10px 12px;margin:0;display:grid;place-items:center;font:inherit;color:var(--text);cursor:pointer}
+.vidfilters .studiotile.active{outline:2px solid var(--accent);outline-offset:2px}
+
+/* PSP: frosted clear case and the real UMD outline */
+.k-psp .jw-disc,.k-psp .jw-disc:not(.made){box-shadow:none;border-radius:0;overflow:visible}
+.k-psp .jw-disc img,.card:hover .poster.cartpak.k-psp .jw-disc img{filter:drop-shadow(0 1px 2px rgba(20,28,40,.45))}
+.k-psp .jv-disc{border-radius:12%}
+.k-psp .jw-disc.made img.cov,.card:hover .poster.cartpak.k-psp .jw-disc.made img.cov{inset:7% 7% auto;width:86%;height:86%;border-radius:50%;object-fit:cover}
+.k-psp .jw-disc.made::before{content:"";position:absolute;z-index:2;left:30.5%;top:30%;width:39%;height:39%;inset:auto;left:30.5%;top:30.5%;transform:none;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.k-psp .jw-disc.made::after{display:none}
+.k-psp .jw-tray>img{display:none}
+.k-dvd.k-psp .jw-tray,.k-psp .jw-tray{background:linear-gradient(135deg,#f3f5f7,#d5dae1 70%,#c6cdd6);box-shadow:inset 0 0 26px rgba(90,104,124,.22),0 8px 18px rgba(0,0,0,.4)}
+.k-dvd.k-psp .jw-lid.inner,.k-psp .jw-lid.inner{background:linear-gradient(225deg,#f3f5f7,#d5dae1 70%,#c6cdd6)}
+.k-psp .jw-lid.inner .jw-ins{left:4.6%;right:7%;top:3.4%;bottom:3.6%;filter:none;box-shadow:1px 2px 5px rgba(20,28,40,.45)}
+.k-dvd.k-psp .jw-lid:not(.inner),.k-psp .jw-lid:not(.inner){background:linear-gradient(90deg,#b9c1cb,#eef1f4 1.6%,#c9d0d9 3.4%,#dfe3e8)}
+
+/* ===== cartridges in their own plastic. The photo keeps its light and
+   shade; --shell is the colour it is moulded in. ===== */
+.cp-nes{--ph:url(/cartshell/nes) center/100% 100% no-repeat}.cp-snes{--ph:url(/cartshell/snes) 52.5% 30.1%/108.7% 115.74% no-repeat}
+.cp-genesis{--ph:url(/cartshell/genesis) center/100% 100% no-repeat}.cp-gb,.cp-gbc{--ph:url(/cartshell/gb) 50% 52.5%/139.66% 146.6% no-repeat}
+.cp-gba{--ph:url(/cartshell/gba) 50% 28.2%/108.7% 118.5% no-repeat}.cp-n64{--ph:url(/cartshell/n64) 57.6% 51.6%/103.04% 153.6% no-repeat}
+.cc .cp-body{isolation:isolate}
+.cc .cp-body::before{content:"";position:absolute;inset:0;background:var(--ph),#bbb;filter:grayscale(1) brightness(1.42) contrast(1.06)}
+.cc .cp-body::after{content:"";position:absolute;inset:0;background:var(--shell);mix-blend-mode:multiply}
+.cp-genesis.cc .cp-body::before{filter:grayscale(1) brightness(4.2) contrast(.9)}
+/* Color-only games: smoky see-through plastic with the board behind it */
+.cc-clear{--tint:150,160,174}
+.cc-clear .cp-body{isolation:isolate;background:linear-gradient(180deg,rgba(var(--tint),.42),rgba(var(--tint),.2) 22%,rgba(var(--tint),.26)),linear-gradient(90deg,transparent 8%,rgba(214,178,74,.55) 8%,rgba(214,178,74,.55) 10%,transparent 10%) 50% 96%/84% 5% repeat-x,linear-gradient(#2e6a4c,#1f4c38) 50% 84%/86% 72% no-repeat,linear-gradient(180deg,#3a4048,#2b3037)}
+.cc-clear .cp-body::before{content:"";position:absolute;inset:0;background:var(--ph);filter:grayscale(1) contrast(2.1) brightness(.98);mix-blend-mode:hard-light;opacity:.42}
+.cc-clear .cp-body::after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,rgba(255,255,255,.34),rgba(255,255,255,.06) 24%,transparent 42%,transparent 78%,rgba(255,255,255,.16));box-shadow:inset 0 0 0 .9cqw rgba(255,255,255,.24)}
+:is(.cc,.cc-clear) .cp-shell{filter:drop-shadow(0 0 .6px rgba(255,255,255,.5)) drop-shadow(0 6px 10px rgba(0,0,0,.42))}
+/* ===== boxes that open like the real ones: flap, dust flaps, tray ===== */
+.n6b{--W:100cqw;--H:calc(100cqw/var(--car));--T:15cqw;--card:#efede6;--card2:#cfcbc0;--cw:46cqw;--cr:.84;--up:-52cqw;--dn:15cqw;--sc:.66}
+.poster.cartpak.n6b,.card:hover .poster.cartpak.n6b{perspective:1400px}
+.n6b .n6{top:calc(100cqw/var(--car) - var(--H))}
+.n6b-nes{--car:.706;--T:12cqw;--cw:58cqw;--cr:.8944;--card:#e9e7e1;--up:-62cqw;--dn:19cqw;--sc:.68}
+.n6b-snes{--car:1.407;--cw:66cqw;--cr:1.5406}
+.n6b-gb,.n6b-gbc,.n6b-gba{--car:1}.n6b-gba{--cw:58cqw;--cr:1.8164;--up:-46cqw}
+.n6b .n6-cart{left:calc(50% - var(--cw)/2);width:var(--cw);aspect-ratio:var(--cr)}
+.n6b.tall .n6-cart{left:calc(50% - var(--cw)/2);width:var(--cw);bottom:auto;top:5cqw}
+.n6b .cp-shell,.card:hover .n6b .cp-shell{position:absolute;inset:0;transform:none}
+.n6b.tall .n6-tray>.f::before,.n6b.tall .n6-tray>.f::after{display:none}
+.n6b-snes .n6-tray>.f{background:linear-gradient(180deg,rgba(0,0,0,.05),transparent 8%,transparent 92%,rgba(0,0,0,.14)),linear-gradient(115deg,#d9d6cf,#bfbbb2)}
+.n6b-snes .n6-tray>.f::after{width:72cqw;left:calc(50% - 36cqw);height:50cqw;border-radius:2cqw;background:linear-gradient(180deg,#77736a,#a5a196)}
+.n6b-snes .n6-cart{bottom:auto;top:calc(50% - 21.4cqw)}
+/* Game Boy: a clear plastic tray */
+:is(.n6b-gb,.n6b-gbc) .n6-tray>.f{background:linear-gradient(115deg,rgba(255,255,255,.82),rgba(214,221,230,.62) 40%,rgba(238,242,247,.74));box-shadow:inset 0 0 0 .5cqw rgba(255,255,255,.9),inset 0 0 0 1.1cqw rgba(96,108,126,.28),inset 0 1cqw 5cqw rgba(80,92,112,.3)}
+:is(.n6b-gb,.n6b-gbc) .n6-tray>.f::before{display:block!important;top:3cqw;left:calc(50% - var(--cw)/2 - 2.4cqw);right:auto;width:calc(var(--cw) + 4.8cqw);height:calc(var(--cw)/var(--cr) + 4cqw);border-radius:2cqw;background:rgba(120,132,150,.22);box-shadow:inset 0 .6cqw 1.6cqw rgba(50,60,78,.42),0 0 0 .4cqw rgba(255,255,255,.85)}
+/* NES: a black dust sleeve, the cartridge standing out of it */
+.n6b-nes .n6-tray>.f{inset:26cqw calc(50% - var(--cw)/2 - 1.6cqw) 0;background:linear-gradient(100deg,#2b2c30,#17181b 45%,#222327);box-shadow:inset 0 0 0 .4cqw rgba(255,255,255,.12)}
+.n6b-nes .n6-tray>.f::before{display:flex!important;content:"Nintendo";inset:auto 0 12cqw;height:auto;justify-content:center;background:none;box-shadow:none;color:#c9ccd2;font-weight:800;font-size:8cqw;font-style:italic}
+.n6b-nes .n6-tray>.t,.n6b-nes .n6-tray>.r{display:none}
+.card:hover .n6b.tall .n6{transform:translateX(var(--sh,0px)) translateY(var(--dn)) rotateX(-18deg) rotateY(-20deg) scale(var(--sc))}
+.card:hover .n6b.tall .n6>.n6-tray{transform:translateY(var(--up))}
+.card:hover .n6b.tall .n6-tray>.n6-cart{transform:translate3d(2cqw,-4cqw,8cqw) rotateY(10deg) rotateZ(-3deg)}
+.card:hover .n6b-nes.tall .n6-tray>.n6-cart{transform:translate3d(2cqw,-7cqw,1cqw)}
+.n6b>.playov{transition:translate .5s}.card:hover .n6b:not(.tall)>.playov{translate:calc(var(--sh,0px) + 44cqw) 5cqw}
+
+/* ===== cartridges in book-style cases: Genesis, DS, 3DS ===== */
+.k-gen{--car:.7;--p1:#303136;--p2:#111214;--dw:62;--dy:54;--ra:.6557;--tk:.16;--cx:47}
+.k-ds{--car:1.1;--p1:#34353a;--p2:#131416;--dw:30;--dy:62;--ra:.94;--tk:.1;--cx:50}
+.k-3ds{--car:1.125;--p1:#f6f8fa;--p2:#cfd6de;--dw:30;--dy:42;--ra:.94;--tk:.1;--cx:50}
+.jw-cart{position:absolute;inset:0;display:block;container-type:inline-size}
+.jw-cart .cp-shell,.card:hover .jw-cart .cp-shell{display:block;position:absolute;inset:0;transform:none;filter:drop-shadow(0 1cqw 2cqw rgba(0,0,0,.5))}
+.jw-cart .cp-body,.jw-cart .cp-label{position:absolute;display:flex}.jw-cart .cp-body{inset:0}
+.jw-cart.cp-genesis{inset:auto;left:50%;top:50%;width:calc(100%/var(--ra));aspect-ratio:1.525;transform:translate(-50%,-50%) rotate(-90deg)}
+:is(.k-gen,.k-ds,.k-3ds) :is(.jd,.jv-disc){border-radius:4%}
+.jc:is(.k-gen,.k-ds,.k-3ds) .jd{height:calc(var(--dw)/var(--ra)*1cqw);left:calc(var(--cx)*1cqw - var(--dw)*.5cqw);top:calc(var(--dy)/var(--car)*1cqw - var(--dw)/var(--ra)*.5cqw)}
+.jv.k-dvd:is(.k-gen,.k-ds,.k-3ds) .jv-disc{aspect-ratio:var(--ra);left:calc(var(--cx)*1% - var(--dw)*.5%);top:calc(var(--dy)*1% - var(--dw)/var(--ra)*var(--car)*.5%)}
+.card:hover .jc.k-gen:not(.multi) .jd,.row .card:hover .jc.k-gen:not(.multi) .jd{transform:translate3d(3cqw,-7cqw,20cqw) rotateY(-14deg) rotateZ(8deg)!important}
+.card:hover .jc:is(.k-ds,.k-3ds):not(.multi) .jd,.row .card:hover .jc:is(.k-ds,.k-3ds):not(.multi) .jd{transform:translate3d(0,-8cqw,24cqw) scale(1.5) rotateY(-14deg) rotateZ(-7deg)!important}
+.jv:is(.k-ds,.k-3ds) .jv-book{--w:min(760px,92cqw);width:var(--w)}
+.k-dvd:is(.k-ds,.k-3ds,.k-gen) .jw-lid.inner .jw-ins{left:7%;right:7%;top:5%;bottom:6%;filter:none}
+.k-dvd.k-gen .jw-lid.inner .jw-ins{left:9%;right:15%;top:6%;bottom:9%}
+.k-dvd.k-3ds .jw-lid:not(.inner){background:linear-gradient(90deg,#c3cad3,#f4f6f8 1.6%,#d3d9e1 3.4%,#e8ecf0)}
+/* Game Gear: cardboard box, the cartridge in its own clear snap case */
+.n6b-gg{--car:.69;--T:14cqw;--cw:52cqw;--cr:1.014;--card:#efede6;--up:-60cqw;--dn:19cqw;--sc:.68}
+.n6b-gg .n6-tray>.f{inset:3cqw calc(50% - var(--cw)/2 - 4cqw) auto;height:calc(var(--cw)/var(--cr) + 8cqw);border-radius:4cqw;background:linear-gradient(115deg,rgba(255,255,255,.72),rgba(214,221,230,.4) 45%,rgba(240,244,248,.62));box-shadow:inset 0 0 0 .7cqw rgba(255,255,255,.85),inset 0 0 0 1.4cqw rgba(90,102,120,.28),0 .8cqw 2cqw rgba(0,0,0,.3)}
+.n6b-gg .n6-tray>.t,.n6b-gg .n6-tray>.r{display:none}.n6b-gg.tall .n6-cart{top:7cqw}
+
+/* ===== Dreamcast: a clear case. The inlay shows through the tray and, when
+   the case is shut, as the strip beside the manual. ===== */
+.k-dc:not(.k-dvd){--p1:#f4f7fa!important;--p2:#dfe5ec!important}
+.k-dc .jw-tray{background:#f7f8fa;box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 8px 18px rgba(0,0,0,.4)}
+.k-dc .jw-tray>img,.card:hover .poster.cartpak.k-dc .jw-tray>img{object-fit:cover;object-position:36% 50%}
+.k-dc .jw-lid .jw-ins img,.card:hover .poster.cartpak.k-dc .jw-ins img{object-fit:fill}
+.k-dc .jw-lid .jw-ins img.odd,.card:hover .poster.cartpak.k-dc .jw-ins img.odd{object-fit:contain;background:#0d0e10}
+.k-dc .cs-wall,.k-dc .cs-spin{opacity:.86}
+/* European games: the blue case */
+.k-dceu:not(.k-dvd){--p1:#2f7fd6!important;--p2:#1a56a8!important}
+.k-dceu .jw-tray{background:linear-gradient(135deg,#3b8be0,#1b5cb0)}
+
+/* ===== N64 boxes, tidied: the whole cover shows, the little flaps lie back
+   neatly, and nothing sits on the cartridge ===== */
+.cp-n64:not(.tall) .n6-front img,.card:hover .poster.cartpak.cp-n64:not(.tall) .n6-front img{object-fit:fill}
+.cp-n64 .n6-front{border-radius:.35cqw;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.cp-n64 .n6-front::after{background:linear-gradient(105deg,rgba(255,255,255,.09),transparent 26%,transparent 88%,rgba(0,0,0,.1));box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.cp-n64 .n6-dust{width:6.5cqw}
+.cp-n64 .n6-dust>i{border-radius:0 1.2cqw 1.2cqw 0;background:linear-gradient(90deg,#c9c5b9,var(--card) 30%,#e2dfd6)}
+.card:hover .cp-n64 .n6>.n6-dust.a{transform:rotateZ(-7deg)}
+.card:hover .cp-n64 .n6>.n6-dust.b{transform:rotateZ(7deg)}
+.card:hover .cp-n64:not(.tall) .n6-tray>.n6-cart{transform:translate3d(8cqw,-3cqw,6cqw) rotateY(10deg) rotateZ(-2deg)}
+.card:hover .cp-n64:not(.tall)>.playov{translate:calc(var(--sh,0px) + 55cqw) 13cqw}
+/* ===== Live TV guide: slimmer channel rows ===== */
+.guide .grow{min-height:76px}
+.guide .gchan,.guide .gchan:active{padding:5px 16px}
+.guide .gchan .num{height:30px;min-width:42px;font-size:15px}
+.guide .gprog{top:4px;bottom:4px;padding:5px 12px}
+.guide .gprog b{font-size:15px;line-height:1.2}
+.guide .gprog span{font-size:13px;margin-top:2px}
+.guide .gprog.tight{padding:4px 8px}
+.guide .gprog.tight b{font-size:13px;line-height:1.2;-webkit-line-clamp:3}
+
+/* ===== disc cases matched to photos of the real ones ===== */
+.k-ps2{--dy:62}
+.k-gc{--dy:47}
+.k-xb{--p1:#83c936;--p2:#4f9a1c}
+.k-x360{--p1:#97cf48;--p2:#5f9c22}
+.k-vita{--p1:#2f78e4;--p2:#1546ab;--dy:43.5;--sp:#1b4fb4}
+.k-vita .jw-disc.made::before{content:"PS VITA";display:flex;align-items:center;justify-content:center;inset:auto;left:7%;top:6%;width:86%;height:14%;transform:none;border-radius:3px 3px 0 0;background:#1763c9;color:#fff;font:700 calc(var(--cu,22cqw)*.062)/1 "Segoe UI",sans-serif;letter-spacing:.04em;white-space:nowrap;overflow:hidden}
+.k-vita .jw-disc.made img.cov,.card:hover .poster.cartpak.k-vita .jw-disc.made img.cov{inset:20% 7% 15%;width:86%;height:65%;border-radius:0 0 4% 4%}
+/* Saturn: a clear lid on a black tray, like a tall CD case */
+.k-sat .jw-lid.inner{background:linear-gradient(115deg,rgba(226,232,240,.3),rgba(180,190,204,.13) 45%,rgba(230,236,243,.26));box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45),0 10px 24px rgba(0,0,0,.3)}
+.k-sat .jw-lid.inner .jw-ins{left:2%;right:8%;top:1.6%;bottom:1.6%}
+/* ===== side menu: uses the whole height, so nothing hides behind a blank gap ===== */
+aside{gap:10px;padding:16px 12px 12px}
+aside .navwrap{flex:1 1 auto;min-height:0;max-height:none;height:auto;display:flex;flex-direction:column}
+aside nav{flex:1 1 auto;min-height:0;max-height:none;height:auto;display:flex;flex-direction:column;overflow:hidden;padding-right:0}
+#navTop{flex:none;display:flex;flex-direction:column;gap:2px;padding-bottom:2px}
+#navScroll{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-right:2px}
+#navScroll>*{flex:none}
+#navScroll button{white-space:nowrap;gap:10px}
+aside nav button{padding:6px 10px}
+
+/* ===== jewel case, one to one. Measured from photos (142 x 125 mm): hinge
+   strip 0-9.6% on the tray, the lid from there to the edge, two small arms to
+   a pivot at 4%. Open, the lid lands right beside the tray. ===== */
+:is(.jc,.jv):not(.k-dvd){--hb:9.6%}
+.jc:not(.k-dvd) .jc-lid,.jv:not(.k-dvd) .jv-lid{transform-origin:4% 50%}
+.jc:not(.k-dvd) .jc-lid .jw-lid,.jv:not(.k-dvd) .jv-lid .jw-lid{border-radius:.8%;box-shadow:none}
+.jc:not(.k-dvd) .jc-lid .jw-lid:not(.inner),.jv:not(.k-dvd) .jv-lid .jw-lid:not(.inner){left:var(--hb);right:0;background:linear-gradient(90deg,rgba(255,255,255,.5),rgba(255,255,255,.1) .7%,rgba(20,21,24,.9) 1.1%,#17181b 98.6%,rgba(255,255,255,.35))}
+.jc:not(.k-dvd) .jc-lid .jw-lid.inner{left:0;right:var(--hb)}
+.jv:not(.k-dvd) .jv-lid .jw-lid.inner{left:0;right:var(--hb)}
+.jc:not(.k-dvd) .jc-lid .jw-lid.inner,.jv:not(.k-dvd) .jv-lid .jw-lid.inner{background:linear-gradient(115deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 40%,rgba(255,255,255,.12))}
+.jc:not(.k-dvd) .jc-lid .jw-lid:not(.inner) .jw-ins,.jv:not(.k-dvd) .jv-lid .jw-lid:not(.inner) .jw-ins{left:1.7%;right:1.2%;top:1.3%;bottom:1.3%;box-shadow:none}
+.jc:not(.k-dvd) .jc-lid .jw-lid.inner .jw-ins,.jv:not(.k-dvd) .jv-lid .jw-lid.inner .jw-ins{left:1.2%;right:1.7%;top:1.3%;bottom:1.3%;box-shadow:0 0 2px rgba(0,0,0,.5)}
+.jc:not(.k-dvd) .jc-lid .jw-lid::after,.jv:not(.k-dvd) .jv-lid .jw-lid::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 0 2px rgba(0,0,0,.16)}
+/* the two arms of the lid */
+.jc:not(.k-dvd) .jc-lid::before,.jv:not(.k-dvd) .jv-lid::before{content:"";position:absolute;z-index:4;left:2.4%;width:7.4%;top:0;bottom:0;pointer-events:none;background:linear-gradient(rgba(255,255,255,.62),rgba(255,255,255,.2)) 0 0/100% 2% no-repeat,linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,.62)) 0 100%/100% 2% no-repeat}
+/* the strip on the tray, seen open and shut */
+.jw-bar{position:absolute;left:0;top:.5%;bottom:.5%;width:calc(var(--hb) + .2%);z-index:1;overflow:hidden;border-radius:2px 0 0 2px;backface-visibility:hidden;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,.32),rgba(255,255,255,.05) 9%,transparent 24%,rgba(0,0,0,.35) 90%,rgba(255,255,255,.2) 96%,rgba(0,0,0,.5)),repeating-linear-gradient(180deg,#2c2e33 0 1.1%,#0f1012 1.1% 2.2%)}
+.jv .jw-bar{transform:translateZ(calc(var(--t) - 2px))}
+.jw-bar.dc{background:#fff}
+.jw-bar.dc img,.card:hover .poster.cartpak .jw-bar.dc img{position:absolute;left:-44.6%;top:0;width:1144%;height:100%;max-width:none;object-fit:fill;transform:none;border-radius:0}
+.jw-bar span{display:none}
+.jw-bar.plain span{display:flex;align-items:center;gap:.25em;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font:500 5cqw/1 "Segoe UI",sans-serif;color:#1d1e22}
+.jv .jw-bar.plain span{font-size:24px}
+.jw-bar i{width:.95em;height:.95em;border-radius:50%;background:repeating-radial-gradient(circle at 50% 50%,#ea5b1c 0 12%,#fff 12% 21%,#ea5b1c 21% 33%)}
+.jw-bar.dc::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(255,255,255,.7),rgba(255,255,255,.06) 10%,transparent 60%,rgba(255,255,255,.4) 93%,rgba(30,38,52,.35));box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.k-dc.jc .jc-lid .jw-lid:not(.inner),.k-dc.jv .jv-lid .jw-lid:not(.inner){background:#f3f5f8}
+.k-dceu .jw-bar.dc{background:linear-gradient(90deg,#1c5cb2,#3d8ee4 40%,#1f62ba)}
+.k-dceu .jw-bar.plain span{display:none}
+.k-dceu.jc .jc-lid .jw-lid:not(.inner),.k-dceu.jv .jv-lid .jw-lid:not(.inner){background:#2468bd}
+
+/* ===== moving between pages ===== */
+:root{--ease:cubic-bezier(.2,.8,.2,1)}
+.view.on{animation:pgDown .46s var(--ease)}
+[data-way="up"] .view.on{animation-name:pgUp}
+[data-way="in"] .view.on{animation-name:pgIn}
+[data-way="out"] .view.on{animation-name:pgOut}
+[data-way="same"] .view.on{animation-name:pgSame;animation-duration:.3s}
+@keyframes pgDown{from{opacity:0;transform:translateY(34px)}}
+@keyframes pgUp{from{opacity:0;transform:translateY(-34px)}}
+@keyframes pgIn{from{opacity:0;transform:scale(.965)}}
+#view-detail{transform-origin:50% 40vh}
+@keyframes pgOut{from{opacity:0}}
+@keyframes pgSame{from{opacity:0}}
+.moving .hero,.moving .detail-hero{animation:none}
+@keyframes cardUp{from{opacity:0;translate:0 22px}}
+.moving:not([data-way="out"]) .view.on .grid>.card:nth-child(-n+18),.moving:not([data-way="out"]) .view.on .row .card:nth-child(-n+7),.moving:not([data-way="out"]) .view.on .systile:nth-child(-n+18){animation:cardUp .5s var(--ease) backwards;animation-delay:calc(90ms + var(--ci,0)*26ms)}
+:is(.grid>.card,.row .card,.systile):nth-child(2){--ci:1}:is(.grid>.card,.row .card,.systile):nth-child(3){--ci:2}:is(.grid>.card,.row .card,.systile):nth-child(4){--ci:3}:is(.grid>.card,.row .card,.systile):nth-child(5){--ci:4}:is(.grid>.card,.row .card,.systile):nth-child(6){--ci:5}:is(.grid>.card,.row .card,.systile):nth-child(7){--ci:6}:is(.grid>.card,.row .card,.systile):nth-child(8){--ci:7}:is(.grid>.card,.row .card,.systile):nth-child(9){--ci:8}:is(.grid>.card,.row .card,.systile):nth-child(10){--ci:9}:is(.grid>.card,.row .card,.systile):nth-child(11){--ci:10}:is(.grid>.card,.row .card,.systile):nth-child(12){--ci:11}:is(.grid>.card,.row .card,.systile):nth-child(13){--ci:12}:is(.grid>.card,.row .card,.systile):nth-child(14){--ci:13}:is(.grid>.card,.row .card,.systile):nth-child(15){--ci:14}:is(.grid>.card,.row .card,.systile):nth-child(16){--ci:15}:is(.grid>.card,.row .card,.systile):nth-child(17){--ci:16}:is(.grid>.card,.row .card,.systile):nth-child(18){--ci:17}
+/* the gliding highlight */
+#nav{position:relative}
+#navPill{position:absolute;left:0;top:0;z-index:0;border:1px solid transparent;border-radius:14px;pointer-events:none;transition:transform .42s var(--ease),width .3s var(--ease),height .3s var(--ease),background .3s ease,opacity .2s ease}
+#navTop,#navScroll{position:relative;z-index:1}
+aside nav button.active.pilled,aside nav button.active.pilled:hover{background:transparent;border-color:transparent;box-shadow:none}
+aside nav button .navicon{transition:color .25s ease,background .25s ease,border-color .25s ease}
+@media(prefers-reduced-motion:reduce){.view.on,.moving .view.on .card,.moving .view.on .systile{animation:none!important}#navPill{transition:none}}
+
+/* ===== DVD and Blu-ray cases drawn from photos: two clips on the lid, the
+   disc in the middle of its ring ===== */
+.mvx-dvd .mx-in{background:var(--dvl) center/100% 100% no-repeat,repeating-radial-gradient(circle at 30% 20%,rgba(255,255,255,.012) 0 1px,transparent 1px 3px),linear-gradient(225deg,#303237,#17181b 75%)}
+.mvx-dvd .mx-tray{background:var(--dvt) center/100% 100% no-repeat,linear-gradient(135deg,#2b2d31,#141518)}
+.mvx-bd .mx-in{background:var(--dvl) center/100% 100% no-repeat,linear-gradient(225deg,#4a9fe8,#1160b8 75%)}
+.mvx-bd .mx-tray{background:var(--dvt) center/100% 100% no-repeat,linear-gradient(135deg,#3f94e0,#1259ab)}
+.mvx-bd .mx-tray::after{display:none}
+.mx-disc{left:6cqw;top:31cqw}
+/* ===== the cassette ===== */
+.mx-tape{background:var(--tape) center/100% 100% no-repeat;border-radius:1.6cqw}
+.tp-label{position:absolute;left:28.4%;top:30.2%;width:43.6%;height:39.6%;overflow:hidden;border-radius:.6cqw;background:#e9e7e0;box-shadow:0 0 0 .2cqw rgba(0,0,0,.5)}
+.mvx .tp-label img,.card:hover .mvx .tp-label img{position:absolute;inset:0;width:100%;height:62%;object-fit:cover;object-position:50% 25%;transform:none;border-radius:0}
+.tp-label b{position:absolute;left:4%;right:4%;top:64%;bottom:12%;display:grid;place-items:center;text-align:center;color:#17181b;font-weight:800;font-size:3.6cqw;line-height:1.1;overflow:hidden}
+.tp-label i{position:absolute;left:0;right:0;bottom:2.5%;text-align:center;font:italic 800 3cqw/1 Arial,sans-serif;color:#5b5e66}
+/* ===== the cardboard sleeve: open at the side, the tape slides out ===== */
+.mvx-sl{--T:19cqw;--H:150cqw}
+.sl,.sl>*,.sl-tape>*{position:absolute;box-sizing:border-box}
+.sl{inset:0;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+.sl-front{inset:0;overflow:hidden;border-radius:.8cqw;background:#17181c;box-shadow:0 3cqw 7cqw rgba(0,0,0,.42)}
+.sl-front .mx-ins{inset:0}
+.sl-front::before{content:"";position:absolute;z-index:2;right:-6.5cqw;top:50%;width:13cqw;height:15cqw;margin-top:-7.5cqw;border-radius:50%;background:radial-gradient(circle at 30% 50%,#26272b,#0c0d0f 70%);box-shadow:inset .7cqw 0 1cqw rgba(0,0,0,.9),0 0 0 .35cqw rgba(244,240,230,.75)}
+.sl-front::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 .3cqw rgba(255,255,255,.2),inset 1cqw 0 1.2cqw -.6cqw rgba(255,255,255,.28)}
+.sl-back{inset:0;transform:translateZ(calc(var(--T)*-1));background:#cfcabd}
+.sl-in{inset:1cqw 0 1cqw 1cqw;transform:translateZ(calc(var(--T)*-1 + .6cqw));background:linear-gradient(90deg,#1a1917,#6d685c)}
+.sl-top,.sl-bot{left:0;width:100%;height:var(--T);overflow:hidden;background:#26272c}
+.sl-top{top:0;transform-origin:0 0;transform:rotateX(-90deg)}
+.sl-bot{bottom:0;transform-origin:0 100%;transform:rotateX(90deg)}
+.sl-ink{position:absolute;inset:0;overflow:hidden}
+.sl-ink img,.card:hover .poster .sl-ink img{position:absolute;inset:-30%;width:160%;height:160%;object-fit:cover;filter:blur(6px) brightness(.72) saturate(1.15);transform:none}
+.sl-tape{left:18cqw;top:2.4cqw;width:80cqw;height:145.2cqw;transform-style:preserve-3d;transform:translateZ(calc(var(--T)*-.06));transition:transform .75s cubic-bezier(.3,.7,.2,1)}
+.tp-face{inset:0;border-radius:1.2cqw;background:var(--tape) center/100% 100% no-repeat}
+.tp-side{left:100%;top:0;width:calc(var(--T)*.86);height:100%;transform-origin:0 0;transform:rotateY(90deg);background:linear-gradient(90deg,rgba(255,255,255,.12),transparent 10%,transparent 88%,rgba(0,0,0,.5)),linear-gradient(transparent 0 24%,rgba(0,0,0,.55) 24% 24.6%,rgba(238,236,228,.92) 24.6% 75.4%,rgba(0,0,0,.55) 75.4% 76%,transparent 76%) 50% 0/56% 100% no-repeat,repeating-linear-gradient(180deg,#26272a 0 .5cqw,#17181a .5cqw 1cqw)}
+.tp-top{left:0;top:0;width:100%;height:calc(var(--T)*.86);transform-origin:0 0;transform:rotateX(-90deg);background:linear-gradient(#35373c,#1b1c1f)}
+/* shut: only the printed front is drawn */
+.sl>:not(.sl-front),.sl-tape>*{visibility:hidden;transition:visibility 0s .75s,transform .6s cubic-bezier(.35,.1,.2,1)}
+:is(.card,.detail-poster):hover .sl>*,:is(.card,.detail-poster):hover .sl-tape>*{visibility:visible;transition-delay:0s}
+:is(.card,.detail-poster):hover .mvx-sl .sl{transform:translateX(calc(var(--sh,0px) - 8cqw)) rotateX(-8deg) rotateY(-27deg) scale(.92)}
+:is(.card,.detail-poster):hover .mvx-sl .sl-tape{transform:translate3d(58cqw,0,calc(var(--T)*-.06));transition-delay:.22s}
+.card:hover .mvx-sl>.playov{translate:var(--sh,0px)}
+@media(prefers-reduced-motion:reduce){.sl,.sl *{transition:none!important}}
+
+/* ===== NES Game Pak from photos ===== */
+.poster .cp-nes .cp-body,.cp-nes .cp-body{background:var(--nes) center/100% 100% no-repeat}
+.cp-nes:is(.cc,.cc-clear) .cp-body{background-blend-mode:normal}
+/* ===== cartridges have a real thickness ===== */
+.n6-tray>.n6-cart{transform-style:preserve-3d;--dp:14%;--sd:#5f5f63;--sd2:#3c3c40}
+.n6-cart .cp-shell,.card:hover .n6-cart .cp-shell{filter:none}
+.n6-cart::before{content:"";position:absolute;left:calc(100% - .5cqw);top:1.2%;height:97.6%;width:calc(var(--cw,60cqw)*.14);width:var(--dp);transform-origin:0 0;transform:rotateY(90deg);border-radius:1px;background:linear-gradient(90deg,rgba(255,255,255,.22),transparent 12%,transparent 46%,rgba(0,0,0,.5) 48%,rgba(255,255,255,.14) 52%,transparent 56%,rgba(0,0,0,.35)),linear-gradient(var(--sd),var(--sd2))}
+.n6-cart::after{content:"";position:absolute;left:1%;top:.4%;width:98%;height:calc(100cqw*.14);transform-origin:0 0;transform:rotateX(-90deg);background:linear-gradient(rgba(255,255,255,.2),transparent 14%,rgba(0,0,0,.35) 48%,rgba(255,255,255,.12) 52%,transparent),linear-gradient(90deg,var(--sd2),var(--sd))}
+.n6-cart.cp-nes{--sd:#8a8a8e;--sd2:#66666a}.n6-cart.cp-nes::before{height:80.2%}
+.n6-cart.cp-snes{--sd:#b3b2ba;--sd2:#8d8c95;--dp:14.6%}.n6-cart.cp-snes::before{top:4%;height:95%}.n6-cart.cp-snes::after{left:16.5%;width:67%}
+.n6-cart:is(.cp-gb,.cp-gbc){--sd:#9a99a1;--sd2:#77767e;--dp:12%}.n6-cart:is(.cp-gb,.cp-gbc)::before{top:4.2%;height:94.6%}
+.n6-cart:is(.cp-gb,.cp-gbc).cc{--sd:#2c2d31;--sd2:#17181a}.n6-cart:is(.cp-gb,.cp-gbc).cc-clear{--sd:rgba(170,182,200,.5);--sd2:rgba(110,122,142,.5)}
+.n6-cart.cp-gba{--sd:#55566a;--sd2:#36374a;--dp:10%}
+.n6-cart.cp-gg{--sd:#2a2b2f;--sd2:#111214}
+.cp-n64 .n6-cart{--sd:#a7a9ae;--sd2:#7b7d83;--dp:15%}.cp-n64 .n6-cart::before{top:17%;height:82%}.cp-n64 .n6-cart::after{display:none}
+.cp-n64.cc .n6-cart,.n6-cart.cc:not(.cp-gb):not(.cp-gbc){--sd:color-mix(in srgb,var(--shell,#777) 82%,#fff);--sd2:color-mix(in srgb,var(--shell,#555) 70%,#000)}
+/* ===== closing, one thing after another: the cartridge settles in its tray,
+   the tray goes in, and only then does the box shut ===== */
+.n6{transition:transform .42s cubic-bezier(.4,.1,.3,1) .56s}
+.n6>.n6-tray{transition:transform .4s cubic-bezier(.5,0,.5,1) .22s,visibility 0s 1.06s}
+.n6-tray>.n6-cart{transition:transform .26s cubic-bezier(.4,0,.3,1),visibility 0s 1.06s}
+.n6>.n6-end,.n6>.n6-dust,.n6-end>b{transition:transform .32s ease .56s,visibility 0s 1.06s}
+.n6>:is(.n6-back,.n6-bot,.n6-top,.n6-left,.n6-side),.n6-end .n6-ink,.n6-end .n6-ink *,.n6-tray>i,.n6-dust>i,.n6-cart::before,.n6-cart::after{transition:visibility 0s 1.06s}
+.n6-tray :is(.cp-shell,.cp-body,.cp-label),.n6-tray .cp-label *,.n6>:is(.n6-top,.n6-left,.n6-side) *{transition:visibility 0s 1.06s!important}
+.card:hover .n6-tray :is(.cp-shell,.cp-body,.cp-label),.card:hover .n6-tray .cp-label *,.card:hover .n6>:is(.n6-top,.n6-left,.n6-side) *{transition:visibility 0s!important}
+.n6-cart::before,.n6-cart::after{visibility:hidden}
+.card:hover .n6-cart::before,.card:hover .n6-cart::after{visibility:visible;transition-delay:0s}
+.card:hover .n6{transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+.card:hover .n6>.n6-tray{transition:transform .6s cubic-bezier(.35,.1,.2,1) .52s,visibility 0s}
+.card:hover .n6-tray>.n6-cart{transition:transform .45s cubic-bezier(.3,1.35,.45,1) 1s,visibility 0s}
+.card:hover .n6>.n6-end,.card:hover .n6-end>b{transition:transform .35s ease .18s,visibility 0s}
+.card:hover .n6>.n6-dust{transition:transform .35s ease .34s,visibility 0s}
+/* flat boxes: down into the box first, then the box grows back */
+.n64-flap,.n64-front{transition:transform .34s cubic-bezier(.4,.1,.3,1) .3s}
+.n64-cart{transition:transform .32s cubic-bezier(.5,0,.6,1),opacity .04s linear .3s}
+.card:hover .n64-flap,.card:hover .n64-front{transition:transform .45s cubic-bezier(.22,.8,.28,1)}
+/* cases: the disc is back on its hub before the lid comes over */
+.jc .jd,.mvx .cs-case>.mx-disc{transition:visibility 0s .95s,transform .3s cubic-bezier(.4,0,.3,1)}
+.jc .jc-lid,.jc .cs-sp,.jc .cs-sp>.jc-lid,.jc .jc-case,.mvx .cs-case,.mvx .cs-sp,.mvx .cs-sp>.mx-lid{transition:transform .6s cubic-bezier(.4,.1,.3,1) .2s}
+.card:hover .jc :is(.jc-lid,.cs-sp,.jc-case),:is(.card,.detail-poster):hover .mvx :is(.cs-case,.cs-sp),:is(.card,.detail-poster):hover .mvx .cs-sp>.mx-lid{transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+.jc .cs-side,.card:hover .jc .cs-side{transition:none}
+.jc .jw-tray,.jc .cs-spine,.jc .cs-spin,.jc .cs-wall,.jc .jw-lid.inner,.mvx .cs-case>.mx-base,.mvx .cs-spine,.mvx .cs-spin,.mvx .cs-wall,.mvx .cs-case .mx-in{transition:visibility 0s .95s}
+/* tape: back into the sleeve, then the sleeve turns to the front */
+.sl{transition:transform .42s cubic-bezier(.4,.1,.3,1) .46s}
+.sl>.sl-tape{transition:transform .48s cubic-bezier(.5,0,.4,1),visibility 0s .96s}
+.sl>:not(.sl-front):not(.sl-tape),.sl-tape>*{transition:visibility 0s .96s}
+:is(.card,.detail-poster):hover .sl{transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+:is(.card,.detail-poster):hover .sl>.sl-tape{transition:transform .75s cubic-bezier(.3,.7,.2,1) .22s,visibility 0s}
+.mvx-vhs .mx-lid{transition:transform .6s cubic-bezier(.4,.1,.3,1) .2s}:is(.card,.detail-poster):hover .mvx-vhs .mx-lid{transition:transform .6s cubic-bezier(.3,.7,.3,1)}
+.mvx-vhs .mx-tape{transition:transform .28s ease}
+@media(prefers-reduced-motion:reduce){.n6,.n6 *,.n64-flap,.n64-front,.n64-cart,.sl,.sl *,.jc *,.mvx *{transition:none!important}}
+
+/* ===== Music: Dawn FM as a page of the app ===== */
+body::before{transition:opacity .45s ease}
+html.dawn-on body::before{opacity:0}
+.dawn-host.flex{border:0;border-radius:0;background:var(--bg);margin-top:10px;overflow:visible}
+.mtabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 4px}
+.mtabs button{border:1px solid transparent;background:transparent;color:var(--muted);font:inherit;font-size:15px;font-weight:650;padding:9px 16px;border-radius:99px;cursor:pointer;transition:background .25s var(--ease),color .2s ease,border-color .25s ease}
+.mtabs button:hover{color:var(--text);background:color-mix(in srgb,var(--text) 8%,transparent)}
+.mtabs button.on{background:var(--accent);color:var(--onaccent)}
+.mtabs button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.mtabs [data-mtab]{margin-left:auto}
+#musicNow{display:none;margin-left:auto;align-items:center;gap:4px;min-width:0;max-width:340px;padding:4px 8px 4px 4px;border-radius:14px;background:color-mix(in srgb,var(--text) 7%,transparent);animation:pgSame .3s}
+#musicNow.on{display:flex}
+#musicNow button{border:0;background:none;color:var(--text);font:inherit;font-size:16px;min-width:32px;height:36px;border-radius:10px;cursor:pointer}
+#musicNow button:hover{background:color-mix(in srgb,var(--text) 10%,transparent)}
+#musicNow [data-m="open"]{display:flex;align-items:center;gap:10px;min-width:0;height:auto;padding:0 6px 0 0;text-align:left}
+#musicNow img{width:36px;height:36px;border-radius:9px;object-fit:cover;flex:none}
+#musicNow span{min-width:0;display:grid}#musicNow b,#musicNow i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-style:normal}#musicNow i{color:var(--muted);font-size:12.5px}
+@media(max-width:1000px){#musicNow span{display:none}}
+
+/* ===== Themes: each one's own color, all the way through ===== */
+html[data-theme=dreamcast]{--bg:#eceae6;--bg2:#f6f5f2;--panel:#ffffff;--card:#ffffff;--line:#d9d4cc;--text:#1c1a18;--muted:#625c55;--accent:#c44a0c;--accent2:#8f9aa8;--onaccent:#fff;--guide:#f3f0eb;--guide-now:#f6dccb;--glow1:rgba(240,130,60,.30);--glow2:rgba(130,170,214,.28)}
+html[data-theme=playstation]{--bg:#0f1218;--bg2:#161b25;--panel:#1d2431;--card:#242c3b;--line:#3a4560;--text:#eef1f7;--muted:#a9b3c6;--accent:#6f95d8;--accent2:#5a6478;--onaccent:#08101f;--guide:#242c3b;--guide-now:#374668}
+html[data-theme=gamecube]{--bg:#110d22;--bg2:#1a1433;--panel:#241c46;--card:#2c2355;--line:#453a7c;--text:#f3f0ff;--muted:#b9aee0;--accent:#8f7df0;--accent2:#5a48b8;--onaccent:#0f0a22;--guide:#2c2355;--guide-now:#453a7c}
+:root{--tint:var(--accent);--tintfg:var(--text);--navhi:linear-gradient(90deg,color-mix(in srgb,var(--tint) 34%,transparent),color-mix(in srgb,var(--tint) 13%,transparent));--tintline:color-mix(in srgb,var(--tint) 62%,transparent)}
+html[data-theme=graphite]{--tint:#7f9fd0}
+html[data-theme=light]{--tint:#4f74b8}
+aside nav button.active:not(.pilled),#sideSettings.active{border-color:color-mix(in srgb,var(--tint) 42%,transparent);box-shadow:inset 0 1px 0 var(--g-hi),0 6px 20px color-mix(in srgb,var(--tint) 22%,transparent)}
+nav button.active .count{background:color-mix(in srgb,var(--tint) 24%,transparent);border-color:transparent;color:var(--text)}
+nav button:hover .navicon{border-color:var(--tintline)}
+.card:hover .poster:not(.cartpak){border-color:var(--tintline)}
+.card::after{content:"";position:absolute;z-index:-1;left:-5%;right:-5%;top:-3%;height:80%;border-radius:40px;background:var(--tint);opacity:0;filter:blur(34px);transition:opacity .35s ease;pointer-events:none}
+.card{position:relative;isolation:isolate}
+.card:hover::after,.card:focus-visible::after{opacity:.5}
+html:is([data-theme=light],[data-theme=dreamcast]) .card:hover::after{opacity:.34}
+.systile:hover{border-color:var(--tintline)!important;box-shadow:0 14px 40px color-mix(in srgb,var(--tint) 26%,transparent)!important}
+.searchwrap:focus-within{border-color:var(--tintline);box-shadow:0 0 0 3px color-mix(in srgb,var(--tint) 20%,transparent)}
+::selection{background:color-mix(in srgb,var(--tint) 46%,transparent)}
+.setcard label.setcheck{text-transform:none;letter-spacing:0;font-weight:500;color:var(--text);display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14.5px;cursor:pointer}.setcheck input{width:18px;height:18px;accent-color:var(--tint)}
+.themes button{font-size:14px;padding:10px 12px;gap:10px}
+.themes h3{grid-column:1/-1;margin:12px 0 2px;font-size:14.5px}
+html{accent-color:var(--tint);scrollbar-color:color-mix(in srgb,var(--tint) 46%,transparent) transparent}
+/* the moving background */
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;transition:opacity .45s ease;animation:pgSame .9s ease}
+html.scene-on body::before,html.dawn-on #scene{opacity:0}
+/* Settings: no text showing through between the search bar and the tabs */
+.settabs::before{content:"";position:absolute;left:-26px;width:100vw;bottom:100%;height:90px;z-index:-1;pointer-events:none;background:var(--bg);animation:pgSame linear both;animation-timeline:scroll(root);animation-range:0 90px}
+/* the art of what you point at, behind the page */
+#artback{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .7s ease}
+#artback.on{opacity:1}
+#artback i{position:absolute;inset:-4%;background:center/100% 100% no-repeat;opacity:0;transition:opacity .6s ease}
+#artback i.on{opacity:.46}
+#artback::after{content:"";position:absolute;inset:0;background:radial-gradient(90% 80% at 62% 40%,transparent,color-mix(in srgb,var(--bg) 78%,transparent))}
+html:is([data-theme=light],[data-theme=dreamcast]) #artback i.on{opacity:.34}
+html.art-on #scene{opacity:.35}
+html.dawn-on #artback{opacity:0}
 </style>
 <aside>
   <div class="logo">Flex <span>Media</span><small>Movies · Shows · Games</small></div>
@@ -8042,7 +8340,9 @@ body{--subk:1}body[data-subsize="small"]{--subk:.8}body[data-subsize="large"]{--
 const THEME_LIST=[["graphite","Graphite","#3a3b42"],["midnight","Midnight Blue","#2b4c9b"],
 ["crimson","Crimson Red","#e5324d"],["emerald","Emerald","#22c97c"],["dragon","Dragon Orange","#ff8a1e"],
 ["teal","Teal","#17b8c4"],["ocean","Ocean","#38b6e3"],["forest","Forest","#7ac74f"],
-["sunset","Sunset","#ff7847"],["monochrome","Monochrome","#e8e8e8"],["light","Light Gray","#d8dae0"]];
+["sunset","Sunset","#ff7847"],["monochrome","Monochrome","#e8e8e8"],["light","Light Gray","#d8dae0"],
+["dreamcast","Dreamcast","#e2571a"],["playstation","PlayStation","#6f95d8"],["gamecube","GameCube","#7b68d9"]];
+const CONSOLE_THEMES=["dreamcast","playstation","gamecube"];
 const ICONS={
  archive:'<span class="navicon archive"><svg width="30" height="30" style="color:#eef1f6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><g fill="currentColor"><path d="M216 96v96a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V96Z" opacity=".2"/><path d="M224 48H32a16 16 0 0 0-16 16v24a16 16 0 0 0 16 16v88a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16v-88a16 16 0 0 0 16-16V64a16 16 0 0 0-16-16m-16 144H48v-88h160Zm16-104H32V64h192zM96 136a8 8 0 0 1 8-8h48a8 8 0 0 1 0 16h-48a8 8 0 0 1-8-8"/></g></svg></span>',
  music:'<span class="navicon music"><svg width="30" height="30" style="color:#eef1f6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><g fill="currentColor"><path d="M128 184a40 40 0 1 1-40-40a40 40 0 0 1 40 40" opacity=".2"/><path d="m210.3 56.34l-80-24A8 8 0 0 0 120 40v108.26A48 48 0 1 0 136 184V98.75l69.7 20.91A8 8 0 0 0 216 112V64a8 8 0 0 0-5.7-7.66M88 216a32 32 0 1 1 32-32a32 32 0 0 1-32 32m112-114.75l-64-19.2v-31.3L200 70Z"/></g></svg></span>',
@@ -8065,6 +8365,8 @@ const SORTS=[["added-desc","Recently added"],["title","Title A to Z"],["year-des
 let LIB={movies:[],shows:[],games:[],music:[],music_videos:[],audiobooks:[],podcasts:[],books:[],gallery:[],verticals:[]}, view="home", sort="title", letter="", shown=160, detailItem=null, detailSeason=null;
 let libFilter=null, filtersOpen=false, lastRealPosters=-1, gameSearch="";
 let gamesFlat=false;
+let vidAll=false;            // TV shows and movies on one page
+const isVid=v=>v==="movies"||v==="shows";
 let gameTileSize=176,tileSaveT=null;
 function applyTileSize(px,save){
   gameTileSize=Math.max(110,Math.min(300,Math.round(+px)||176));
@@ -8103,11 +8405,179 @@ const TF_TOKEN="__TF_TOKEN__";async function post(path,body){const r=await fetch
 function setTheme(name,save=true){
   if(!THEME_LIST.some(t=>t[0]===name))name="graphite";
   document.documentElement.dataset.theme=name;
+  document.querySelectorAll("#nav .pilled").forEach(b=>b.classList.remove("pilled"));
+  requestAnimationFrame(()=>{if($("navScroll"))navPill(true)});
   localStorage.setItem("tf-theme",name);
   document.querySelectorAll("#themes button").forEach(b=>b.classList.toggle("active",b.dataset.theme===name));
   if(save)post("/api/config",{theme:name}).catch(()=>{});
   if(typeof applyCustomColors==="function")applyCustomColors();
+  sceneStart();
 }
+// ---- the moving background: one small canvas behind everything, drawn softly
+// and slowly, and stopped whenever something else needs the graphics card.
+var scene=null,sceneTimer=0;
+function sceneOn(){return localStorage.getItem("tf-bgmove")!=="0"}
+function sceneBusy(){
+  if(document.hidden||!document.hasFocus()||document.documentElement.classList.contains("dawn-on"))return true;
+  for(const v of document.querySelectorAll("video"))if(!v.paused&&v.readyState>2&&v.offsetWidth>420)return true;
+  return false;
+}
+const SCENES={ // haze colors, what drifts, its colors, how many
+  graphite:[["92,128,176","58,112,124"],"dust",["190,208,235"],34],
+  midnight:[["60,104,220","40,60,160"],"stars",["214,226,255","150,184,255"],90],
+  crimson:[["190,34,60","110,20,50"],"embers",["255,96,84","255,160,120"],40],
+  emerald:[["24,150,94","16,96,110"],"aurora",["34,201,124","60,220,190"],3],
+  dragon:[["224,112,20","140,54,8"],"sparks",["255,190,70","255,130,30"],44],
+  teal:[["20,150,162","10,90,120"],"bubbles",["150,236,244"],26],
+  ocean:[["40,150,200","16,80,140"],"waves",["56,182,227","30,120,180"],3],
+  forest:[["70,130,50","30,84,50"],"fireflies",["206,255,120","255,232,130"],26],
+  sunset:[["230,96,50","150,40,90"],"sun",["255,150,80"],1],
+  monochrome:[["150,150,150","90,90,90"],"dust",["255,255,255"],34],
+  light:[["120,158,210","120,190,196"],"motes",["96,130,190","90,170,180"],12],
+  dreamcast:[["240,130,60","130,170,214"],"swirl",["226,87,26"],3],
+  playstation:[["70,104,178","96,104,122"],"shapes",["122,196,170","232,120,130","130,165,232","222,150,200"],20],
+  gamecube:[["104,84,214","60,44,150"],"cubes",["138,120,240"],11]};
+function sceneStart(){
+  clearTimeout(sceneTimer);
+  const name=document.documentElement.dataset.theme,def=SCENES[name];
+  let c=$("scene");
+  if(!sceneOn()||!def){if(c)c.remove();scene=null;document.documentElement.classList.remove("scene-on");return}
+  if(!c){c=document.createElement("canvas");c.id="scene";c.setAttribute("aria-hidden","true");document.body.prepend(c)}
+  document.documentElement.classList.add("scene-on");
+  const R=Math.random;
+  scene={c,g:c.getContext("2d"),name,def,t:R()*40,last:0,n:0,p:Array.from({length:def[3]},(_,i)=>({i,x:R(),y:R(),z:.35+R()*.65,s:R()*6.28,v:.6+R()*.8,k:i%def[2].length}))};
+  sceneDraw(0);
+  if(!matchMedia("(prefers-reduced-motion:reduce)").matches)sceneTick();
+}
+function sceneTick(){
+  clearTimeout(sceneTimer);if(!scene)return;
+  if(sceneBusy()){scene.last=0;sceneTimer=setTimeout(sceneTick,700);return}
+  requestAnimationFrame(now=>{if(!scene)return;const dt=scene.last?Math.min(.1,(now-scene.last)/1000):0;scene.last=now;sceneDraw(dt);sceneTimer=setTimeout(sceneTick,30)});
+}
+function sceneDraw(dt){
+  const S=scene,{c,g,def,p}=S,k=.6,W=Math.round(innerWidth*k),H=Math.round(innerHeight*k);
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+  S.t+=dt;S.n++;const t=S.t,kind=def[1],col=def[2],u=Math.min(W,H)/100,pale=S.name==="light"||S.name==="dreamcast";
+  g.clearRect(0,0,W,H);
+  const haze=(x,y,r,rgb,a)=>{const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,`rgba(${rgb},${a})`);q.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)};
+  const A=pale?.34:.30;
+  haze(W*(.84+.10*Math.sin(t*.11)),H*(-.02+.10*Math.cos(t*.09)),W*.62,def[0][0],A);
+  haze(W*(.02+.09*Math.cos(t*.08)),H*(.36+.14*Math.sin(t*.10)),W*.52,def[0][1],A);
+  haze(W*(.60+.14*Math.sin(t*.07+2)),H*(1.10+.06*Math.cos(t*.12)),W*.56,def[0][0],A*.8);
+  const dot=(x,y,r,rgb,a)=>{g.fillStyle=`rgba(${rgb},${a})`;g.beginPath();g.arc(x,y,r,0,6.2832);g.fill()};
+  const glow=(x,y,r,rgb,a)=>{const q=g.createRadialGradient(x,y,0,x,y,r*4);q.addColorStop(0,`rgba(${rgb},${a})`);q.addColorStop(.25,`rgba(${rgb},${a*.35})`);q.addColorStop(1,`rgba(${rgb},0)`);g.fillStyle=q;g.fillRect(x-r*4,y-r*4,r*8,r*8)};
+  const wrap=v=>((v%1)+1)%1;
+  if(kind==="aurora"){
+    for(const o of p){g.beginPath();const y0=H*(.16+.15*o.i);for(let x=0;x<=W;x+=W/40)g.lineTo(x,y0+Math.sin(x/W*5+t*.22*o.v+o.s)*H*.07+Math.sin(x/W*11-t*.15+o.s)*H*.025);
+      for(let x=W;x>=0;x-=W/40)g.lineTo(x,y0+H*.34+Math.sin(x/W*4+t*.17+o.s)*H*.06);g.closePath();
+      const q=g.createLinearGradient(0,y0-H*.08,0,y0+H*.36);q.addColorStop(0,`rgba(${col[o.k]},0)`);q.addColorStop(.25,`rgba(${col[o.k]},.13)`);q.addColorStop(1,`rgba(${col[o.k]},0)`);g.fillStyle=q;g.fill()}
+  }else if(kind==="waves"){
+    for(const o of p){g.beginPath();g.moveTo(0,H);const y0=H*(.70+.10*o.i);for(let x=0;x<=W+1;x+=W/50)g.lineTo(x,y0+Math.sin(x/W*(6+o.i*2)+t*(.35+.12*o.i)*(o.i%2?-1:1)+o.s)*H*.028+Math.sin(x/W*13+t*.3+o.s)*H*.008);
+      g.lineTo(W,H);g.closePath();const q=g.createLinearGradient(0,y0-H*.04,0,H);q.addColorStop(0,`rgba(${col[o.k]},.17)`);q.addColorStop(1,`rgba(${col[o.k]},.03)`);g.fillStyle=q;g.fill()}
+  }else if(kind==="sun"){
+    const x=W*.72,y=H*(.80+.02*Math.sin(t*.12)),r=H*.27,q=g.createLinearGradient(0,y-r,0,y+r);q.addColorStop(0,"rgba(255,190,90,.34)");q.addColorStop(1,"rgba(235,60,90,.10)");
+    haze(x,y,r*2.4,col[0],.20);g.save();g.beginPath();g.arc(x,y,r,0,6.2832);g.clip();g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2);g.globalCompositeOperation="destination-out";g.fillStyle="rgba(0,0,0,.75)";
+    for(let i=0;i<7;i++){const f=(i+wrap(t*.05))/7;g.fillRect(x-r,y-r*.1+f*r*1.1,r*2,1+f*u*2.4)}g.restore();
+  }else if(kind==="swirl"){
+    const spiral=(x,y,r,rot,a)=>{const N=150,turn=2.35*6.2832,pts=s=>{for(let i=0;i<=N;i++){const j=s>0?i:N-i,f=j/N,an=rot+f*turn,rad=r*Math.pow(f,.92),w=r*.075*Math.sin(Math.min(1,f*1.25)*Math.PI*.62)*(f>.86?(1-f)/.14:1);g.lineTo(x+Math.cos(an)*(rad+s*w),y+Math.sin(an)*(rad+s*w))}};
+      g.beginPath();pts(1);pts(-1);g.closePath();g.fillStyle=`rgba(${col[0]},${a})`;g.fill()};
+    spiral(W*.80,H*.56,H*.46,-t*.16,.20);spiral(W*.30,H*.92,H*.20,-t*.22+2,.11);spiral(W*.40,H*.14,H*.12,-t*.26+4,.09);
+  }else if(kind==="shapes"){
+    g.lineJoin="round";for(const o of p){const x=wrap(o.x+Math.sin(t*.05*o.v+o.s)*.04)*W,y=(wrap(o.y-t*.012*o.v)*1.24-.12)*H,r=u*(2.2+3.6*o.z),a=.10+.17*o.z;
+      g.save();g.translate(x,y);g.rotate(Math.sin(t*.16*o.v+o.s)*.5);g.strokeStyle=`rgba(${col[o.k]},${a})`;g.lineWidth=Math.max(1.2,r*.17);g.beginPath();
+      if(o.k===0){g.moveTo(0,-r);g.lineTo(r*.9,r*.62);g.lineTo(-r*.9,r*.62);g.closePath()}else if(o.k===1)g.arc(0,0,r*.86,0,6.2832);
+      else if(o.k===2){g.moveTo(-r*.72,-r*.72);g.lineTo(r*.72,r*.72);g.moveTo(r*.72,-r*.72);g.lineTo(-r*.72,r*.72)}else g.rect(-r*.76,-r*.76,r*1.52,r*1.52);
+      g.stroke();g.restore()}
+  }else if(kind==="cubes"){
+    const F=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
+    for(const o of p){const x=wrap(o.x+Math.sin(t*.04+o.s)*.03)*W,y=(wrap(o.y-t*.010*o.v)*1.3-.15)*H,r=u*(2.4+5.2*o.z),a=t*.22*o.v+o.s,b=t*.15*o.v+o.s*2,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+      const v=[];for(let i=0;i<8;i++){const X=i&1?1:-1,Y=i&2?1:-1,Z=i&4?1:-1,x1=X*ca+Z*sa,z1=Z*ca-X*sa;v.push([x1,Y*cb-z1*sb,z1*cb+Y*sb])}
+      for(const f of F){const m=f.map(i=>v[i]),nx=(m[0][0]+m[2][0])/2,ny=(m[0][1]+m[2][1])/2,nz=(m[0][2]+m[2][2])/2;if(nz<=0)continue;
+        const lit=Math.max(0,(-ny*.7-nx*.35+nz*.55)),l=.45+.55*lit;g.beginPath();for(const q of m)g.lineTo(x+q[0]*r,y+q[1]*r);g.closePath();
+        g.fillStyle=`rgba(${Math.round(138*l)},${Math.round(120*l)},${Math.round(246*l)},${.13+.20*o.z*l})`;g.fill();g.strokeStyle=`rgba(190,178,255,${.10+.12*o.z})`;g.lineWidth=1;g.stroke()}}
+  }else for(const o of p){
+    const rgb=col[o.k];let x=o.x,y=o.y;
+    if(kind==="stars"){x=wrap(o.x+t*.0012*o.v);dot(x*W,y*H*.96,u*(.10+.17*o.z),rgb,(.25+.55*o.z)*(.55+.45*Math.sin(t*(.6+o.v)+o.s)))}
+    else if(kind==="embers"||kind==="sparks"){const up=kind==="sparks"?.075:.035;y=1.06-wrap(o.y+t*up*o.v)*1.12;x=o.x+Math.sin(t*.5*o.v+o.s)*.018;const a=Math.max(0,Math.min(1,y*1.5))*(.35+.4*o.z);
+      if(kind==="sparks"){g.strokeStyle=`rgba(${rgb},${a*.8})`;g.lineWidth=u*.16*o.z+.5;g.beginPath();g.moveTo(x*W,y*H);g.lineTo(x*W,y*H+u*(1.2+3*o.z));g.stroke()}glow(x*W,y*H,u*(.22+.3*o.z),rgb,a)}
+    else if(kind==="bubbles"){y=1.08-wrap(o.y+t*.022*o.v)*1.16;x=o.x+Math.sin(t*.5*o.v+o.s)*.012;const r=u*(.5+2*o.z*o.z);g.strokeStyle=`rgba(${rgb},${.14+.20*o.z})`;g.lineWidth=1;g.beginPath();g.arc(x*W,y*H,r,0,6.2832);g.stroke();dot(x*W-r*.35,y*H-r*.35,r*.16,rgb,.35)}
+    else if(kind==="fireflies"){x=wrap(o.x+Math.sin(t*.13*o.v+o.s)*.07);y=o.y+Math.cos(t*.17*o.v+o.s*2)*.06;glow(x*W,y*H,u*(.3+.28*o.z),rgb,Math.max(0,Math.sin(t*.8*o.v+o.s))*.75)}
+    else if(kind==="motes"){x=wrap(o.x+t*.004*o.v);y=o.y+Math.sin(t*.12*o.v+o.s)*.05;haze(x*W,y*H,u*(9+12*o.z),rgb,.10)}
+    else{x=wrap(o.x+t*.004*o.v+Math.sin(t*.2+o.s)*.01);y=wrap(o.y-t*.005*o.v);dot(x*W,y*H,u*(.10+.16*o.z),rgb,(.10+.26*o.z)*(.6+.4*Math.sin(t*.5*o.v+o.s)))}
+  }
+}
+// ---- the art of the cover you point at, soft and dim behind the page
+var abTimer=0,abAt=null,abTop=0;
+function artBackOn(){return localStorage.getItem("tf-artback")!=="0"}
+function abArt(card){
+  let best=null,area=0;
+  for(const i of card.querySelectorAll("img")){
+    if(!i.complete||i.naturalWidth<90||i.closest(".badge,.bmark,.cb-marq"))continue;
+    const a=i.naturalWidth*i.naturalHeight*(/\/(poster|gameart|boxfront|game-poster|posters)/.test(i.src)?4:1);if(a>area){area=a;best=i}}
+  return best&&(best.currentSrc||best.src);
+}
+function artBackHide(wait){
+  clearTimeout(abTimer);abTimer=setTimeout(()=>{abAt=null;const w=$("artback");if(w)w.classList.remove("on");document.documentElement.classList.remove("art-on")},wait);
+}
+function artBackShow(card){
+  clearTimeout(abTimer);
+  abTimer=setTimeout(()=>{
+    const src=card.isConnected&&abArt(card);if(!src||src===abAt)return;
+    let w=$("artback");if(!w){w=document.createElement("div");w.id="artback";w.setAttribute("aria-hidden","true");w.innerHTML="<i></i><i></i>";document.body.prepend(w)}
+    // small and already soft before it is stretched, so it costs the graphics card next to nothing
+    const im=new Image();im.onload=()=>{
+      const c=document.createElement("canvas");c.width=48;c.height=30;const x=c.getContext("2d"),k=Math.max(48/im.width,30/im.height);x.filter="blur(1.5px) saturate(1.35)";x.drawImage(im,(48-im.width*k)/2,(30-im.height*k)*.3,im.width*k,im.height*k);
+      let u;try{u=c.toDataURL("image/jpeg",.8)}catch(e){return}
+      abTop^=1;const a=w.children[abTop],b=w.children[abTop^1];a.style.backgroundImage=`url(${u})`;a.classList.add("on");b.classList.remove("on");w.classList.add("on");document.documentElement.classList.add("art-on");abAt=src};
+    im.src=src},abAt?90:200);
+}
+document.addEventListener("pointerover",e=>{
+  if(!artBackOn()||document.documentElement.classList.contains("dawn-on"))return;
+  const c=e.target.closest&&e.target.closest(".card");if(c)artBackShow(c);else if(abAt||abTimer)artBackHide(420);
+});
+document.addEventListener("focusin",e=>{const c=artBackOn()&&e.target.closest&&e.target.closest(".card");if(c&&e.target.matches(":focus-visible"))artBackShow(c)});
+document.addEventListener("pointerleave",()=>artBackHide(420));
+// ---- menu sounds, made here from plain tones: one little set per console theme
+var sndCtx=null,sndLast=0;
+function sndOn(){return localStorage.getItem("tf-menusound")!=="0"}
+function uiSound(what){
+  const th=document.documentElement.dataset.theme;
+  if(!CONSOLE_THEMES.includes(th)||!sndOn())return;
+  for(const v of document.querySelectorAll("video,audio"))if(!v.paused&&!v.muted&&v.volume>0)return;
+  const now=performance.now();if(now-sndLast<(what==="move"?70:40))return;
+  try{
+    if(!sndCtx){if(what==="move")return;sndCtx=new (window.AudioContext||window.webkitAudioContext)()}
+    if(sndCtx.state==="suspended")sndCtx.resume();
+  }catch(e){return}
+  sndLast=now;const c=sndCtx,t0=c.currentTime+.005;
+  // f: pitch, to: where it slides, at/len: seconds, v: loudness
+  const tone=(type,f,to,at,len,v,lp)=>{const o=c.createOscillator(),g=c.createGain();let out=g;o.type=type;o.frequency.setValueAtTime(f,t0+at);if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t0+at+len*.7);
+    g.gain.setValueAtTime(.0001,t0+at);g.gain.exponentialRampToValueAtTime(v,t0+at+.008);g.gain.exponentialRampToValueAtTime(.0001,t0+at+len);
+    if(lp){const q=c.createBiquadFilter();q.type="lowpass";q.frequency.value=lp;g.connect(q);out=q}o.connect(g);out.connect(c.destination);o.start(t0+at);o.stop(t0+at+len+.02)};
+  if(th==="dreamcast"){ // a drop of water
+    if(what==="move")tone("sine",880,1050,0,.07,.022);
+    else if(what==="back"){tone("sine",990,560,0,.17,.07);tone("sine",660,400,.07,.2,.045)}
+    else{tone("sine",560,1120,0,.15,.08);tone("sine",1120,1320,.075,.28,.05);tone("triangle",2240,2240,.075,.16,.010)}
+  }else if(th==="playstation"){ // low and airy
+    if(what==="move")tone("triangle",520,520,0,.06,.026,1800);
+    else if(what==="back"){tone("triangle",392,330,0,.22,.07,1400);tone("sine",196,165,0,.28,.06)}
+    else{tone("triangle",392,392,0,.34,.05,2200);tone("triangle",587,587,.045,.36,.045,2600);tone("sine",196,196,0,.4,.055);tone("sine",1175,1175,.09,.42,.012)}
+  }else{ // small bouncy bells
+    if(what==="move")tone("triangle",1319,1319,0,.05,.020,5000);
+    else if(what==="back"){tone("triangle",988,988,0,.11,.05,4000);tone("triangle",659,659,.07,.18,.055,4000)}
+    else{tone("triangle",784,784,0,.10,.055,5000);tone("triangle",1047,1047,.055,.10,.05,5000);tone("triangle",1568,1568,.11,.26,.045,6000)}
+  }
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("button,.card,.systile,a,summary,label");if(!b||b.disabled)return;
+  if(b.matches("label")&&!b.querySelector("input[type=checkbox]")||b.closest("label")&&b.tagName!=="LABEL")return;
+  uiSound(/back|close/i.test((b.className&&b.className.baseVal===undefined?b.className:"")+" "+b.id+" "+(b.getAttribute("aria-label")||""))?"back":"open");
+},true);
+let sndOver=null;
+document.addEventListener("pointerover",e=>{
+  const b=e.target.closest&&e.target.closest("nav button,.sidefoot button,.settabs button,.mtabs button,.sortpills button,.systile");
+  if(b!==sndOver){sndOver=b;if(b)uiSound("move")}
+},true);
 
 function _lumOf(col){
   let r=0,g=0,b=0;const s=String(col||"").trim();
@@ -8277,6 +8747,54 @@ function dblCaseHTML(item){
 function photoCaseHTML(item,kind,bg,tag,frontSrc){
   return `<div class="poster mvcase mv-dvd"><div class="mv-inside" style="background:${bg}"><img class="mv-photoimg" loading="lazy" src="/casephoto/${kind}/${item.id}" alt="" onerror="this.remove()"><span class="mv-tag">${tag}</span></div><div class="mv-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div><img loading="lazy" src="${frontSrc||("/poster/"+item.id)}" alt="" onerror="this.remove()"><div class="playov"><span>▶</span></div></div></div>`;
 }
+// The plastic each cartridge came in where it was not the usual one. The N64
+// list is Micro-64's list of every coloured North American cartridge.
+const SHELL={gold:"#d9a62e",silver:"#c3c8d0",yellow:"#ffcf1a",red:"#d5202c",blue:"#2b57c4",green:"#3f9a45",black:"#33343a",pink:"#f7a3c4"};
+const SHELLS={
+ "Nintendo 64":[[/world is not enough|bass ?masters 2000|hydro thunder|madden nfl 2001|tony hawk'?s? pro skater$|wcw backstage/,"blue"],
+  [/all-star baseball 2001|supercross 2000|nba jam 2000|quarterback club 2001|rocket\b.*wheels|^spider-man/,"red"],
+  [/army men - (?:air combat|sarge'?s heroes 2)|global assault|rayman 2/,"green"],
+  [/donkey kong 64|earthworm jim 3d|tony hawk'?s? pro skater 2/,"yellow"],
+  [/majora|ocarina|pokemon stadium 2/,"gold"],
+  [/aidyn|armorines|batman beyond|battlezone|ecw.*hardcore|fighter.?s? destiny 2|madden nfl 2002|nuclear strike|lightspeed rescue|rally challenge|road rash|rugrats in paris|scooby|rainbow six|tony hawk'?s? pro skater 3|turok 2|turok 3|rage wars|no mercy|wrestlemania 2000/,"black"]],
+ "Game Boy":[[/^pokemon.*\bred\b/,"red"],[/^pokemon.*\bblue\b/,"blue"],[/^pokemon.*yellow|donkey kong land/,"yellow"]],
+ "Game Boy Color":[[/^pokemon.*yellow/,"yellow"],[/^pokemon.*\bgold\b/,"gold"],[/^pokemon.*silver/,"silver"]],
+ "Game Boy Advance":[[/^pokemon(?!.*pinball).*ruby/,"red"],[/^pokemon(?!.*pinball).*sapphire/,"blue"],[/^pokemon.*(?:emerald|leaf ?green)/,"green"],[/^pokemon.*fire ?red/,"red"]],
+ "Super Nintendo":[[/^doom$|maximum carnage/,"red"],[/^killer instinct$/,"black"]],
+ "Sega Genesis":[[/maximum carnage/,"red"]],
+ "Nintendo Entertainment System":[[/^legend of zelda|^zelda ii/,"gold"]]};
+function cartShell(item){
+  const t=String(item.title||"").toLowerCase().replace(/\u00e9/g,"e").replace(/\u2019/g,"'");
+  for(const [re,c] of SHELLS[item.system]||[])if(re.test(t))return {cls:" cc",css:`--shell:${SHELL[c]}`};
+  if(item.system==="Nintendo Entertainment System"&&/\(tengen\)/i.test(item.rom_stem||""))return {cls:" cc",css:`--shell:${SHELL.black}`};
+  if(item.system==="Game Boy Advance"&&!/classic nes series/.test(t))return {cls:" cc cc-dark",css:"--shell:#6a6b73"};
+  if(!/^Game Boy(?: Color)?$/.test(item.system))return {cls:"",css:""};
+  if(/pokemon.*crystal/.test(t))return {cls:" cc-clear",css:"--tint:112,132,226"};
+  if(/tilt.*tumble/.test(t))return {cls:" cc-clear",css:"--tint:250,140,180"};
+  const k=item.shell||(item.system==="Game Boy Color"?"clear":"gray");
+  return k==="black"?{cls:" cc",css:`--shell:${SHELL.black}`}:k==="clear"?{cls:" cc-clear",css:""}:{cls:"",css:""};
+}
+// NES, SNES and Game Boy boxes open the way they really did.
+const REAL_BOXES={gg:"tall",nes:"tall",snes:"",gb:"tall",gbc:"tall",gba:"tall"};
+function realBoxFit(img){
+  const b=img.closest(".n6b"),ar=img.naturalWidth/img.naturalHeight,car=+getComputedStyle(b).getPropertyValue("--car");
+  if(!ar||!car||Math.abs(ar/car-1)<.05)return;
+  if(ar<car)b.style.setProperty("--W",(100*ar/car).toFixed(1)+"cqw");
+  else b.style.setProperty("--H",(100/ar).toFixed(1)+"cqw");
+}
+function realBoxHTML(item,[slug,lo,hi]){
+  const art=()=>`<img loading="lazy" src="/n64front/${item.id}" alt="" onerror="this.remove()">`,sh=cartShell(item);
+  const ink=t=>`<div class="n6-ink">${art()}${t?`<span>${esc(item.title)}</span>`:""}</div>`;
+  return `<div class="poster cartpak n6b n6b-${slug} ${REAL_BOXES[slug]}"><div class="n6"><div class="n6-back"></div><div class="n6-bot"></div>`+
+    `<div class="n6-left">${ink()}</div><div class="n6-end">${ink(1)}<b></b></div>`+
+    `<div class="n6-tray"><i class="f"></i><i class="t"></i><i class="r"></i><div class="n6-cart cp-${slug}${sh.cls}" style="${sh.css}"><div class="cp-shell"><div class="cp-body"></div><div class="cp-label${item.label?" real":""}">`+
+    `<img loading="lazy" data-id="${item.id}" data-lo="${lo}" data-hi="${hi}" src="${item.label?"/labelart/":"/poster/"}${item.id}" alt="" onload="cartLabelFit(this)" onerror="cartLabelFail(this)">`+
+    `<span>${esc(item.title)}</span></div></div></div></div>`+
+    `<div class="n6-top">${ink()}</div><div class="n6-side">${ink()}</div><div class="n6-dust a"><i></i></div><div class="n6-dust b"><i></i></div>`+
+    `<div class="n6-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
+    `<img loading="lazy" src="/n64front/${item.id}" alt="" onload="realBoxFit(this)" onerror="this.remove()"></div></div>`+
+    `<div class="playov"><span>\u25b6</span></div></div>`;
+}
 function n64BoxFit(img){
   // Japanese N64 boxes are upright; keep their real shape.
   if(img.naturalWidth<img.naturalHeight)img.closest(".cp-n64").classList.add("tall");
@@ -8284,7 +8802,8 @@ function n64BoxFit(img){
 function n64BoxHTML(item){
   const art=()=>`<img loading="lazy" src="/n64front/${item.id}" alt="" onerror="this.remove()">`;
   const ink=t=>`<div class="n6-ink">${art()}${t?`<span>${esc(item.title)}</span>`:""}</div>`;
-  return `<div class="poster cartpak cp-n64"><div class="n6"><div class="n6-back"></div><div class="n6-bot"></div>`+
+  const sh=cartShell(item);
+  return `<div class="poster cartpak cp-n64${sh.cls}" style="${sh.css}"><div class="n6"><div class="n6-back"></div><div class="n6-bot"></div>`+
     `<div class="n6-left">${ink()}</div><div class="n6-end">${ink(1)}<b></b></div>`+
     `<div class="n6-tray"><i class="f"></i><i class="t"></i><i class="r"></i><div class="n6-cart"><div class="cp-body"></div><div class="cp-label${item.label?" real":""}">`+
     `<img loading="lazy" data-id="${item.id}" data-lo=".7" data-hi="1.3" src="${item.label?"/labelart/":"/poster/"}${item.id}" alt="" onload="cartLabelFit(this)" onerror="cartLabelFail(this)">`+
@@ -8297,11 +8816,13 @@ function n64BoxHTML(item){
 // Cartridge systems: photo slug + the proportions a real label scan has.
 // Anything outside that range is box art, shown whole beside the title.
 const CART_PAKS={"Nintendo Entertainment System":["nes",.3,.6],"Super Nintendo":["snes",1.6,3.2],
-  "Sega Genesis":["genesis",.8,1.6],"Game Boy":["gb",.8,1.3],"Game Boy Color":["gbc",.8,1.3],
+  "Game Boy":["gb",.8,1.3],"Game Boy Color":["gbc",.8,1.3],
   "Game Boy Advance":["gba",1.5,2.6],
-  "Nintendo DS":["ds",.8,1.1],"Nintendo 3DS":["n3ds",.85,1.2],"Sega Game Gear":["gg",.85,1.2],
+  "Sega Game Gear":["gg",.85,1.2],
   // drawn ones (4th value): see .drb/.dr in the styles
   "Sega Master System":["sms",1.05,2.79,1],"Sega 32X":["s32x",1.02,2.71,1],"Nintendo Virtual Boy":["vb",0.82,2.2,1],"Nintendo Famicom":["fc",1.16,3.1,1],"Nintendo 64DD":["dd",0.85,2.27,1],"Atari 2600":["a26",0.59,1.57,1],"Atari 5200":["a52",0.75,2.01,1],"Atari 7800":["a78",0.65,1.72,1],"Atari Jaguar":["jag",0.94,2.5,1],"Atari Lynx":["lynx",0.74,1.98,1],"NEC PC Engine":["hu",0.56,1.48,1],"NEC TurboGrafx-16":["hu",0.56,1.48,1],"NEC PC Engine SuperGrafx":["hu",0.56,1.48,1],"Bandai WonderSwan":["ws",0.87,2.32,1],"Bandai WonderSwan Color":["ws",0.87,2.32,1],"SNK Neo Geo Pocket":["ngp",0.69,1.85,1],"SNK Neo Geo Pocket Color":["ngp",0.69,1.85,1],"SNK Neo Geo AES":["aes",0.93,2.47,1],"ColecoVision":["cv",0.91,2.43,1],"Mattel Intellivision":["intv",0.81,2.15,1],"GCE Vectrex":["vec",0.7,1.86,1],"MSX":["msx",1.12,2.99,1],"MSX2":["msx",1.12,2.99,1],"Commodore Amiga":["fd",0.82,2.19,1],"ScummVM":["fd",0.82,2.19,1],"Commodore 64":["fd5",1.2,3.2,1],"Apple II":["fd5",1.2,3.2,1],"Nintendo Game & Watch":["gw",0.77,2.06,1]};
+// These came in plastic cases that open like a book, cartridge inside.
+const CASE_CARTS={"Sega Genesis":["genesis",.8,1.6],"Nintendo DS":["ds",.8,1.1],"Nintendo 3DS":["n3ds",.85,1.2]};
 const GENERIC_PAK=["gen",0.82,2.18,1];
 function cartLabelFit(img){
   const l=img.parentNode,ar=img.naturalWidth/img.naturalHeight;
@@ -8321,8 +8842,10 @@ function boxFit(img){
   else b.style.setProperty("--bh",(100/ar).toFixed(1));
 }
 function cartPakHTML(item,[slug,lo,hi,drawn]){
+  if(slug in REAL_BOXES)return realBoxHTML(item,[slug,lo,hi]);
+  const sh=cartShell(item);
   return `<div class="poster cartpak bx bx-${slug}${drawn?" drb":""}"><div class="n64-flap"></div>`+
-    `<div class="n64-cart cartpak cp-${slug}${drawn?" dr":""}"><div class="cp-shell"><div class="cp-body"></div><div class="cp-label${item.label?" real":""}">`+
+    `<div class="n64-cart cartpak cp-${slug}${drawn?" dr":""}${sh.cls}" style="${sh.css}"><div class="cp-shell"><div class="cp-body"></div><div class="cp-label${item.label?" real":""}">`+
     `<img loading="lazy" data-id="${item.id}" data-lo="${lo}" data-hi="${hi}" src="${item.label?"/labelart/":"/poster/"}${item.id}" alt="" onload="cartLabelFit(this)" onerror="cartLabelFail(this)">`+
     `<span>${esc(item.title)}</span></div></div></div>`+
     `<div class="n64-front"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
@@ -8350,39 +8873,127 @@ function caseMolds(){
     for(let i=0;i<n;i++)t+=`<rect x="${N(x-R*.024)}" y="${N(y-R*.125)}" width="${N(R*.048)}" height="${N(R*.085)}" rx="5" fill="url(#a)" stroke="#000" stroke-opacity=".35" stroke-width="2" transform="rotate(${i*360/n} ${N(x)} ${N(y)})"/>`;
     return t+`<circle cx="${N(x)}" cy="${N(y)}" r="${N(R*.05)}" fill="#000" fill-opacity=".5"/>`;
   };
-  // the raised ring around a disc, with four dips for your fingers
-  const well=(x,y,R)=>{
-    let t=`<circle cx="${N(x)}" cy="${N(y)}" r="${N(R*1.02)}" fill="#000" fill-opacity=".2"/>`+ring(x,y,R*1.055,R*.075,"#fff")
-      .replace('stroke="#fff"','stroke="#fff" stroke-opacity=".07"')+ring(x,y,R*1.095,6,"url(#a)")+ring(x,y,R*1.015,8,"url(#b)");
-    for(const a of [45,135,225,315])t+=`<ellipse cx="${N(x)}" cy="${N(y-R*1.05)}" rx="${N(R*.17)}" ry="${N(R*.06)}" fill="#000" fill-opacity=".34" stroke="url(#b)" stroke-width="5" transform="rotate(${a} ${N(x)} ${N(y)})"/>`;
-    return t+hub(x,y,R,8);
+  // The raised ring around a disc, drawn from photos of open cases. Some have
+  // two thumb notches; the GameCube well is eight-sided.
+  const well=(x,y,R,n=10,k="")=>{
+    const pt=(r,a)=>N(x+r*Math.cos(a))+" "+N(y+r*Math.sin(a));let t="";
+    if(k==="oct"){
+      const oc=r=>"M"+[0,1,2,3,4,5,6,7].map(i=>pt(r,Math.PI/8+i*Math.PI/4)).join("L")+"Z";
+      t+=`<path d="${oc(R*1.27)}" fill="#fff" fill-opacity=".05" stroke="url(#a)" stroke-width="7"/><path d="${oc(R*1.2)}" fill="#000" fill-opacity=".22" stroke="url(#b)" stroke-width="6"/>`;
+    }
+    t+=`<circle cx="${N(x)}" cy="${N(y)}" r="${N(R*1.02)}" fill="#000" fill-opacity=".16"/>`+ring(x,y,R*1.075,7,"url(#a)")+ring(x,y,R*1.02,8,"url(#b)");
+    const arc=a=>{const w=.3;return `<path d="M${pt(R*1.02,a-w)}A${N(R*1.02)} ${N(R*1.02)} 0 0 1 ${pt(R*1.02,a+w)}L${pt(R*1.13,a+w*.7)}A${N(R*1.13)} ${N(R*1.13)} 0 0 0 ${pt(R*1.13,a-w*.7)}Z" fill="#000" fill-opacity=".3" stroke="url(#b)" stroke-width="5"/>`};
+    if(k==="two")t+=arc(Math.PI*1.25)+arc(Math.PI*.25);
+    return t+ring(x,y,R*.36,4,"url(#b)")+hub(x,y,R,n);
   };
   const latch=h=>[.17,.8].map(p=>box(W-34,h*p,30,h*.07,6,"#000","url(#a)",5).replace('fill="#000"','fill="#000" fill-opacity=".3"')).join("");
-  const card=(x,y,w,h,txt)=>box(x,y,w,h,12,"#000","url(#b)",7).replace('fill="#000"','fill="#000" fill-opacity=".22"')+
-    [[x-8,y-8],[x+w-92,y-8],[x-8,y+h-26],[x+w-92,y+h-26]].map(([a,b])=>box(a,b,100,34,8,"url(#a)","#000",2)).join("")+
-    `<text x="${N(x+w/2)}" y="${N(y+h*.56)}" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="${N(w*.085)}" fill="#fff" fill-opacity=".3">${txt}</text>`;
-  const keep=(car,dw,dy,extra)=>{const h=W/car;return uri(h,rim(h)+well(W/2,h*dy/100,dw*4.98)+latch(h)+(extra?extra(h):""))};
-  // two clips that hold the manual, on the side away from the spine
-  const lid=car=>{const h=W/car;return uri(h,rim(h)+[.1,.8].map(p=>`<path d="M30 ${N(h*p)}h120a34 34 0 0 1 0 ${N(h*.045)}h-120z" fill="url(#a)" stroke="#000" stroke-opacity=".5" stroke-width="5"/><path d="M30 ${N(h*p+8)}h112" stroke="#fff" stroke-opacity=".4" stroke-width="5"/>`).join(""))};
+  // memory card holder: a shallow bed with two little hooks, no printing
+  const hook=(x,y,w,h)=>`<path d="M${N(x)} ${N(y+h)}v${N(-h)}h${N(w)}v${N(h)}" fill="#000" fill-opacity=".3" stroke="url(#a)" stroke-width="7"/><path d="M${N(x+4)} ${N(y+h)}v${N(-h+6)}h${N(w-8)}" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="3"/>`;
+  const ps2card=h=>box(W*.31,h*.075,W*.38,h*.17,10,"#000","url(#b)",4).replace('fill="#000"','fill="#000" fill-opacity=".1"')+
+    hook(W*.335,h*.05,70,h*.05)+hook(W*.595,h*.05,70,h*.05)+`<path d="M${N(W*.4)} ${N(h*.225)}h${N(W*.2)}" stroke="url(#a)" stroke-width="8"/>`;
+  const mark=(x,y,z,t,sp)=>[["#000",.5,0],["#fff",.17,3]].map(([c,o,d])=>`<text x="${N(x)}" y="${N(y+d)}" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="${z}" letter-spacing="${sp}" fill="${c}" fill-opacity="${o}">${t}</text>`).join("");
+  const gcbits=h=>hook(W*.4,h*.075,34,h*.06)+hook(W*.566,h*.075,34,h*.06)+hook(W*.47,h*.045,60,h*.018)+mark(W*.5,h*.862,38,"NINTENDO",15)+mark(W*.5,h*.905,58,"GAMECUBE",6);
+  const keep=(car,dw,dy,extra,n,k)=>{const h=W/car;return uri(h,rim(h)+well(W/2,h*dy/100,dw*4.98,n,k)+latch(h)+(extra?extra(h):""))};
+  // the tabs that hold the manual, on the side away from the spine
+  const tab=(y,w,q)=>`<path d="M20 ${N(y)}h${w}a16 16 0 0 1 16 16v${N(q-32)}a16 16 0 0 1 -16 16h-${w}z" fill="url(#a)" stroke="#000" stroke-opacity=".45" stroke-width="5"/><path d="M24 ${N(y+7)}h${w-4}" stroke="#fff" stroke-opacity=".35" stroke-width="4"/>`;
+  const lid=(car,one)=>{const h=W/car;return uri(h,rim(h)+(one?`<path d="M20 ${N(h*.385)}h112a40 40 0 0 1 40 40v${N(h*.05)}a40 40 0 0 1 -40 40h-112" fill="none" stroke="url(#a)" stroke-width="12"/>`+tab(h*.405,96,h*.075):tab(h*.055,74,h*.075)+tab(h*.87,74,h*.075)))};
   // jewel case tray: ribbed edge, a deep round well, a twelve-tooth hub
   const jh=W/1.136,jx=W*.564,jy=jh/2,jr=jh*.478;
   let ribs="";for(let i=0;i<34;i++)ribs+=box(12,14+i*(jh-28)/34,72,(jh-28)/34*.55,3,"#fff").replace('fill="#fff"','fill="#fff" fill-opacity=".13"');
   const jewel=uri(jh,box(5,5,W-10,jh-10,10,"none","url(#a)",8)+box(0,0,96,jh,6,"#000").replace('fill="#000"','fill="#000" fill-opacity=".28"')+ribs+
     `<path d="M97 0v${N(jh)}" stroke="#fff" stroke-opacity=".22" stroke-width="4"/><circle cx="${N(jx)}" cy="${N(jy)}" r="${N(jr)}" fill="#000" fill-opacity=".14"/>`+ring(jx,jy,jr,9,"url(#b)")+ring(jx,jy,jr*.985,3,"#fff").replace('stroke="#fff"','stroke="#fff" stroke-opacity=".2"')+
-    [[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,b])=>`<circle cx="${N(jx+a*jr*.66)}" cy="${N(jy+b*jr*.78)}" r="46" fill="#000" fill-opacity=".25" stroke="url(#b)" stroke-width="5"/>`).join("")+
     ring(jx,jy,jr*.34,4,"url(#b)")+hub(jx,jy,jr,12));
-  const tabs=uri(jh,box(5,5,W-10,jh-10,10,"none","url(#a)",7)+[[250,0],[600,0],[250,jh-26],[600,jh-26]].map(([x,y])=>`<path d="M${x} ${N(y)}h90v26h-90z" fill="#fff" fill-opacity=".34" stroke="#fff" stroke-opacity=".5" stroke-width="3"/>`).join(""));
-  const umd=h=>{const x=W/2,y=h*.6,r=335;return `<path d="M${x-r} ${N(y)}a${r} ${r} 0 0 1 ${2*r} 0v${r*.62}q0 ${r*.36} -${r*.36} ${r*.36}h-${r*1.28}q-${r*.36} 0 -${r*.36} -${r*.36}z" fill="#000" fill-opacity=".22" stroke="url(#b)" stroke-width="12"/>`+card(W*.33,h*.07,W*.34,h*.12,"MEMORY STICK")};
-  const slot=h=>box(W*.325,h*.335,W*.35,h*.29,26,"#000","url(#b)",10).replace('fill="#000"','fill="#000" fill-opacity=".3"')+box(W*.43,h*.63,W*.14,h*.03,14,"url(#a)");
+  // four half-moon tabs hold the booklet
+  const tabs=uri(jh,[[230,0,1],[770,0,1],[230,jh,-1],[770,jh,-1]].map(([x,y,k])=>`<path d="M${x-62} ${N(y)}C${x-50} ${N(y+k*34)} ${x+50} ${N(y+k*34)} ${x+62} ${N(y)}Z" fill="#fff" fill-opacity=".3" stroke="#fff" stroke-opacity=".6" stroke-width="3"/>`).join(""));
+  // Outline traced from UMD scans: half a circle, straight sides, bowed foot.
+  const umdPath=(x,y,w)=>{const p=(a,b)=>N(x+(a-.5)*w)+" "+N(y+(b-.507)*w);
+    return `M${p(0,.5)}A${N(w/2)} ${N(w/2)} 0 0 1 ${p(1,.5)}L${p(1,.85)}Q${p(1,.895)} ${p(.955,.918)}Q${p(.76,1.015)} ${p(.5,1.015)}Q${p(.24,1.015)} ${p(.045,.918)}Q${p(0,.895)} ${p(0,.85)}Z`};
+  const LN="#56606e",HI="#fff";
+  const edge=(d,w=5)=>`<path d="${d}" fill="none" stroke="${LN}" stroke-opacity=".42" stroke-width="${w+4}"/><path d="${d}" fill="none" stroke="${HI}" stroke-width="${w}" transform="translate(-3 -4)"/>`;
+  const pane=h=>box(9,9,W-18,h-18,20,"none",LN,6).replace('stroke="','stroke-opacity=".35" stroke="')+box(16,16,W-32,h-32,16,"none",HI,7)+box(34,34,W-68,h-68,10,"none",LN,3).replace('stroke="','stroke-opacity=".28" stroke="');
+  const umd=h=>{const x=W*.5,y=h*.47,w=W*.64;
+    return `<path d="${umdPath(x,y,w*1.1)}" fill="#fff" fill-opacity=".5"/>`+edge(umdPath(x,y,w*1.1),8)+edge(umdPath(x,y,w*1.035),5)+
+      [[-1],[1]].map(([k])=>`<ellipse cx="${N(x+k*w*.535)}" cy="${N(y+w*.03)}" rx="26" ry="62" fill="#eef1f4" stroke="${LN}" stroke-opacity=".45" stroke-width="5"/>`).join("")+
+      box(x-w*.1,y-w*.13,w*.2,w*.24,26,"#fff",LN,5).replace('stroke="','stroke-opacity=".45" stroke="')+box(x-w*.045,y-w*.075,w*.09,w*.13,18,"#c3cad3",LN,5).replace('stroke="','stroke-opacity=".5" stroke="')+
+      [.2,.8].map(p=>box(W-40,h*p-46,30,92,8,"#fff",LN,4).replace('stroke="','stroke-opacity=".45" stroke="')).join("")};
+  // One clip at the outer edge holds the manual.
+  const umdlid=h=>pane(h)+`<path d="M22 ${N(h*.43)}h112a26 26 0 0 1 26 26v${N(h*.075)}a26 26 0 0 1 -26 26h-112z" fill="#f4f6f8" fill-opacity=".9" stroke="${LN}" stroke-opacity=".5" stroke-width="5"/>`+box(52,h*.455,62,h*.06,8,"#aab2bd",LN,4).replace('stroke="','stroke-opacity=".55" stroke="');
+  // Vita: a keyhole bed with a loop to press above the card
+  const slot=h=>box(W*.3,h*.16,W*.4,h*.45,34,"#000","url(#b)",10).replace('fill="#000"','fill="#000" fill-opacity=".16"')+
+    `<path d="M${W*.42} ${N(h*.33)}v${N(-h*.09)}a30 30 0 0 1 30 -30h${W*.1}a30 30 0 0 1 30 30v${N(h*.09)}" fill="#000" fill-opacity=".22" stroke="url(#a)" stroke-width="13"/>`+box(W*.335,h*.3,W*.33,h*.275,18,"#000","url(#b)",7).replace('fill="#000"','fill="#000" fill-opacity=".3"');
   const swh=W/.6177,swc=box(W*.36,swh*.555,W*.28,swh*.245,24,"#000","url(#b)",9).replace('fill="#000"','fill="#000" fill-opacity=".2"')+
     box(W*.385,swh*.57,W*.23,swh*.215,14,"#000","url(#b)",5).replace('fill="#000"','fill="#000" fill-opacity=".2"')+box(W*.44,swh*.785,W*.12,swh*.026,12,"url(#a)")+
     [.13,.4].map(p=>`<path d="M${W-30} ${N(swh*p)}h-120a30 30 0 0 0 0 ${N(swh*.038)}h120z" fill="url(#a)" stroke="#000" stroke-opacity=".4" stroke-width="5"/>`).join("");
-  const M={"k-xb":[.715,88,50],"k-x360":[.715,88,50],"k-wii":[.715,88,50],"k-wiiu":[.715,88,50],"k-sat":[.62,84,50],"k-scd":[.62,84,50],"k-3do":[.57,84,50],
-    "k-ps3":[.79,88,50],"k-ps4":[.79,88,50],"k-ps5":[.79,88,50],"k-xone":[.79,88,50],
-    "k-ps2":[.715,88,63,h=>card(W*.29,h*.045,W*.42,h*.2,"MEMORY CARD")],"k-gc":[.715,59,62,h=>card(W*.34,h*.07,W*.32,h*.17,"MEMORY CARD")]};
-  let css=`.jc,.jv{--mold:${jewel};--tabs:${tabs}}`;
+  const hinge=h=>{let t=box(0,0,64,h,6,"#000").replace('fill="#000"','fill="#000" fill-opacity=".4"');for(let i=0;i<46;i++)t+=box(10,16+i*(h-32)/46,42,(h-32)/46*.5,3,"#fff").replace('fill="#fff"','fill="#fff" fill-opacity=".12"');return t+`<path d="M66 0v${N(h)}" stroke="#fff" stroke-opacity=".22" stroke-width="4"/>`};
+  const M={"k-xb":[.715,88,50,null,10,"two"],"k-x360":[.715,88,50,null,10,"two"],"k-wii":[.715,88,50,null,2],"k-wiiu":[.715,88,50,null,2],"k-sat":[.62,84,50,hinge,12],"k-scd":[.62,84,50,hinge,12],"k-3do":[.57,84,50,null,12],
+    "k-ps3":[.79,88,50,null,8,"two"],"k-ps4":[.79,88,50,null,8,"two"],"k-ps5":[.79,88,50,null,8,"two"],"k-xone":[.79,88,50,null,8,"two"],
+    "k-ps2":[.715,88,62,ps2card,4,"two"],"k-gc":[.715,59,47,gcbits,6,"oct"]};
+  // Dreamcast: everything is clear, so only edges and highlights are drawn
+  const cl=(x,y,r,w,o,c="#fff")=>`<circle cx="${N(x)}" cy="${N(y)}" r="${N(r)}" fill="none" stroke="${c}" stroke-opacity="${o}" stroke-width="${w}"/>`;
+  let dcHub="";for(let i=0;i<8;i++)dcHub+=`<path d="M${N(jx-14)} ${N(jy-jr*.16)}h28l-6 ${N(jr*.1)}h-16z" fill="#fff" fill-opacity=".72" stroke="#4b5564" stroke-opacity=".5" stroke-width="3" transform="rotate(${i*45} ${N(jx)} ${N(jy)})"/>`;
+  const dcm=uri(jh,box(5,5,W-10,jh-10,12,"none","#fff",7).replace('stroke="#fff"','stroke="#fff" stroke-opacity=".8"')+box(12,12,W-24,jh-24,9,"none","#3c4655",3).replace('stroke="#3c4655"','stroke="#3c4655" stroke-opacity=".34"')+
+    `<path d="M118 6v${N(jh-12)}" stroke="#fff" stroke-opacity=".75" stroke-width="5"/><path d="M123 6v${N(jh-12)}" stroke="#2f3846" stroke-opacity=".3" stroke-width="4"/>`+
+    cl(jx,jy,jr,5,.85)+cl(jx,jy,jr*.985,4,.3,"#2f3846")+cl(jx,jy,jr*.36,5,.8)+cl(jx,jy,jr*.345,3,.3,"#2f3846")+`<circle cx="${N(jx)}" cy="${N(jy)}" r="${N(jr*.19)}" fill="#eef2f7" fill-opacity=".45"/>`+cl(jx,jy,jr*.19,4,.85)+dcHub+
+    [[-1,-1],[1,-1],[-1,1],[1,1]].map(([a,b])=>`<path d="M${N(jx+a*jr*.98)} ${N(jy+b*jr*.6)}Q${N(jx+a*jr*.94)} ${N(jy+b*jr*.96)} ${N(jx+a*jr*.56)} ${N(jy+b*jr*.985)}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>`).join(""));
+  // a VHS cassette, 187 x 103 mm, drawn lying down and stood on its end
+  const tape=(()=>{
+    const X=1870,Y=1030,win=(x,flip)=>{
+      const g=x+(flip?285:125),c=flip?g-175:g+175;      // hub centre
+      const d=flip?`M${x} 300H${x+290}Q${x+352} 300 ${x+372} 372Q${x+398} 515 ${x+372} 658Q${x+352} 730 ${x+290} 730H${x}Z`:`M${x+410} 300H${x+120}Q${x+58} 300 ${x+38} 372Q${x+12} 515 ${x+38} 658Q${x+58} 730 ${x+120} 730H${x+410}Z`;
+      const hx=flip?x+4:x+406,id=flip?"wr":"wl",pack=flip?330:235;
+      let t=`<clipPath id="${id}"><path d="${d}"/></clipPath><path d="${d}" fill="#c4c8c6"/><g clip-path="url(#${id})"><rect x="${x-10}" y="290" width="430" height="450" fill="url(#wg)"/><circle cx="${hx}" cy="515" r="${pack}" fill="#1c1413"/>`;
+      for(let r=pack-12;r>150;r-=17)t+=`<circle cx="${hx}" cy="515" r="${r}" fill="none" stroke="#4a3a35" stroke-opacity=".5" stroke-width="2"/>`;
+      t+=`<circle cx="${hx}" cy="515" r="138" fill="#eef0ee" stroke="#9ea3a0" stroke-width="5"/><circle cx="${hx}" cy="515" r="104" fill="none" stroke="#b9bdba" stroke-width="7"/>`;
+      for(let i=0;i<12;i++)t+=`<rect x="${hx-6}" y="388" width="12" height="42" rx="4" fill="#aab0ac" transform="rotate(${i*30} ${hx} 515)"/>`;
+      t+=`<path d="${d}" fill="url(#gl)"/></g><path d="${d}" fill="none" stroke="#050506" stroke-width="14"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="4" transform="translate(4 5)"/>`;
+      return t};
+    let ribs="";for(let y=196;y<990;y+=13)ribs+=`<path d="M22 ${y}H${X-22}" stroke="#000" stroke-opacity=".5" stroke-width="5"/><path d="M22 ${y+5}H${X-22}" stroke="#fff" stroke-opacity=".055" stroke-width="3"/>`;
+    const body=`<rect width="${X}" height="${Y}" rx="22" fill="url(#bd)"/>${ribs}<rect x="4" y="4" width="${X-8}" height="${Y-8}" rx="20" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="5"/>`+
+      // the hinged flap along the front edge
+      `<path d="M10 24Q10 8 28 8H${X-28}Q${X-10} 8 ${X-10} 24V150H10Z" fill="url(#fl)"/><path d="M10 150H${X-10}" stroke="#000" stroke-width="9"/><path d="M10 158H${X-10}" stroke="#fff" stroke-opacity=".14" stroke-width="4"/>`+
+      `<path d="M${X/2-20} 104l20 -34 20 34z" fill="none" stroke="#8b8e93" stroke-width="5"/><text x="${X/2-300}" y="104" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" letter-spacing="3" fill="#75787e">INSERT THIS SIDE INTO RECORDER</text><text x="${X/2+300}" y="104" text-anchor="middle" font-family="Arial,sans-serif" font-size="30" letter-spacing="3" fill="#75787e">DO NOT TOUCH THE TAPE INSIDE</text><text x="${X-120}" y="106" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-style="italic" font-size="44" fill="#8b8e93">VHS</text>`+
+      `<rect x="92" y="262" width="${X-184}" height="506" rx="34" fill="#141517" stroke="#000" stroke-width="7"/><rect x="98" y="268" width="${X-196}" height="494" rx="30" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="4"/>`+
+      win(118,false)+win(X-528,true)+`<rect x="540" y="272" width="${X-1080}" height="486" rx="10" fill="#1a1b1e" stroke="#000" stroke-width="5"/>`+
+      `<circle cx="${X/2}" cy="826" r="19" fill="#050506" stroke="#fff" stroke-opacity=".2" stroke-width="4"/><path d="M60 ${Y-86}H${X-60}" stroke="#000" stroke-opacity=".7" stroke-width="7"/>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Y} ${X}" preserveAspectRatio="none"><defs><linearGradient id="bd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2c30"/><stop offset=".5" stop-color="#1e1f22"/><stop offset="1" stop-color="#17181a"/></linearGradient><linearGradient id="fl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46484e"/><stop offset=".25" stop-color="#2a2b2f"/><stop offset="1" stop-color="#1b1c1f"/></linearGradient><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9dcda"/><stop offset="1" stop-color="#8d9290"/></linearGradient><linearGradient id="gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".34" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient></defs><g transform="translate(0 ${X}) rotate(-90)">${body}</g></svg>`)}")`;
+  })();
+  // NES Game Pak, 120 x 134 mm, drawn from photos
+  const nes=(()=>{
+    let r="";for(let y=196;y<1290;y+=43)r+=`<rect x="206" y="${y}" width="250" height="27" rx="4" fill="url(#rg)"/><path d="M206 ${y+29}h250" stroke="#2e2f32" stroke-width="7"/>`;
+    const out="M14 12H1186Q1194 12 1194 20V1092H1130V1326Q1130 1338 1118 1338H82Q70 1338 70 1326V1092H6V20Q6 12 14 12Z";
+    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1342" preserveAspectRatio="none"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a3a3a6"/><stop offset=".45" stop-color="#8c8c90"/><stop offset="1" stop-color="#77777b"/></linearGradient><linearGradient id="rg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9a9ad"/><stop offset=".35" stop-color="#88888c"/><stop offset="1" stop-color="#636367"/></linearGradient><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .16 0"/></filter><clipPath id="c"><path d="${out}"/></clipPath></defs><g clip-path="url(#c)"><rect width="1200" height="1342" fill="url(#b)"/><rect width="1200" height="1342" filter="url(#n)" opacity=".55"/>`+
+      `<path d="M70 14V1338M1130 14V1338" stroke="#5d5d61" stroke-width="7"/><path d="M78 14V1338M1138 14V1338" stroke="#c3c3c6" stroke-opacity=".5" stroke-width="4"/>`+
+      `<rect x="196" y="14" width="270" height="1330" fill="#58585c"/><rect x="206" y="24" width="250" height="150" fill="#3a3a3e"/><path d="M206 174h250" stroke="#b5b5b9" stroke-opacity=".5" stroke-width="5"/>${r}<path d="M196 14V1340" stroke="#434347" stroke-width="7"/><path d="M466 14V1340" stroke="#c9c9cc" stroke-opacity=".55" stroke-width="6"/>`+
+      `<rect x="478" y="4" width="566" height="910" fill="#6b6b6f" stroke="#55555a" stroke-width="8"/><path d="M482 918H1048V8" fill="none" stroke="#c5c5c8" stroke-opacity=".6" stroke-width="5"/>`+
+      `<path d="M548 1000h92l-46 78z" fill="#7b7b7f" stroke="#55555a" stroke-width="7"/><path d="M552 1006h84" stroke="#c5c5c8" stroke-opacity=".5" stroke-width="3" transform="translate(0 -8)"/></g><path d="${out}" fill="none" stroke="#4c4c50" stroke-width="8"/><path d="M20 24H1180" stroke="#dcdcdf" stroke-opacity=".7" stroke-width="7"/><path d="M6 1092H70M1130 1092H1194" stroke="#4c4c50" stroke-width="8"/></svg>`)}")`;
+  })();
+  const dv=(()=>{const h=W/.6667;return `.cp-nes{--nes:${nes}}`})()+(()=>{const h=W/.6667;return `.mvx{--tape:${tape};--dvt:${uri(h,rim(h)+well(W/2,h*.5,88*4.98,8,"two")+latch(h))};--dvl:${lid(.6667)}}`})();
+  let css=dv+`.jc,.jv{--mold:${jewel};--tabs:${tabs}}.k-dc{--mold:${dcm}!important}`;
   for(const k in M)css+=`.${k}{--mold:${keep(...M[k])};--moldlid:${lid(M[k][0])}}`;
-  for(const [k,car,f] of [["k-psp",.592,umd],["k-vita",.78,slot]]){const h=W/car;css+=`.${k}{--mold:${uri(h,rim(h)+f(h)+latch(h))};--moldlid:${lid(car)}}`}
+  {const h=W/.592;css+=`.k-psp{--mold:${uri(h,pane(h)+umd(h))};--moldlid:${uri(h,umdlid(h))}}`}
+  { // A UMD without a scan: the white shell, with the cover showing through.
+    const c=W*.5;css+=`.k-psp .jw-disc.made{background:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1015"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dfe2e7"/></linearGradient></defs><path d="${umdPath(c,507,984)}" fill="url(#g)" stroke="#b9bec7" stroke-width="8"/><circle cx="500" cy="500" r="462" fill="#c4c9d1"/></svg>`)}") center/contain no-repeat}`+
+      `.k-psp .jw-disc.made::before{background:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><circle cx="200" cy="200" r="196" fill="#fafbfc" stroke="#cfd4db" stroke-width="6"/><text x="200" y="224" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-weight="300" font-size="118" textLength="270" fill="#3f7fc4">UMD</text><text x="200" y="268" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="25" textLength="262" fill="#6f7681">UNIVERSAL MEDIA DISC</text></svg>`)}") center/100% 100% no-repeat}`}
+  for(const [k,car,f] of [["k-vita",.78,slot]]){const h=W/car;css+=`.${k}{--mold:${uri(h,rim(h)+f(h)+latch(h))};--moldlid:${lid(car,true)}}`}
+  { // Genesis: corner brackets and a clip above and below, the cartridge on its side
+    const h=W/.7,dk=(d,w)=>`<path d="${d}" fill="none" stroke="#000" stroke-opacity=".7" stroke-width="${w+8}"/><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="${w}" transform="translate(-3 -3)"/>`;
+    const cx=470,cy=h*.54,a=322,b=486,hole=(x,y,w,q)=>box(x,y,w,q,5,"#d9dde3").replace('fill="#d9dde3"','fill="#d9dde3" fill-opacity=".8"');
+    const gen=box(cx-a,cy-b,2*a,2*b,14,"#000").replace('fill="#000"','fill="#000" fill-opacity=".26"')+
+      dk(`M${cx-a} ${N(cy-b+210)}v-210h${a-90}M${cx+90} ${N(cy-b)}h${a-90}v210M${cx-a} ${N(cy+b-210)}v210h${a-90}M${cx+90} ${N(cy+b)}h${a-90}v-210`,16)+
+      hole(cx-56,cy-b+14,112,62)+box(cx-44,cy-b-56,88,92,8,"#17181b","#fff",3).replace('stroke="#fff"','stroke="#fff" stroke-opacity=".22"')+hole(cx-56,cy+b-76,112,62)+box(cx-44,cy+b-36,88,92,8,"#17181b","#fff",3).replace('stroke="#fff"','stroke="#fff" stroke-opacity=".22"')+
+      hole(W-74,h*.17,46,64)+hole(W-74,h*.8,46,64);
+    const genlid=hole(28,h*.17,46,64)+hole(28,h*.8,46,64)+hole(W*.45,h-104,100,60)+[.2,.74].map(p=>box(W*.87,h*p,22,84,11,"#0b0c0d","#fff",3).replace('stroke="#fff"','stroke="#fff" stroke-opacity=".2"')).join("");
+    css+=`.k-gen{--mold:${uri(h,rim(h)+gen)};--moldlid:${uri(h,rim(h)+genlid)}}`;
+    // DS: a slot for a Game Boy Advance game above, the stepped card holder below
+    const dh=W/1.1,x=500,y=dh*.62,p=176,q=186,gba=`M300 ${N(dh*.12)}h90v26h220v-26h90v${N(dh*.2)}h-60v-34h-280v34h-60z`,hold=`M${x-p-26} ${N(y-q)}q0 -26 26 -26h${2*p}q26 0 26 26v90h40v${2*q-180}h-40v90q0 26 -26 26h-${2*p}q-26 0 -26 -26z`;
+    const ds=`<path d="${gba}" fill="#000" fill-opacity=".3"/>`+dk(gba,7)+hole(262,dh*.17,16,86)+hole(722,dh*.17,16,86)+`<path d="${hold}" fill="#000" fill-opacity=".34"/>`+dk(hold,9)+box(x-p+18,y-q+14,2*p-36,2*q-28,16,"#000","#fff",4).replace('fill="#000"','fill="#000" fill-opacity=".3"').replace('stroke="#fff"','stroke="#fff" stroke-opacity=".16"');
+    css+=`.k-ds{--mold:${uri(dh,rim(dh)+ds+latch(dh))};--moldlid:${lid(1.1)}}`;
+    // 3DS: the same, in white
+    const th=W/1.125,ty=th*.42,tq=186,slotp=`M${x-p-24} ${N(ty-tq)}q0 -24 24 -24h${2*p}q24 0 24 24v90h36v${2*tq-180}h-36v90q0 24 -24 24h-${2*p}q-24 0 -24 -24z`;
+    const t3=`<path d="${slotp}" fill="#8f9aa8" fill-opacity=".22"/>`+edge(slotp,7)+box(x-p+16,ty-tq+14,2*p-32,2*tq-28,16,"#fff",LN,4).replace('fill="#fff"','fill="#8f9aa8" fill-opacity=".2"').replace('stroke="','stroke-opacity=".3" stroke="')+
+      [250,430,610].map(v=>edge(`M${v} ${N(th*.78)}h140v${N(th*.11)}h-140z`,4)).join("");
+    css+=`.k-3ds{--mold:${uri(th,pane(th)+t3)};--moldlid:${uri(th,pane(th)+[.12,.76].map(v=>`<path d="M20 ${N(th*v)}h104a28 28 0 0 1 28 28v${N(th*.03)}a28 28 0 0 1 -28 28h-104z" fill="#f4f6f8" stroke="${LN}" stroke-opacity=".5" stroke-width="5"/>`).join(""))}}`;
+  }
   css+=`.k-sw{--mold:${uri(swh,rim(swh)+swc+latch(swh))};--moldlid:${uri(swh,rim(swh)+box(60,60,W-120,swh-120,16,"none","url(#a)",5))}}`;
   const st=document.createElement("style");st.textContent=css;document.head.append(st);
 }
@@ -8396,10 +9007,10 @@ function spineHTML(item,label,scan){
 document.addEventListener("pointerover",e=>{
   const card=e.target.closest&&e.target.closest(".card");
   if(!card||card.contains(e.relatedTarget))return;
-  const box=card.querySelector(".jc,.mvx-dvd,.mvx-bd,.cp-n64");if(!box)return;
+  const box=card.querySelector(".jc,.mvx-dvd,.mvx-bd,.mvx-sl,.cp-n64,.n6b:not(.tall)");if(!box)return;
   const main=card.closest("main"),r=box.getBoundingClientRect();
   const m=main?main.getBoundingClientRect():{left:0,right:innerWidth};
-  if(box.matches(".cp-n64")){ // opens to the right, so it slides left when it is the last in its row
+  if(box.matches(".cp-n64,.n6b,.mvx-sl")){ // opens to the right, so it slides left when it is the last in its row
     box.style.setProperty("--sh",Math.round(Math.min(0,m.right-8-r.right-r.width*.52))+"px");return;
   }
   const room=r.left-m.left;
@@ -8413,7 +9024,7 @@ document.addEventListener("click",e=>{
   jewelWant=d?{id:c.dataset.id,n:+d.dataset.jd}:null;
 },true);
 // Disc systems whose case opens. k-dvd = tall keep case, the rest are jewel cases.
-const DISC_CASES={"PlayStation":"k-ps1","Sega Dreamcast":"k-dc","PlayStation 2":"k-dvd k-ps2","Xbox":"k-dvd k-xb","Nintendo GameCube":"k-dvd k-gc",
+const DISC_CASES={"Sega Genesis":"k-dvd k-gen","Nintendo DS":"k-dvd k-ds","Nintendo 3DS":"k-dvd k-3ds","PlayStation":"k-ps1","Sega Dreamcast":"k-dc","PlayStation 2":"k-dvd k-ps2","Xbox":"k-dvd k-xb","Nintendo GameCube":"k-dvd k-gc",
   "Sega Saturn":"k-dvd k-sat","PlayStation Portable":"k-dvd k-psp","Xbox 360":"k-dvd k-x360","Wii":"k-dvd k-wii","PlayStation Vita":"k-dvd k-vita","Nintendo Switch":"k-dvd k-sw","Nintendo Switch 2":"k-dvd k-sw k-sw2",
   "PlayStation 3":"k-dvd k-ps3","PlayStation 4":"k-dvd k-ps4","PlayStation 5":"k-dvd k-ps5","Xbox One":"k-dvd k-xone","Nintendo Wii U":"k-dvd k-wiiu",
   "Sega CD":"k-dvd k-scd","3DO Interactive Multiplayer":"k-dvd k-3do","NEC TurboGrafx-CD":"k-jc","NEC PC-FX":"k-jc","Philips CD-i":"k-jc",
@@ -8423,11 +9034,12 @@ const CABINETS=new Set(["Arcade","Sega Naomi","Sega Naomi 2","Sammy Atomiswave",
 // A system nobody listed goes by its files: disc images get a jewel case.
 function discCase(item){
   const s=item.system;
+  if(s==="Sega Dreamcast"&&/\(Europe\b|\(E\)/.test(item.path||""))return "k-dc k-dceu";   // blue plastic there
   if(DISC_CASES[s])return DISC_CASES[s];
   if(CART_PAKS[s]||CABINETS.has(s)||s==="Nintendo 64")return "";
   return /\.(iso|chd|cue|gdi|cdi|ccd|mdf|nrg|m3u)$/i.test(item.path||"")?"k-jc":"";
 }
-function discWord(item){return /Vita|Switch/.test(item.system)?"game card":item.system==="PlayStation Portable"?"UMD":"disc"}
+function discWord(item){return item.system==="Sega Genesis"?"cartridge":/DS$/.test(item.system)?"game card":/Vita|Switch/.test(item.system)?"game card":item.system==="PlayStation Portable"?"UMD":"disc"}
 function jewelDiscs(item){
   return item.disc_items&&item.disc_items.length?[...item.disc_items].sort((a,b)=>a.n-b.n):[{n:1,id:item.id,path:item.path}];
 }
@@ -8447,11 +9059,23 @@ function jewelDiscFail(img){
   img.classList.add("cov");img.parentNode.classList.add("made");img.src="/jewel/front/"+img.dataset.id;
 }
 function jewelDiscHTML(item,d){
+  const pak=CASE_CARTS[item.system];
+  if(pak){
+    const [slug,lo,hi]=pak,sh=cartShell(item);
+    return `<span class="jw-cart cp-${slug}${sh.cls}" style="${sh.css}"><span class="cp-shell"><span class="cp-body"></span><span class="cp-label${item.label?" real":""}">`+
+      `<img loading="lazy" data-id="${item.id}" data-lo="${lo}" data-hi="${hi}" src="${item.label?"/labelart/":"/poster/"}${item.id}" alt="" onload="cartLabelFit(this)" onerror="cartLabelFail(this)">`+
+      `<span>${esc(item.title)}</span></span></span></span>`;
+  }
   const scan=!!item.label;
   return `<span class="jw-disc${scan?"":" made"}"><img loading="lazy"${scan?"":` class="cov"`} data-id="${item.id}" src="${scan?"/labelart/"+d.id:"/jewel/front/"+item.id}" alt="" onerror="jewelDiscFail(this)"></span>`;
 }
 function jewelTrayHTML(item,art){
-  return `<div class="jw-tray">${art?`<img loading="lazy" src="/jewel/${/Switch/.test(item.system)?"front":"tray"}/${item.id}" alt="" onerror="this.remove()">`:""}</div>`;
+  return `<div class="jw-tray">${art&&!CASE_CARTS[item.system]?`<img loading="lazy" src="/jewel/${/Switch/.test(item.system)?"front":"tray"}/${item.id}" alt="" onerror="this.remove()">`:""}</div>`;
+}
+// Jewel cases: the hinge strip is part of the tray. The lid starts beside it.
+function jewelBarHTML(item){
+  if(/k-dvd/.test(discCase(item)))return "";
+  return item.system==="Sega Dreamcast"?`<div class="jw-bar dc"><img loading="lazy" src="/jewel/tray/${item.id}" alt="" onerror="this.parentNode.classList.add('plain');this.remove()"><span>Sega<i></i>Dreamcast</span></div>`:`<div class="jw-bar"></div>`;
 }
 function jewelLidHTML(item){
   return `<div class="jw-lid"><div class="jw-ins"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>`+
@@ -8475,7 +9099,7 @@ function jewelCardHTML(item){
   return `<div class="poster cartpak jc ${discCase(item)||""}${n>1?" multi":""}"><div class="jc-case">${jewelTrayHTML(item,true)}`+
     ds.map((d,i)=>`<div class="jd" data-jd="${d.n}" style="--i:${i}${n>1?`;--x:${(step*(i-(n-1)/2)-4).toFixed(1)}cqw;--y:-34cqw;--k:.6;--r:0deg`:""}">`+
       jewelDiscHTML(item,d)+(n>1?`<b class="jw-num">${d.n}</b>`:"")+`</div>`).join("")+
-    `<i class="cs-wall bw"></i>`+caseLidHTML(item,`<div class="jc-lid">${jewelLidHTML(item)}${jewelPageHTML(item)}<i class="cs-wall lw"></i></div>`)+`</div><div class="playov"><span>▶</span></div></div>`;
+    `<i class="cs-wall bw"></i>`+jewelBarHTML(item)+caseLidHTML(item,`<div class="jc-lid">${jewelLidHTML(item)}${jewelPageHTML(item)}<i class="cs-wall lw"></i></div>`)+`</div><div class="playov"><span>▶</span></div></div>`;
 }
 function jewelViewHTML(item){
   // A book: lid, then trays that hold a disc on each side, then the base.
@@ -8483,7 +9107,7 @@ function jewelViewHTML(item){
   const disc=d=>d?`<button class="jv-disc" data-jv="${d.n}" aria-label="${n>1?"Disc "+d.n:"The "+discWord(item)}">${jewelDiscHTML(item,d)}${n>1?`<b class="jw-num">DISC ${d.n}</b>`:""}</button>`:"";
   const total=L+1;
   const z=i=>`--zr:${total-i};--zl:${i+1}`;
-  let h=`<div class="jv-base">${jewelTrayHTML(item,true)}${disc(n%2?ds[n-1]:null)}<i class="cs-wall bw"></i></div>`;
+  let h=`<div class="jv-base">${jewelTrayHTML(item,true)}${disc(n%2?ds[n-1]:null)}${jewelBarHTML(item)}<i class="cs-wall bw"></i></div>`;
   for(let i=L-1;i>=0;i--)h+=`<div class="jv-leaf" data-leaf="${i+1}" style="${z(i+1)}"><div class="jv-face">${jewelTrayHTML(item,false)}${disc(ds[2*i])}</div><div class="jv-face back">${jewelTrayHTML(item,false)}${disc(ds[2*i+1])}</div></div>`;
   h+=`<div class="jv-rear"><div class="jw-lid"><div class="jw-ins"><img src="/jewel/back/${item.id}" alt="Back cover" onload="jewelFit(this)" onerror="const b=document.getElementById('jvBack');if(b)b.remove();this.remove()"></div></div></div>`;
   h+=caseLidHTML(item,`<div class="jv-leaf jv-lid" data-leaf="0" style="${z(0)}"><div class="jv-face">${jewelLidHTML(item)}</div><div class="jv-face back">${jewelPageHTML(item)}</div><i class="cs-wall lw"></i></div>`);
@@ -8533,16 +9157,52 @@ function bindJewel(item){
 }
 // Arcade games never had a case: a cabinet, lit up on hover.
 function cabinetHTML(item,overlay=true){
+  const t=esc(item.title),n=item.title.length,fs=n>40?4.2:n>28?5.2:n>18?6.6:n>10?8.6:11;
   let h=0;for(const c of item.title)h=(h*31+c.charCodeAt(0))%360;
-  const t=esc(item.title),n=item.title.length,fs=n>34?4.6:n>24?5.6:n>15?7:9.4;
   return `<div class="poster cab" style="--h:${h}"><div class="cb-body"></div>`+
-    `<div class="cb-marq" style="font-size:${fs}cqw"><span>${t}</span></div><div class="cb-spk"></div>`+
-    `<div class="cb-bez"><div class="cb-scr"><div class="cb-ttl"><b>${t}</b><i>INSERT COIN</i></div>`+
-    `<img loading="lazy" src="/poster/${item.id}" alt="" onload="this.parentNode.classList.add('ok')" onerror="this.remove()"></div></div>`+
-    `<div class="cb-panel"><i class="cb-stick"></i><u></u><u></u><u></u><u></u><u></u><u></u></div>`+
-    `<div class="cb-low"><div class="cb-door"><s></s><s></s></div></div>`+
-    (overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div>`;
+    `<div class="cb-marq${item.sign?"":" made"}"><span style="font-size:${fs}cqw">${t}</span>`+
+    (item.sign?`<img loading="lazy" src="/arcade/sign/${item.id}" alt="${t}" onload="if(this.naturalWidth/this.naturalHeight>3.9){const m=this.parentNode;m.classList.add('wide');m.style.setProperty('--sg','url('+this.src+')')}" onerror="this.parentNode.classList.add('made');this.remove()">`:"")+`</div>`+
+    `<div class="cb-scr"><div class="cb-ttl"><b>${t}</b><i>INSERT COIN</i></div>`+
+    `<img loading="lazy" src="${item.scr?"/arcade/screen/"+item.id:"/gameimg/"+item.id+"/snap"}" alt="" onload="this.parentNode.classList.add('ok')" onerror="if(this.dataset.b)this.remove();else{this.dataset.b=1;this.src='/poster/${item.id}'}"></div>`+
+    `<div class="cb-glass"></div>`+(overlay?`<div class="playov"><span>\u25b6</span></div>`:"")+`</div>`;
 }
+// Hovering a cabinet plays the game on its screen.
+function cabinetPlay(card,item){
+  clearTimeout(previewTimer);
+  previewTimer=setTimeout(()=>{
+    stopPreview();const scr=card.querySelector(".cb-scr");if(!scr||!card.matches(":hover"))return;
+    const v=document.createElement("video");v.className="cb-vid";v.muted=true;v.playsInline=true;v.autoplay=true;v.loop=true;
+    v.src="/gamevideo/"+item.id;v.onplaying=()=>v.classList.add("on");v.onerror=()=>v.remove();
+    scr.appendChild(v);previewEl=v;v.play().catch(()=>{});
+  },260);
+}
+// One upright cabinet, drawn once; each game brings its sign and screen.
+function drawCabinet(){
+  const btn=(x,y,c,d)=>`<ellipse cx="${x}" cy="${y+7}" rx="27" ry="17" fill="#000" fill-opacity=".55"/><ellipse cx="${x}" cy="${y}" rx="27" ry="17" fill="${d}"/><ellipse cx="${x}" cy="${y-5}" rx="21" ry="13" fill="${c}"/><ellipse cx="${x-6}" cy="${y-10}" rx="9" ry="4" fill="#fff" fill-opacity=".55"/>`;
+  const stick=(x,y,g)=>`<ellipse cx="${x}" cy="${y+8}" rx="40" ry="22" fill="#000" fill-opacity=".55"/><ellipse cx="${x}" cy="${y}" rx="36" ry="19" fill="url(#mt)"/><ellipse cx="${x}" cy="${y-2}" rx="24" ry="12" fill="#111"/><path d="M${x-8} ${y-4}l2 -74h12l2 74z" fill="url(#rod)"/><circle cx="${x}" cy="${y-98}" r="35" fill="url(#${g})"/><ellipse cx="${x-11}" cy="${y-112}" rx="10" ry="7" fill="#fff" fill-opacity=".7"/>`;
+  const six=(x,c1,d1,c2,d2)=>[[0,8],[66,-6],[132,-4]].map(([a,b])=>btn(x+a,1142+b,c1,d1)).join("")+[[-8,50],[60,36],[128,38]].map(([a,b])=>btn(x+a,1142+b,c2,d2)).join("");
+  const coin=x=>`<rect x="${x}" y="1392" width="86" height="118" rx="9" fill="#0b0c0e" stroke="#6b7079" stroke-width="4"/><rect x="${x+10}" y="1402" width="66" height="62" rx="5" fill="url(#lamp)"/><text x="${x+43}" y="1441" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="25" fill="#fff3e6">25\u00a2</text><rect x="${x+38}" y="1472" width="10" height="30" rx="4" fill="#000" stroke="#8b9099" stroke-width="2"/>`;
+  const lg=(id,x,y,st)=>`<linearGradient id="${id}" x1="0" y1="0" x2="${x}" y2="${y}">${st.map(([o,c,q])=>`<stop offset="${o}" stop-color="${c}"${q!=null?` stop-opacity="${q}"`:""}/>`).join("")}</linearGradient>`;
+  const ball=(id,a,b,c)=>`<radialGradient id="${id}" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="${a}"/><stop offset=".5" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient>`;
+  let slits="";for(let i=0;i<15;i++)slits+=`<rect x="${326+i*24}" y="352" width="9" height="34" rx="4.5" fill="#000"/><rect x="${327+i*24}" y="386" width="7" height="2" fill="#fff" fill-opacity=".18"/>`;
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1780"><defs>${lg("bd",1,0,[[0,"#0b0c0f"],[.06,"#24262d"],[.14,"#17181d"],[.86,"#15161a"],[.94,"#24262d"],[1,"#08090b"]])}${lg("tm",1,0,[[0,"#7d0d14"],[.35,"#ff4a4f"],[.6,"#d3141d"],[1,"#5d060b"]])}${lg("pn",0,1,[[0,"#23252c"],[.5,"#15171b"],[1,"#0c0d10"]])}${lg("cp",0,1,[[0,"#33363f"],[.35,"#1f2127"],[1,"#121317"]])}${lg("lip",0,1,[[0,"#4d515c"],[.2,"#1d1f25"],[1,"#08090b"]])}${lg("mt",1,1,[[0,"#f3f5f8"],[.4,"#8d939d"],[.7,"#cfd4db"],[1,"#4b5059"]])}${lg("rod",1,0,[[0,"#5c616a"],[.4,"#f4f6f8"],[1,"#4a4e56"]])}${lg("lamp",0,1,[[0,"#ff7a4d"],[1,"#b31d0a"]])}${lg("bl",1,0,[[0,"#000"],[1,"#24262d"]])}${lg("br",1,0,[[0,"#24262d"],[1,"#000"]])}${lg("bt",0,1,[[0,"#000"],[1,"#1b1d22"]])}${lg("bb",0,1,[[0,"#2c2f37"],[1,"#101115"]])}${ball("rb","#ff9a94","#dd1a26","#6d0510")}${ball("bb2","#9cc6ff","#1c62d6","#082a70")}<radialGradient id="fl"><stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`+
+    `<ellipse cx="500" cy="1752" rx="490" ry="28" fill="url(#fl)"/>`+
+    `<path d="M78 14H922Q942 14 942 34V336L916 372V1040L984 1196V1262L930 1290V1744H70V1290L16 1262V1196L84 1040V372L58 336V34Q58 14 78 14Z" fill="url(#bd)"/>`+
+    `<path d="M78 14H922Q942 14 942 34V336L916 372V1040L984 1196V1262L930 1290V1744M70 1744V1290L16 1262V1196L84 1040V372L58 336V34Q58 14 78 14" fill="none" stroke="url(#tm)" stroke-width="13" stroke-linejoin="round"/>`+
+    `<rect x="84" y="38" width="832" height="280" rx="10" fill="#050506" stroke="#4a4e58" stroke-width="5"/><rect x="92" y="46" width="816" height="264" rx="6" fill="none" stroke="#000" stroke-width="8"/>`+
+    `<path d="M92 330H908L892 404H108Z" fill="url(#pn)"/>${slits}`+
+    `<path d="M108 404H892L822 470H178Z" fill="url(#bt)"/><path d="M108 404L178 470V1000L108 1050Z" fill="url(#bl)"/><path d="M892 404L822 470V1000L892 1050Z" fill="url(#br)"/><path d="M178 1000H822L892 1050H108Z" fill="url(#bb)"/>`+
+    `<rect x="178" y="470" width="644" height="530" rx="8" fill="#060607"/><rect x="194" y="484" width="612" height="502" rx="34" fill="#000" stroke="#2c2f36" stroke-width="5"/>`+
+    `<path d="M106 1050H894L972 1204H28Z" fill="url(#cp)"/><path d="M106 1050H894L898 1058H102Z" fill="#fff" fill-opacity=".22"/><path d="M52 1168H948L954 1180H46Z" fill="#d3141d"/><path d="M59 1154H941L945 1162H55Z" fill="#f0b429"/>`+
+    stick(170,1132,"rb")+six(262,"#ff5c55","#8d0e14","#ffd24a","#8f6400")+stick(596,1132,"bb2")+six(688,"#58a0ff","#0d3b91","#f4f6f9","#7c828c")+
+    `<circle cx="478" cy="1088" r="11" fill="#f4f6f9" stroke="#5b606a" stroke-width="3"/><circle cx="522" cy="1088" r="11" fill="#f4f6f9" stroke="#5b606a" stroke-width="3"/>`+
+    `<path d="M28 1204H972V1246Q972 1258 960 1258H40Q28 1258 28 1246Z" fill="url(#lip)"/>`+
+    `<path d="M92 1290H908V1690H92Z" fill="url(#pn)"/><path d="M92 1290H908V1318H92Z" fill="#000" fill-opacity=".5"/>`+
+    `<rect x="352" y="1350" width="296" height="292" rx="12" fill="url(#mt)"/><rect x="362" y="1360" width="276" height="272" rx="8" fill="#1a1c21" stroke="#000" stroke-width="3"/>${coin(396)}${coin(518)}<rect x="400" y="1540" width="78" height="62" rx="6" fill="#08090a" stroke="#5a5f69" stroke-width="4"/><rect x="522" y="1540" width="78" height="62" rx="6" fill="#08090a" stroke="#5a5f69" stroke-width="4"/><circle cx="500" cy="1572" r="12" fill="url(#mt)" stroke="#000" stroke-width="2"/><rect x="498" y="1565" width="4" height="13" fill="#000"/>`+
+    `<path d="M84 1690H916V1744H84Z" fill="#08090b"/><path d="M84 1690H916V1696H84Z" fill="#fff" fill-opacity=".14"/></svg>`;
+  const st=document.createElement("style");st.textContent=`.cb-body{background:url("data:image/svg+xml,${encodeURIComponent(svg)}") center/100% 100% no-repeat}`;document.head.append(st);
+}
+drawCabinet();
 function gameCardArt(item){
   const pak=CART_PAKS[item.system];if(pak)return cartPakHTML(item,pak);
   if(discCase(item))return jewelCardHTML(item);
@@ -8558,11 +9218,18 @@ function posterHTML(item,overlay=true){
     `<img loading="lazy" src="/poster/${item.id}" alt="" onerror="this.remove()">`+
     (overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div>`;
 }
-// Movies and shows: puffy clamshell VHS before 2007, then Blu-ray when the
+// What it came out on in the US, where the year alone gets it wrong: some
+// older films only reached the US after tapes had ended, on DVD.
+const US_RELEASE=[
+  [/goku'?s? (?:and )?(?:the )?(?:fire|traffic)|bardock.*father|history of trunks/,"vhs"],
+  [/bio-?broly|fusion reborn|wrath of the dragon|revenge of the sith|advent children|lucario|temple of the sea|mastermind of mirage|champion of the road|mashiba|grappler baki|yo,? son goku|hajime no ippo|boondocks|pokemon chronicles/,"dvd"]];
+// Movies and shows: puffy clamshell VHS until 2005, then Blu-ray when the
 // files are HD or Blu-ray rips, otherwise DVD.
 function mvFormat(item){
-  const y=+(item.year||item.era_year||0);
-  if(y&&y<2007)return "vhs";
+  const y=+(item.year||item.era_year||0),name=String(item.title||"").toLowerCase().replace(/\u00e9/g,"e");
+  for(const [re,f] of US_RELEASE)if(re.test(name))return f;
+  if(item.kind==="movie"&&y>2005&&/^pokemon/.test(name))return "dvd";
+  if(y&&y<2006)return "vhs";
   if(item.kind==="movie"&&+item.size>=2e9)return "bd"; // that big is HD even when the name does not say so
   const files=item.kind==="show"?(item.episodes||[]).slice(0,40).map(e=>e.path):[item.path,...(item.versions||[]).map(v=>v&&v.path)];
   return files.some(f=>/blu-?ray|bd-?rip|br-?rip|1080p|2160p|4k|uhd/i.test(String(f||"")))?"bd":"dvd";
@@ -8573,18 +9240,33 @@ function mvFit(img){
   box.style.setProperty("--art",'url("'+img.getAttribute("src")+'")');
   box.classList.add("ok");if(r>1)box.classList.add("wide");
 }
+// Family films and shows came in the puffy white case; most other films came
+// in a printed cardboard sleeve, open at the side.
+function tapeSleeve(item){
+  return item.kind==="movie"&&!/disney|goofy|mickey|pixar|don bluth|land before time/i.test([item.title,item.studio,item.network,item.collection].join(" "));
+}
+function sleeveHTML(item,badge,overlay,art,label){
+  const ink=`<div class="sl-ink">${art}></div>`;
+  return `<div class="poster mvx mvx-sl"><div class="sl"><div class="sl-back"></div><div class="sl-bot">${ink}</div><div class="sl-in"></div>`+
+    `<div class="sl-tape"><div class="tp-face">${label}</div><div class="tp-side"></div><div class="tp-top"></div></div>`+
+    `<div class="sl-top">${ink}</div><div class="sl-front"><div class="mx-ins"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>${art} onload="mvFit(this)"><em>${esc(item.title)}</em></div>`+
+    (badge&&!item.cover?`<span class="badge${brandCls(badge)}">${esc(badge)}</span>`:"")+`<div class="mx-gloss"></div></div></div>`+
+    `<span class="mx-tag">VHS</span>`+(overlay?`<div class="playov"><span>\u25b6</span></div>`:"")+`</div>`;
+}
 function mvCaseHTML(item,badge,overlay){
-  const f=mvFormat(item),src="/poster/"+item.id;
+  const f=mvFormat(item),src="/cover/"+item.id;
   const label={vhs:"VHS",dvd:"DVD",bd:"Blu-ray"}[f];
   const art=`<img loading="lazy" src="${src}" alt="" onerror="this.remove()"`;
+  const tapeLabel=`<div class="tp-label">${art}><b>${esc(item.title)}</b><i>VHS</i></div>`;
+  if(f==="vhs"&&tapeSleeve(item))return sleeveHTML(item,badge,overlay,art,tapeLabel);
   const media=f==="vhs"
-    ?`<div class="mx-hole"></div><div class="mx-tape"><div class="mx-label">${art}></div></div>`
+    ?`<div class="mx-hole"></div><div class="mx-tape">${tapeLabel}</div>`
     :`<div class="mx-disc">${art}><i></i></div>`;
   const flat=f==="vhs",base=`<div class="mx-base"><div class="mx-tray"></div>${flat?media:""}</div>`;
   return `<div class="poster mvx mvx-${f}">`+(flat?base:`<div class="cs-case">${base}${media}<i class="cs-wall bw"></i><div class="cs-sp">${spineHTML(item,label,false)}<div class="cs-spin"></div>`)+
     `<div class="mx-lid"><div class="mx-out"><div class="mx-spine"></div>${f==="bd"?'<div class="mx-band">Blu-ray</div>':""}`+
     `<div class="mx-ins"><div class="ph"><b>${esc(initials(item.title))}</b><span>${esc(item.title)}</span></div>${art} onload="mvFit(this)"><em>${esc(item.title)}</em></div>`+
-    (badge?`<span class="badge${brandCls(badge)}">${esc(badge)}</span>`:"")+`<div class="mx-gloss"></div></div><div class="mx-in"></div>${flat?"":'<i class="cs-wall lw"></i>'}</div>${flat?"":"</div></div>"}`+
+    (badge&&!item.cover?`<span class="badge${brandCls(badge)}">${esc(badge)}</span>`:"")+`<div class="mx-gloss"></div></div><div class="mx-in"></div>${flat?"":'<i class="cs-wall lw"></i>'}</div>${flat?"":"</div></div>"}`+
     `<span class="mx-tag">${label}</span>`+(overlay?`<div class="playov"><span>▶</span></div>`:"")+`</div>`;
 }
 function cardHTML(item){
@@ -8695,7 +9377,7 @@ function bindCards(root){
     c.addEventListener("mouseenter",()=>{
       const item=findItem(c.dataset.id);
       if(!item)return;
-      if(item.kind==="game") return;
+      if(item.kind==="game"){if(CABINETS.has(item.system))cabinetPlay(c,item);return}
       const path=item.kind==="show"?(item.episodes&&item.episodes[0]&&item.episodes[0].path):item.path;
       if(!path)return;
       clearTimeout(previewTimer);
@@ -8759,7 +9441,7 @@ function openArtPicker(item){
     if(!j.ok){out.textContent="Could not search. Check your internet and try again.";return}
     const part=(kind,name)=>{const f=j.found.filter(x=>x.kind===kind);
       return f.length?`<h3>${name}</h3><div class="artgrid">${f.map(x=>`<button data-art="${j.found.indexOf(x)}"><img loading="lazy" src="${esc(x.url)}" alt="" onerror="this.parentNode.remove()"><span>${esc(x.name.replace(/\.(png|jpe?g)$/i,""))}</span></button>`).join("")}</div>`:""};
-    out.innerHTML=(part("cover","Covers")+part("label",discCase(item)?"Disc art":"Cartridge labels"))||"<p>Nothing found. Try a shorter name.</p>";
+    out.innerHTML=(part("cover","Covers")+part("label",discCase(item)&&!CASE_CARTS[item.system]?"Disc art":"Cartridge labels"))||"<p>Nothing found. Try a shorter name.</p>";
     if(j.trouble)out.insertAdjacentHTML("beforeend","<p>One of the sources didn't answer, so there may be more. Try again in a minute.</p>");
     out.querySelectorAll("[data-art]").forEach(b=>b.onclick=async()=>{
       const x=j.found[+b.dataset.art];toast("Saving…");
@@ -8815,30 +9497,31 @@ function allItems(){return [...LIB.movies,...LIB.shows,...LIB.games,...(LIB.musi
 function findItem(id){return allItems().find(i=>i.id===id)||(LIB.allGames||[]).find(i=>i.id===id)}
 function renderNav(){
   const counts={movies:LIB.movies.length,shows:LIB.shows.length,games:LIB.games.length,music:(LIB.music||[]).length,musicvid:(LIB.music_videos||[]).length,audiobooks:(LIB.audiobooks||[]).length,podcasts:(LIB.podcasts||[]).length,books:(LIB.books||[]).length,gallery:(LIB.gallery||[]).length,verticals:(LIB.verticals||[]).length,watchlist:watchlist.length};
-  let html="",libHead=false,listHead=false;
+  let html="",top="",libHead=false,listHead=false;
   NAV.forEach(([k,label])=>{
     if(k==="settings"||!sectionOn(k))return;
-    if(["tv","movies","shows","games","archive","music","musicvid","audiobooks","podcasts","books","gallery","verticals"].includes(k)&&!libHead){html+=`<h4 style="margin-top:10px">Libraries</h4>`;libHead=true}
+    if(["tv","movies","shows","games","archive","music","musicvid","audiobooks","podcasts","books","gallery","verticals"].includes(k)&&!libHead){top+=`<h4 style="margin-top:10px">Libraries</h4>`;libHead=true}
     if(k==="watchlist"&&!listHead){html+=`<h4 style="margin-top:10px">Your lists</h4>`;listHead=true}
-    html+=`<button data-view="${k}" class="${view===k?"active":""}">${ICONS[k]}${label}`+
+    const row=`<button data-view="${k}" class="${view===k?"active":""}">${ICONS[k]}${label}`+
       (counts[k]!==undefined?`<span class="count">${counts[k].toLocaleString()}</span>`:"")+`</button>`;
+    if(k==="home")top+=row;else html+=row;
   });
-  $("nav").innerHTML=html;
+  const nv=$("nav");
+  if(!$("navScroll"))nv.innerHTML=`<div id="navTop"></div><div id="navScroll"></div>`;
+  $("navTop").innerHTML=top;$("navScroll").innerHTML=html;
   document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>openSection(b.dataset.view));
   const ss=$("sideSettings");
   if(ss){ss.innerHTML=ICONS.settings+"Settings";ss.classList.toggle("active",view==="settings");ss.onclick=()=>go("settings");}
-  const navEl=$("nav");
-  const cutBtn=["archive","games","shows","movies","tv"].map(k=>navEl.querySelector(`button[data-view="${k}"]`)).find(Boolean);
-  if(cutBtn){navEl.style.height=(cutBtn.offsetTop+cutBtn.offsetHeight-navEl.offsetTop+2)+"px";}
-  else{navEl.style.height="";}
   requestAnimationFrame(updateNavFade);
+  navPill();
 }
 function updateNavFade(){
-  const navEl=$("nav");if(!navEl)return;
+  const navEl=$("navScroll");if(!navEl)return;
   if(!navEl._fadeBound){navEl._fadeBound=1;
-    navEl.addEventListener("scroll",()=>requestAnimationFrame(updateNavFade));
-    window.addEventListener("resize",()=>requestAnimationFrame(updateNavFade));}
+    navEl.addEventListener("scroll",()=>{navPill(true);requestAnimationFrame(updateNavFade)});
+    window.addEventListener("resize",()=>requestAnimationFrame(()=>{navPill(true);updateNavFade()}));}
   const t=$("navFadeT"),b=$("navFadeB");if(!t||!b)return;
+  t.style.top=navEl.offsetTop+"px";
   const more=navEl.scrollHeight-navEl.clientHeight>4;
   t.classList.toggle("on",more&&navEl.scrollTop>4);
   b.classList.toggle("on",more&&navEl.scrollTop<navEl.scrollHeight-navEl.clientHeight-4);
@@ -8849,13 +9532,13 @@ function updateNavFade(){
    landPlace() after the new one is drawn. */
 const PLACES=new Map(),LASTIN={};
 let placeNow=null,placeBack=null,placeTurn=0,detailFrom=null;
-function placeState(){return {view,libFilter,gamesFlat,groupSel,ia:iaItem?iaItem.id||iaItem.title:""}}
+function placeState(){return {view,vidAll:vidAll&&isVid(view),libFilter,gamesFlat,groupSel,ia:iaItem?iaItem.id||iaItem.title:""}}
 function placeKey(p){
   if(["detail","tv","settings"].includes(p.view))return null;
   if(p.view==="search")return "search|"+$("search").value.trim().toLowerCase();
   if(p.view==="archive")return "archive|"+p.ia;
   const g=p.groupSel&&p.groupSel.view===p.view?p.groupSel.name||p.groupSel.id:"";
-  return [p.view,p.libFilter?p.libFilter.type+":"+p.libFilter.value:"",p.view==="games"&&p.gamesFlat?"flat":"",g].join("|");
+  return [p.vidAll?"allvideos":p.view,p.libFilter?p.libFilter.type+":"+p.libFilter.value:"",p.view==="games"&&p.gamesFlat?"flat":"",g].join("|");
 }
 function placeRows(){return [...document.querySelectorAll(".view.on .row")]}
 function leavePlace(item){
@@ -8897,7 +9580,7 @@ function landPlace(){
 function backTo(p){
   leavePlace();
   if(!sectionOn(p.view)&&p.view!=="search"){go("home");return}
-  libFilter=p.libFilter;groupSel=p.groupSel;gamesFlat=p.gamesFlat;
+  libFilter=p.libFilter;groupSel=p.groupSel;gamesFlat=p.gamesFlat;vidAll=!!p.vidAll;
   const s=PLACES.get(placeKey(p));
   placeBack=s||{};
   go(p.view,true);
@@ -8907,9 +9590,10 @@ function backTo(p){
 function openSection(next){
   const p=LASTIN[next];
   if(view!==next&&p&&(p.libFilter||p.gamesFlat||p.groupSel||PLACES.get(placeKey(p)))){backTo(p);return}
-  if(view===next){leavePlace();groupSel=null;gameSearch="";libFilter=null;
+  if(view===next){leavePlace();groupSel=null;gameSearch="";libFilter=null;vidAll=false;
     if(next==="archive")iaItem=null;
     PLACES.delete(placeKey({view:next,libFilter:null,gamesFlat:false,groupSel:null,ia:""}))}
+  else vidAll=false;
   go(next);
 }
 function openGroup(sel){leavePlace();groupSel=sel;renderLibrary();landPlace()}
@@ -8924,6 +9608,31 @@ function leaveFull(){
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   if(winFull){winFull=false;post("/api/window/fullscreen",{on:false}).catch(()=>{})}
 }
+// Pages slide the way you are going in the menu; opening a title moves in,
+// going back moves out. The first covers ease in one after another.
+let motionTimer=null;
+function pageMotion(from,to){
+  const at=k=>NAV.findIndex(([n])=>n===k),r=document.documentElement;
+  const way=to==="detail"?"in":from==="detail"?"out":at(to)===at(from)?"same":at(to)>at(from)?"down":"up";
+  r.dataset.way=way;r.classList.add("moving");
+  clearTimeout(motionTimer);motionTimer=setTimeout(()=>r.classList.remove("moving"),1100);
+}
+// One highlight that glides between the menu's items.
+function navPill(jump){
+  const nav=$("nav");if(!nav||!$("navScroll"))return;
+  let p=$("navPill");if(!p){p=document.createElement("i");p.id="navPill";nav.prepend(p);jump=true}
+  const b=nav.querySelector("button.active");
+  if(!b){p.style.opacity=0;return}
+  if(!b.classList.contains("pilled")){
+    const c=getComputedStyle(b);p.style.background=c.background;p.style.borderColor=c.borderTopColor;p.style.boxShadow=c.boxShadow;b.classList.add("pilled")}
+  const n=nav.getBoundingClientRect(),r=b.getBoundingClientRect();
+  if(jump||p.style.opacity==="0")p.style.transition="none";
+  p.style.opacity=1;p.style.width=r.width+"px";p.style.height=r.height+"px";p.style.transform=`translate(${r.left-n.left}px,${r.top-n.top}px)`;
+  // under the edge of the scrolling part it is cut off like the row itself
+  const s=$("navScroll").getBoundingClientRect(),inS=$("navScroll").contains(b);
+  p.style.clipPath=inS?`inset(${Math.max(0,s.top-r.top)}px 0 ${Math.max(0,r.bottom-s.bottom)}px 0)`:"none";
+  if(p.style.transition==="none"){void p.offsetWidth;p.style.transition=""}
+}
 function go(next,keepFilter){
   leaveFull();
   leavePlace();
@@ -8933,6 +9642,10 @@ function go(next,keepFilter){
   if(view==="tv"&&next!=="tv")stopTV();
   if(next!=="detail")stopDetailPreview();
   stopPreview();
+  pageMotion(view,next);
+  if((view==="music")!==(next==="music")&&next!=="search")$("search").value="";
+  $("search").placeholder=next==="music"&&MUSIC_HERE&&window.pywebview&&musicTab==="dawn"?"Search songs, artists and albums":"Search your library";
+  setTimeout(drawMusicNow,0);if(abAt)artBackHide(250);
   view=next; letter=""; shown=160;
   if(next!=="games")gamesFlat=false;
   if(!keepFilter&&(next==="movies"||next==="shows"||next==="games"))libFilter=null;
@@ -9047,6 +9760,8 @@ function bindRowBtns(root){
 function setFilter(type,value,targetView){
   leavePlace();
   libFilter={type,value};letter="";shown=400;gameSearch="";gamesFlat=false;
+  if(targetView)vidAll=false;
+  if(isVid(targetView||view))filtersOpen=false;
   const was=PLACES.get(placeKey({...placeState(),view:targetView||view}));
   if(was&&!was.letter&&!was.gameSearch)shown=Math.max(shown,was.shown);
   if(targetView&&view!==targetView){placeBack={shown};go(targetView,true)}
@@ -9058,7 +9773,7 @@ function clearFilter(){
   if(s){letter=s.letter;shown=s.shown}
   renderLibrary();landPlace();
 }
-function itemsFor(kind){return kind==="movies"?LIB.movies:LIB.shows}
+function itemsFor(kind){return vidAll&&isVid(view)?LIB.shows.concat(LIB.movies):kind==="movies"?LIB.movies:LIB.shows}
 function genreItems(kind,genre){return itemsFor(kind).filter(i=>(i.genres||[]).includes(genre))}
 function studioEntries(kind){
   const map=new Map();
@@ -9299,9 +10014,7 @@ function systemsHTML(){
     <div class="sysgrid">${tiles}</div>`;
 }
 function sectionsHTML(kind){
-  return continueHTML(kind==="movies"?"movie":"show")+
-    (kind==="movies"?collectionsHTML():"")+
-    genresHTML(kind)+studiosHTML(kind)+categoryRowsHTML(kind);
+  return continueHTML(vidAll?"":kind==="movies"?"movie":"show");
 }
 function bindSections(root,kind){
   bindCards(root);bindRowBtns(root);bindContinue(root);
@@ -9313,6 +10026,16 @@ function bindSections(root,kind){
   root.querySelectorAll("[data-studio]").forEach(t=>t.onclick=()=>setFilter(t.dataset.studioType,t.dataset.studio));
 }
 
+function homeRow(k){
+  if(!sectionOn(k)||!LIB[k].length)return "";
+  let sample=LIB[k].slice(0,k==="shows"?24:18);
+  if(k==="movies")sample=[...LIB.movies].filter(m=>!String(m.collection||"").endsWith("Extras")).sort((a,b)=>(b.added||0)-(a.added||0)||a.title.localeCompare(b.title)).slice(0,18);
+  if(k==="games"){const seen=new Set();sample=[];
+    for(const g of LIB.games){if(!seen.has(g.system)){seen.add(g.system);sample.push(g)}
+      if(sample.length>=18)break}}
+  return `<div class="rowhead"><h2>${{shows:"TV Shows",movies:"Movies",games:"Games"}[k]}</h2><button data-go="${k}">See all ${LIB[k].length.toLocaleString()}</button></div>
+   <div class="row">${sample.map(cardHTML).join("")}</div>`;
+}
 async function renderHome(){
   const feats=featuredItems();
   const totalLib=(LIB.movies||[]).length+(LIB.shows||[]).length+(LIB.games||[]).length;
@@ -9336,18 +10059,12 @@ async function renderHome(){
       <h1>${esc(item.title)}</h1><p>${esc(meta)}</p>
       <button class="pillbtn slidePlay" data-fi="${fi}">${IC("play")}Play</button>
       <button class="ghostbtn slideInfo" data-fi="${fi}">More info</button></div></div>`;}).join("")}</div>${feats.length>1?`<button class="hero-arrow prev" id="heroPrev" aria-label="Previous featured">‹</button><button class="hero-arrow next" id="heroNext" aria-label="Next featured">›</button><div class="hero-dots" id="heroDots">${feats.map((_,fi)=>`<button data-slide="${fi}" aria-label="Featured ${fi+1}"></button>`).join("")}</div>`:""}</div>`:"")+
+    continueHTML("")+homeRow("shows")+homeRow("movies")+
     (tvCards?`<div class="rowhead"><h2>On TV now</h2><button data-go="tv">Open guide</button></div>
       <div class="row" id="tvRow">${tvCards}</div>`:"")+
-    continueHTML("")+(sectionOn("movies")?collectionsHTML():"")+(sectionOn("shows")?genresHTML("shows")+studiosHTML("shows"):"")+
     (sectionOn("archive")&&iaSaved.length?`<div class="rowhead"><h2>Saved from the Internet Archive</h2><button id="homeSaved">See all ${iaSaved.length}</button></div>
       <div class="row" id="iaRow">${iaSaved.slice(0,18).map(iaCardHTML).join("")}</div>`:"")+
-    [["movies","Movies"],["shows","Shows"],["games","Games"]].filter(([k])=>sectionOn(k)).map(([k,label])=>{
-      let sample=LIB[k].slice(0,18);
-      if(k==="games"){const seen=new Set();sample=[];
-        for(const g of LIB.games){if(!seen.has(g.system)){seen.add(g.system);sample.push(g)}
-          if(sample.length>=18)break}}
-      return `<div class="rowhead"><h2>${label}</h2><button data-go="${k}">See all ${LIB[k].length.toLocaleString()}</button></div>
-       <div class="row">${sample.map(cardHTML).join("")}</div>`}).join("");
+    homeRow("games");
   if(!$("view-home").textContent.trim())$("view-home").innerHTML=`<p class="iap" style="padding:32px 8px">Everything is hidden from Home. You can turn sections back on in Settings, under Sections.</p>`;
   bindCards($("view-home"));bindRowBtns($("view-home"));bindContinue($("view-home"));
   const sg=$("setupGo");if(sg)sg.onclick=()=>go("settings");
@@ -9393,7 +10110,8 @@ function currentItems(){
     items=allItems().filter(i=>[i.title,i.collection,i.studio,i.network,i.system,i.emulator,...(i.genres||[])]
       .filter(Boolean).join(" ").toLowerCase().includes(q));
   }else if((view==="movies"||view==="shows"||view==="games")&&libFilter){
-    items=(LIB[view]||[]).filter(i=>{
+    items=(isVid(view)?itemsFor(view):LIB[view]||[]).filter(i=>{
+      if(vidAll&&(libFilter.type==="studio"||libFilter.type==="network"))return i.studio===libFilter.value||i.network===libFilter.value;
       if(libFilter.type==="collection")return i.collection===libFilter.value;
       if(libFilter.type==="genre")return (i.genres||[]).includes(libFilter.value);
       if(libFilter.type==="studio")return i.studio===libFilter.value;
@@ -9403,11 +10121,12 @@ function currentItems(){
     });
   }else if(view==="watchlist"){
     items=watchlist.map(findItem).filter(Boolean);
-  }else items=LIB[view]||[];
+  }else items=isVid(view)?itemsFor(view):LIB[view]||[];
   if(letter)items=items.filter(i=>i.title.replace(/^the /i,"").toUpperCase().startsWith(letter));
   if(view==="games"&&libFilter&&libFilter.type==="system"&&gameSearch)
     items=items.filter(i=>i.title.toLowerCase().includes(gameSearch));
   return [...items].sort((a,b)=>{
+    if(vidAll&&isVid(view)&&a.kind!==b.kind)return a.kind==="show"?-1:1;   // TV shows first
     if(sort==="added-desc")return (b.added||0)-(a.added||0)||a.title.localeCompare(b.title);
     if(sort==="title")return a.title.localeCompare(b.title);
     if(sort==="year-desc")return (b.year||0)-(a.year||0)||a.title.localeCompare(b.title);
@@ -9463,12 +10182,65 @@ function serviceBarHTML(){
 }
 // Dawn FM's own window sits on top of a box on the page.
 let musicTab=localStorage.getItem("tf-music-tab")||"dawn",dawnTimer=null,dawnOn="";
-const dawnHTML=()=>`<div class="dawn-host" id="dawnHost"><div class="dawn-note" id="dawnNote" role="status">Opening Dawn FM\u2026</div></div>
-  <p class="guide-credit dawn-credit">Dawn FM is made by <button data-url="dawn">wenujacodes and contributors</button> (free, GPL-3.0). It is its own app; your sign-ins stay with it.</p>`;
+// Our build of Dawn FM is a page of Flex Media: the tabs, search and colours are ours.
+let dawnFlex=false,dawnPage="",dawnTheme="",dawnNow={},dawnUsed=false;
+const MUSIC_HERE=__MUSIC_HERE__;
+// A press that doesn't get through is tried again; a player that never answers is
+// closed and opened again, and then does what was asked.
+let dawnAsk=0;
+async function dawnSend(line){
+  const mine=/^(go|search)/.test(line)?++dawnAsk:0;
+  for(let i=0;i<5;i++){
+    const j=await post("/api/dawn",{do:"send",line}).catch(()=>null);
+    if(j&&j.ok||mine&&mine!==dawnAsk)return;
+    await new Promise(r=>setTimeout(r,500));
+  }
+  if(!mine||view!=="music"||dawnOn!=="ready")return;
+  dawnNote("Starting your music again\u2026");await post("/api/dawn",{do:"again"}).catch(()=>{});
+  if(line.startsWith("go "))dawnPage=line.slice(3);dawnOn="";dawnSync(true);
+}
+const MUSIC_TABS=[["home","Home"],["new","New"],["playlists","Playlists"],["artists","Artists"],["albums","Albums"],["songs","Liked songs"],["history","Recently played"],["downloads","Downloads"]];
+function hexOf(v){const c=document.createElement("canvas").getContext("2d");c.fillStyle="#000";c.fillStyle=v.trim();return /^#/.test(c.fillStyle)?c.fillStyle:"#0b0b0d"}
+function dawnDress(force){
+  const s=getComputedStyle(document.documentElement),g=k=>hexOf(s.getPropertyValue(k));
+  const bg=g("--bg"),n=parseInt(bg.slice(1),16),luma=(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11;
+  // its buttons have white writing: a pale accent gives way to the theme's second one
+  const a=g("--accent"),v=parseInt(a.slice(1),16),pale=(v>>16)*.3+(v>>8&255)*.59+(v&255)*.11>165;
+  const t=`theme ${bg} ${g("--text")} ${g("--muted")} ${pale?g("--accent2"):a} ${luma>128?"light":"dark"}`;
+  if(force||t!==dawnTheme){dawnTheme=t;dawnSend(t)}
+}
+function musicTabsHTML(){
+  return `<div class="mtabs" role="group" aria-label="Music">${MUSIC_TABS.map(([k,l])=>`<button data-mgo="${k}">${l}</button>`).join("")}<button data-mtab="files" class="${musicTab==="files"?"on":""}">My files</button></div>`;
+}
+function markMusicTab(){document.querySelectorAll("[data-mgo]").forEach(b=>{const on=musicTab==="dawn"&&b.dataset.mgo===dawnPage;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
+function wireMusicTabs(sec){
+  sec.querySelectorAll("[data-mgo]").forEach(b=>b.onclick=()=>{
+    dawnPage=b.dataset.mgo;$("search").value="";
+    if(musicTab!=="dawn"){musicTab="dawn";localStorage.setItem("tf-music-tab","dawn");renderLibrary()}
+    markMusicTab();dawnSend("go "+b.dataset.mgo)});
+  markMusicTab();
+}
+// What is playing, at the top of every other page.
+function drawMusicNow(){
+  let n=$("musicNow");const show=dawnUsed&&dawnNow.title&&!(view==="music"&&musicTab==="dawn");
+  if(!show){if(n)n.classList.remove("on");return}
+  if(!n){n=document.createElement("div");n.id="musicNow";n.innerHTML=`<button data-m="open" aria-label="Open Music"><img alt=""><span><b></b><i></i></span></button><button data-m="prev" aria-label="Previous song">\u23ee\ufe0e</button><button data-m="toggle" aria-label="Play or pause"></button><button data-m="next" aria-label="Next song">\u23ed\ufe0e</button>`;
+    document.querySelector(".topbar").append(n);
+    n.onclick=e=>{const b=e.target.closest("button");if(!b)return;const m=b.dataset.m;if(m==="open"){musicTab="dawn";openSection("music")}else{if(m==="toggle"){dawnNow.playing=!dawnNow.playing;drawMusicNow()}dawnSend(m)}}}
+  const im=n.querySelector("img");if(dawnNow.art&&im.dataset.s!==dawnNow.art){
+    const url=dawnNow.art.replace(/=w\d+-h\d+/,"=w120-h120");let tries=0;im.dataset.s=dawnNow.art;im.referrerPolicy="no-referrer";im.style.visibility="hidden";
+    im.onload=()=>im.style.visibility="";im.onerror=()=>{im.style.visibility="hidden";if(++tries<4)setTimeout(()=>{if(im.dataset.s===dawnNow.art){im.removeAttribute("src");im.src=url}},1500*tries)};im.src=url}
+  if(!dawnNow.art){im.style.visibility="hidden";im.dataset.s=""}
+  n.querySelector("b").textContent=dawnNow.title;n.querySelector("i").textContent=dawnNow.artist||"";
+  n.querySelector('[data-m="toggle"]').textContent=dawnNow.playing?"\u23f8\ufe0e":"\u25b6\ufe0e";n.classList.add("on");
+}
+setInterval(async()=>{if(!dawnUsed||dawnTimer)return;const j=await post("/api/dawn",{do:"state"}).catch(()=>null);if(!j)return;if(!j.on){dawnUsed=false;dawnNow={}}else dawnNow=j.now||{};drawMusicNow()},2500);
+const dawnHTML=()=>`<div class="dawn-host${MUSIC_HERE?" flex":""}" id="dawnHost"><div class="dawn-note" id="dawnNote" role="status">Opening Dawn FM\u2026</div></div>
+  <p class="guide-credit dawn-credit">Dawn FM is made by <button data-url="dawn">wenujacodes and contributors</button> (free, GPL-3.0). ${MUSIC_HERE?"The Music page is a version of it made for Flex Media.":"It is its own app; your sign-ins stay with it."}</p>`;
 function dawnBox(){
   const h=$("dawnHost");if(!h)return null;
   const top=h.getBoundingClientRect().top+window.scrollY;
-  h.style.height=Math.max(380,innerHeight-top-58)+"px";
+  h.style.height=Math.max(380,innerHeight-top-(MUSIC_HERE&&view==="music"?10:58))+"px";
   const r=h.getBoundingClientRect(),d=devicePixelRatio||1;
   if(r.width<50)return null;
   return {x:Math.round(r.left*d),y:Math.round(r.top*d),w:Math.round(r.width*d),h:Math.round(r.height*d)};
@@ -9490,9 +10262,17 @@ async function dawnSyncNow(launch){
   if(!$("dawnHost")){post("/api/dawn",{do:"hide"}).catch(()=>{});return}
   if(!dawnTimer){post("/api/dawn",{do:"hide"}).catch(()=>{});return}
   const st=j&&j.state||"error",was=dawnOn;dawnOn=st;
+  if(st==="ready"&&j.flex){
+    const first=!dawnFlex||was!=="ready";dawnFlex=dawnUsed=true;dawnNow=j.now||{};
+    if(first){dawnDress(true);if(view==="music")dawnSend("go "+(dawnPage&&dawnPage!=="search"&&dawnPage!=="settings"?dawnPage:"home"))}else dawnDress();
+    if(view==="music"&&!first&&dawnNow.page!==undefined&&Date.now()-(dawnSync.at||0)>900){dawnPage=dawnNow.page;markMusicTab()}
+    $("dawnHost").classList.add("flex");
+  }
   if(st==="ready"){dawnNote("");if(was!=="ready"&&view==="settings")setTimeout(()=>post("/api/dawn",{do:"settings"}).catch(()=>{}),500)}
   else if(st==="starting")dawnNote("Opening Dawn FM\u2026");
   else if(st==="missing")dawnNote(`<b>Dawn FM isn\u2019t on this PC yet</b><p>It plays YouTube Music and Spotify, right here on this page. Sign in with your own account once it\u2019s installed.</p>${j.get?`<p>${esc(j.get)}</p>`:`<button class="pillbtn" id="dawnGet">Get Dawn FM</button>`}`);
+  else if(st==="other"){dawnNote(`<b>Dawn FM is open in its own window</b><p>Close it to use your music here. You stay signed in.</p><button class="pillbtn" id="dawnOther">Close it and carry on</button>`);
+    const o=$("dawnOther");if(o)o.onclick=async()=>{o.disabled=true;await post("/api/dawn",{do:"closeother"}).catch(()=>{});setTimeout(()=>dawnSync(true),1500)}}
   else if(st==="closed")dawnNote(`<b>Dawn FM is closed</b><button class="pillbtn" id="dawnOpen">Open Dawn FM</button>`);
   else dawnNote(`<b>Dawn FM can\u2019t be shown here right now</b><button class="pillbtn" id="dawnOpen">Try again</button>`);
 }
@@ -9626,7 +10406,13 @@ function renderNewLibrary(){
   $("rail").innerHTML="";$("more").style.display="none";
   sec.innerHTML="";grid.innerHTML="";
   if(view==="music"&&!window.pywebview){sec.innerHTML=serviceBarHTML();wireServiceBar(sec)}
-  if(view==="music"&&window.pywebview){
+  if(view==="music"&&window.pywebview&&MUSIC_HERE){
+    // our own player: one page, one set of tabs
+    sec.innerHTML=musicTabsHTML()+(musicTab==="dawn"?`<div class="dawn-host flex" id="dawnHost"><div class="dawn-note" id="dawnNote" role="status">Starting your music\u2026</div></div>`:serviceBarHTML().replace(/<button class="glassbtn" data-svc="dawnfm"[\s\S]*?<\/button>/,""));
+    wireMusicTabs(sec);if(musicTab!=="dawn")wireServiceBar(sec);
+    sec.querySelector('[data-mtab="files"]').onclick=()=>{musicTab="files";localStorage.setItem("tf-music-tab","files");dawnStop();renderLibrary()};
+    if(musicTab==="dawn"){gt.style.display="none";$("empty").style.display="none";dawnStart();updateStatus();return}
+  }else if(view==="music"&&window.pywebview){
     const bar=serviceBarHTML().replace(/<button class="glassbtn" data-svc="dawnfm"[\s\S]*?<\/button>/,"").replace(/<span class="svchint">[\s\S]*?<\/span>/,"").replace('<span class="svcbarlabel">Music services</span>',
       `<span class="guide-show" role="group" aria-label="Music to show" style="margin:0">${[["dawn","Dawn FM"],["files","My music files"]].map(([k,l])=>`<button class="glassbtn ${musicTab===k?"on":""}" data-mtab="${k}" aria-pressed="${musicTab===k}">${l}</button>`).join("")}</span><span class="svcbarlabel" style="margin-left:auto">Also open</span>`);
     sec.innerHTML=bar+(musicTab==="dawn"?dawnHTML():"");wireServiceBar(sec);
@@ -9712,7 +10498,7 @@ function renderNewLibrary(){
 }
 function renderLibrary(){
   if(NEWVIEWS.includes(view))return renderNewLibrary();
-  const labels={movies:"Movies",shows:"Shows",games:"Games",watchlist:"Watchlist",search:"Search"};
+  const labels={movies:vidAll?"TV Shows & Movies":"Movies",shows:vidAll?"TV Shows & Movies":"TV Shows",games:"Games",watchlist:"Watchlist",search:"Search"};
   const isLib=view==="movies"||view==="shows"||view==="games";
   const catPage=isLib&&libFilter&&view!=="games";
   $("heading").textContent=view==="search"?`Results for “${$("search").value.trim()}”`:
@@ -9722,12 +10508,15 @@ function renderLibrary(){
      <button class="clearall" id="clearAll">Clear all</button>`:"";
   if($("chipClear"))$("chipClear").onclick=clearFilter;
   if($("clearAll"))$("clearAll").onclick=clearFilter;
-  $("sortpills").innerHTML=SORTS.map(([k,label])=>
+  $("sortpills").innerHTML=(isVid(view)&&!catPage?`<span class="vidkind" role="group" aria-label="What to show">${[["all","All"],["shows","TV Shows"],["movies","Movies"]].map(([k,l])=>{const on=k==="all"?vidAll:!vidAll&&view===k;return `<button data-vid="${k}" class="${on?"active":""}" aria-pressed="${on}">${l}</button>`}).join("")}</span>`:"")+SORTS.map(([k,label])=>
     `<button data-sort="${k}" class="${sort===k?"active":""}">${label}</button>`).join("")+
     (isLib?`<button id="filtersBtn" class="${filtersOpen?"active":""}">≡ Filters</button>`:"")+
     (view==="games"?`<span class="tilesize" title="Make every game tile bigger or smaller"><label for="tileSize">Tile size</label><input type="range" id="tileSize" min="110" max="300" step="2" value="${gameTileSize}"><span id="tileSizeVal">${gameTileSize} px</span></span>`:"");
   document.querySelectorAll("#sortpills button[data-sort]").forEach(b=>b.onclick=()=>{sort=b.dataset.sort;
     if(view==="games"&&!libFilter&&!gamesFlat){leavePlace();gamesFlat=true;renderLibrary();landPlace()}else renderLibrary()});
+  document.querySelectorAll("#sortpills [data-vid]").forEach(b=>b.onclick=()=>{const k=b.dataset.vid;
+    if(k==="all"){if(vidAll)return;leavePlace();vidAll=true;libFilter=null;letter="";shown=240;renderLibrary();landPlace()}
+    else if(vidAll||view!==k){leavePlace();vidAll=false;go(k)}});
   if($("filtersBtn"))$("filtersBtn").onclick=()=>{filtersOpen=!filtersOpen;renderLibrary()};
   const ts=$("tileSize");if(ts)ts.addEventListener("input",()=>applyTileSize(+ts.value,true));
   const _g=$("grid");if(_g)_g.classList.toggle("gamesgrid",view==="games");
@@ -9739,13 +10528,13 @@ function renderLibrary(){
       `<button class="chip ${libFilter&&libFilter.type==="system"&&libFilter.value===sys.name?"active":""}" data-fsystem="${esc(sys.name)}">${esc(sys.name)} · ${sys.count.toLocaleString()}</button>`).join("");
     panel.querySelectorAll("[data-fsystem]").forEach(b=>b.onclick=()=>setFilter("system",b.dataset.fsystem));
   }else if(isLib&&filtersOpen){
-    panel.className="filterpanel open";
-    panel.innerHTML=`<h5>Genres</h5>`+GENRES.filter(g=>genreItems(view,g).length).map(g=>
-      `<button class="chip ${libFilter&&libFilter.type==="genre"&&libFilter.value===g?"active":""}" data-fgenre="${esc(g)}">${esc(g)}</button>`).join("")+
-      `<h5>${view==="movies"?"Studios & Networks":"Networks & Studios"}</h5>`+
-      studioEntries(view).map(e=>`<button class="chip ${libFilter&&libFilter.value===e.name?"active":""}" data-fstudio-type="${e.type}" data-fstudio="${esc(e.name)}">${esc(e.name)}</button>`).join("")+
-      (view==="movies"?`<h5>Collections</h5>`+(LIB.collections||[]).map(c=>
-        `<button class="chip ${libFilter&&libFilter.type==="collection"&&libFilter.value===c.name?"active":""}" data-fcollection="${esc(c.name)}">${esc(c.name)} · ${c.count}</button>`).join(""):"");
+    panel.className="filterpanel vidfilters open";
+    const pick=(t,v)=>!!libFilter&&libFilter.type===t&&libFilter.value===v;
+    const chip=(attr,v,n,on)=>`<button class="chip ${on?"active":""}" ${attr}="${esc(v)}" aria-pressed="${on}">${esc(v)}<i>${n}</i></button>`;
+    const cols=vidAll||view==="movies"?(LIB.collections||[]):[];
+    panel.innerHTML=`<section><h3>Genres</h3><div>${GENRES.map(g=>[g,genreItems(view,g).length]).filter(x=>x[1]).map(([g,n])=>chip("data-fgenre",g,n,pick("genre",g))).join("")}</div></section>`+
+      (cols.length?`<section><h3>Collections</h3><div>${cols.map(c=>chip("data-fcollection",c.name,c.count,pick("collection",c.name))).join("")}</div></section>`:"")+
+      `<section><h3>Networks and studios</h3><div class="vidbrands">${studioEntries(view).map(e=>`<button class="studiotile ${libFilter&&libFilter.value===e.name?"active":""}" data-fstudio-type="${e.type}" data-fstudio="${esc(e.name)}" aria-label="${esc(e.name)}, ${e.count}">${brandMark(brandFor(e.name),e.name)}</button>`).join("")}</div></section>`;
     panel.querySelectorAll("[data-fgenre]").forEach(b=>b.onclick=()=>setFilter("genre",b.dataset.fgenre));
     panel.querySelectorAll("[data-fstudio]").forEach(b=>b.onclick=()=>setFilter(b.dataset.fstudioType,b.dataset.fstudio));
     panel.querySelectorAll("[data-fcollection]").forEach(b=>b.onclick=()=>setFilter("collection",b.dataset.fcollection));
@@ -9777,13 +10566,13 @@ function renderLibrary(){
   else if(catPage){
     const typeLabel={genre:"Genre",studio:"Studio",network:"Network",collection:"Collection"}[libFilter.type]||"Category";
     const cbr=(libFilter.type==="studio"||libFilter.type==="network")?brandFor(libFilter.value):null;
-    sec.innerHTML=`<div class="catbar">${cbr&&cbr.logo?`<img class="brandlogo${cbr.inv?" inv":""}" src="${cbr.logo}" alt="" onerror="this.remove()">`:""}<button class="glassbtn catback" id="catBack">← All ${labels[view]}</button>`+
+    sec.innerHTML=`<div class="catbar">${cbr&&cbr.logo?`<img class="brandlogo${cbr.inv?" inv":""}" src="${cbr.logo}" alt="" onerror="this.remove()">`:""}<button class="glassbtn catback" id="catBack">← ${vidAll?"All shows and movies":"All "+labels[view]}</button>`+
       `<span>${typeLabel} · ${labels[view]}</span>${cbr?brandMark(cbr,libFilter.value):""}</div>`;
     $("catBack").onclick=clearFilter;
   }
   else if(isLib){sec.innerHTML=sectionsHTML(view);bindSections(sec,view)}
   else sec.innerHTML="";
-  const base=view==="search"||view==="watchlist"?currentItems():(LIB[view]||[]);
+  const base=view==="search"||view==="watchlist"?currentItems():isVid(view)?itemsFor(view):(LIB[view]||[]);
   const letters=new Set(base.map(i=>i.title.replace(/^the /i,"").charAt(0).toUpperCase()));
   $("rail").innerHTML="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(L=>
     `<button data-letter="${L}" class="${letter===L?"active":""}" ${letters.has(L)?"":"disabled"}>${L}</button>`).join("");
@@ -9799,9 +10588,10 @@ function renderLibrary(){
     updateStatus();return;
   }
   if(isLib){gt.style.display="block";
-    gt.textContent=catPage?`${items.length} ${view==="movies"?"movie":"show"}${items.length===1?"":"s"}`:
+    gt.textContent=catPage?`${items.length} ${vidAll?"title":view==="movies"?"movie":"show"}${items.length===1?"":"s"}`:
       libFilter?`${libFilter.value} · ${items.length}`:
-      `All ${labels[view]} · ${items.length}`;
+      vidAll&&isVid(view)?`${LIB.shows.length} shows, then ${LIB.movies.length} movies`:
+      isVid(view)?`${items.length} ${view==="movies"?"movies":"shows"}`:`All ${labels[view]} · ${items.length}`;
   }else gt.style.display="none";
   $("grid").innerHTML=page.map(cardHTML).join("");
   bindCards($("grid"));
@@ -10027,6 +10817,10 @@ async function playRemote(url,title,subtitle,badge,kind){
 let searchTimer=null;
 $("search").addEventListener("input",()=>{
   clearTimeout(searchTimer);
+  // On the Music page the box at the top searches music.
+  if(view==="music"&&musicTab==="dawn"&&dawnFlex){
+    const q=$("search").value.trim();dawnSync.at=Date.now();
+    searchTimer=setTimeout(()=>{dawnPage=q?"search":"home";markMusicTab();dawnSend(q?"search "+q:"go home")},420);return}
   searchTimer=setTimeout(()=>{
     if($("search").value.trim()){if(view!=="search")go("search");else renderLibrary()}
     else if(view==="search")go("home");
@@ -10179,7 +10973,10 @@ async function renderSettings(){
     </div><div class="setpanel" data-panel="appearance"><div class="setcard"><h2>Appearance</h2>
       <p>Graphite gray/black is the default. Your theme is saved and stays after restart.</p>
       <div class="themes" id="themes">${THEME_LIST.map(t=>
-        `<button data-theme="${t[0]}"><span class="dot" style="background:${t[2]}"></span>${t[1]}</button>`).join("")}</div>
+        (t[0]==="dreamcast"?`<h3>Console themes</h3>`:"")+`<button data-theme="${t[0]}"><span class="dot" style="background:${t[2]}"></span>${t[1]}</button>`).join("")}</div>
+      <label class="setcheck"><input type="checkbox" id="bgMove" ${sceneOn()?"checked":""}> Moving background</label>
+      <label class="setcheck"><input type="checkbox" id="menuSnd" ${sndOn()?"checked":""}> Menu sounds (console themes)</label>
+      <label class="setcheck"><input type="checkbox" id="artBack" ${artBackOn()?"checked":""}> Show the art of what I point at behind everything</label>
       <h3 style="margin:18px 0 4px">Your colors</h3>
       <p>Start from a theme, then make it yours. Pick any color for a part of the app, or give one sidebar section its own color. Icons and labels flip light or dark by themselves so they always stay readable.</p>
       <div id="colorParts"></div>
@@ -10305,6 +11102,9 @@ async function renderSettings(){
     b.classList.toggle("active",b.dataset.theme===document.documentElement.dataset.theme);
     b.onclick=()=>{setTheme(b.dataset.theme);toast(b.textContent.trim()+" theme saved");renderSettings()}});
   buildColorPickers(cfg);
+  $("bgMove").onchange=e=>{localStorage.setItem("tf-bgmove",e.target.checked?"1":"0");sceneStart()};
+  $("artBack").onchange=e=>{localStorage.setItem("tf-artback",e.target.checked?"1":"0");if(!e.target.checked)artBackHide(0)};
+  $("menuSnd").onchange=e=>{localStorage.setItem("tf-menusound",e.target.checked?"1":"0");if(e.target.checked)uiSound("open")};
   $("saveLibs").onclick=async()=>{
     const j=await post("/api/config",{libraries:{movies:$("libMovies").value,
       shows:$("libShows").value,games:$("libGames").value,
@@ -11205,28 +12005,18 @@ async function tvAbout(){
   if(p.poster_id)try{const d=await (await fetch("/api/meta?id="+encodeURIComponent(p.poster_id))).json();
     if(tvProgram&&tvProgram.path===p.path&&d.ok)box.textContent=d.synopsis||""}catch(e){}
 }
-// Scrolling down the channels: the picture shrinks and stays at the top.
-function tvPin(){
-  const dock=$("tvDock");if(!dock||view!=="tv"||document.fullscreenElement)return;
-  const top=dock.querySelector(".tv-top"),bar=document.querySelector(".topbar");
-  const y=Math.round(bar?bar.getBoundingClientRect().bottom+10:10),h=Math.round(Math.min(360,Math.max(150,innerHeight*.34)));
-  const on=top.classList.contains("pinned"),r=dock.getBoundingClientRect();
-  if(!on)tvPin.pic=$("tvScreen").offsetHeight;
-  const want=r.top+tvPin.pic<y+h&&innerHeight>420;
-  if(want){
-    if(!on){dock.style.height=dock.offsetHeight+"px";top.classList.add("pinned")}
-    top.style.cssText=`top:${y}px;left:${Math.round(r.left)}px;width:${Math.round(r.width)}px;--pinh:${h}px`;
-    document.documentElement.style.scrollPaddingTop=y+h+40+"px";
-  }else if(on)tvUnpin();
+// The picture never moves: it is held right under the search bar, and the
+// strip and the channels scroll beneath it.
+function tvHold(){
+  const st=$("tvStick"),bar=document.querySelector(".topbar");if(!st||view!=="tv"||document.fullscreenElement)return;
+  const y=(bar?(parseFloat(getComputedStyle(bar).top)||0)+bar.offsetHeight:0)+12;
+  st.style.marginTop="0px";st.style.paddingTop="0px";
+  const at=st.parentElement.getBoundingClientRect().top+scrollY;
+  st.style.marginTop=-at+"px";st.style.paddingTop=y+"px";
+  document.documentElement.style.scrollPaddingTop=st.offsetHeight+16+"px";
 }
-function tvUnpin(){
-  const dock=$("tvDock"),top=dock&&dock.querySelector(".tv-top");
-  if(top){top.classList.remove("pinned");top.style.cssText="";dock.style.height=""}
-  document.documentElement.style.scrollPaddingTop="";
-}
-addEventListener("scroll",tvPin,{passive:true});
-addEventListener("resize",()=>{if(!document.fullscreenElement){tvUnpin();tvPin()}});
-document.addEventListener("fullscreenchange",()=>setTimeout(tvPin,60));
+addEventListener("resize",tvHold);
+document.addEventListener("fullscreenchange",()=>setTimeout(tvHold,60));
 function clearTVTimers(){document.documentElement.style.scrollPaddingTop="";tvBreak(null);tvTimers.forEach(clearInterval);tvTimers=[]}
 function stopTV(){
   clearTVTimers();
@@ -11235,30 +12025,7 @@ function stopTV(){
 }
 function tvShell(){
   $("view-tv").innerHTML=`
-   <div id="tvDock"><div class="tv-top">
-    <div class="tv-side">
-      <div class="tv-chan" id="tvChan">Flex TV</div>
-      <div class="tv-title" id="tvTitle">Loading guide…</div>
-      <div class="tv-sub" id="tvSub"></div>
-      <div class="tv-times"><span id="tvStart"></span>
-        <div class="progress"><i id="tvProgress" style="width:0%"></i></div>
-        <span id="tvEnd"></span><span id="tvLeft"></span></div>
-      <div class="tv-next" id="tvNext"></div>
-      <div class="tv-vol">
-        <button class="circlebtn" data-vol="-1" title="Volume down" aria-label="Volume down" data-icon="minus"></button>
-        <input type="range" id="tvVolSide" min="0" max="1" step="0.01" value="1" aria-label="Volume">
-        <button class="circlebtn" data-vol="1" title="Volume up" aria-label="Volume up" data-icon="plus"></button>
-        <span id="tvVolPct">100%</span>
-      </div>
-      <div class="tv-controls">
-        <button class="pillbtn" id="tvStartOver" data-icon="restart">Start over</button>
-        <button class="chanbtn" id="tvDown" title="Channel down" aria-label="Channel down" data-icon="down">Channel</button>
-        <button class="chanbtn" id="tvUp" title="Channel up" aria-label="Channel up" data-icon="up">Channel</button>
-        <button class="circlebtn" id="tvInfo" title="Show what's on, over the picture (full screen)" aria-label="Info" data-icon="info"></button>
-        <button class="circlebtn" id="tvLast" title="Last channel" aria-label="Last channel" data-icon="swap"></button>
-        <button class="circlebtn" id="tvFull" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
-      </div>
-    </div>
+   <div id="tvStick">
     <div class="tv-screen" id="tvScreen">
       <video id="tvVideo" aria-label="TV player" playsinline></video>
       <div class="suboverlay" id="tvSubs"></div>
@@ -11299,6 +12066,31 @@ function tvShell(){
         <button class="pillbtn" id="tvExternal" data-icon="external">Open in external player</button>
       </div>
     </div>
+   </div>
+   <div id="tvDock"><div class="tv-top">
+    <div class="tv-side">
+      <div class="tv-chan" id="tvChan">Flex TV</div>
+      <div class="tv-title" id="tvTitle">Loading guide…</div>
+      <div class="tv-sub" id="tvSub"></div>
+      <div class="tv-times"><span id="tvStart"></span>
+        <div class="progress"><i id="tvProgress" style="width:0%"></i></div>
+        <span id="tvEnd"></span><span id="tvLeft"></span></div>
+      <div class="tv-next" id="tvNext"></div>
+      <div class="tv-vol">
+        <button class="circlebtn" data-vol="-1" title="Volume down" aria-label="Volume down" data-icon="minus"></button>
+        <input type="range" id="tvVolSide" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+        <button class="circlebtn" data-vol="1" title="Volume up" aria-label="Volume up" data-icon="plus"></button>
+        <span id="tvVolPct">100%</span>
+      </div>
+      <div class="tv-controls">
+        <button class="pillbtn" id="tvStartOver" data-icon="restart">Start over</button>
+        <button class="chanbtn" id="tvDown" title="Channel down" aria-label="Channel down" data-icon="down">Channel</button>
+        <button class="chanbtn" id="tvUp" title="Channel up" aria-label="Channel up" data-icon="up">Channel</button>
+        <button class="circlebtn" id="tvInfo" title="Show what's on, over the picture (full screen)" aria-label="Info" data-icon="info"></button>
+        <button class="circlebtn" id="tvLast" title="Last channel" aria-label="Last channel" data-icon="swap"></button>
+        <button class="circlebtn" id="tvFull" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
+      </div>
+    </div>
     <p class="tv-hint"><kbd>↑</kbd><kbd>↓</kbd> change channel <kbd>M</kbd> mute <kbd>F</kbd> full screen <kbd>I</kbd> info in full screen</p>
    </div>
    </div><p class="tv-about" id="tvAbout"></p>
@@ -11310,6 +12102,7 @@ function tvShell(){
    <div id="guideFound"></div>
    <div class="guide" id="guide"></div>`;
   wireServiceBar($("view-tv"));
+  tvHold();requestAnimationFrame(tvHold);
   tvFindRows=null;tvPage=0;
   $("guideForm").onsubmit=e=>{e.preventDefault();const q=$("guideQ").value.trim();if(q)tvFind(q);else{tvFindRows=null;drawFind()}};
   $("guideDay").onclick=()=>{const c=tvGuide&&tvGuide.channels[tvIdx];if(c)tvFind("",c.number)};
@@ -11780,6 +12573,15 @@ def toggle_window_fullscreen(want=None):
         log("fullscreen toggle failed: %r" % exc)
         return False
 
+def _leave():
+    """End this copy. The music player goes first, but never holds us up."""
+    t = threading.Thread(target=dawn_release, daemon=True)
+    t.start()
+    t.join(1.5)
+    time.sleep(.3)
+    os._exit(0)
+
+
 def restart_app():
     """Re-exec as a fresh desktop window; the new copy waits for this
     process (and its single-instance mutex) to go away first."""
@@ -11788,7 +12590,7 @@ def restart_app():
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     subprocess.Popen([sys.executable, str(Path(__file__).resolve())],
                      env=env, creationflags=flags)
-    threading.Timer(0.8, lambda: os._exit(0)).start()
+    threading.Timer(0.8, _leave).start()
 
 # ------------------------------------------------------------- updates
 _update_state = {"status": "idle", "pct": 0, "error": "", "path": "",
@@ -11869,7 +12671,7 @@ def _update_download_worker(url, version):
                          creationflags=flags)
         # Give the installer a moment to start, then close so it can
         # replace the app files in place.
-        threading.Timer(1.5, lambda: os._exit(0)).start()
+        threading.Timer(1.5, _leave).start()
     except Exception as exc:
         log("update download failed: %r" % exc)
         _update_state.update(
@@ -12109,6 +12911,8 @@ def desktop_app(service):
     """A separate program Flex Media can open, if it is on this PC."""
     if str(service or "").strip().lower() != "dawnfm":
         return None
+    if FLEX_MUSIC.is_file():
+        return FLEX_MUSIC
     for base in (os.environ.get("LOCALAPPDATA", "") + "\\Programs",
                  os.environ.get("ProgramFiles", "")):
         exe = Path(base) / "Dawn FM" / "dawnfm.exe"
@@ -12143,8 +12947,127 @@ def _dawn_api():
     return u, ctypes, wintypes
 
 
-def _dawn_find():
-    """Dawn FM's own window, if the program is running."""
+_own_icons = {}
+
+
+def _keep_own_icon(u, ctypes, wt):
+    """Our window keeps our icon: the player's toolkit puts its own on
+    whatever window is active, and docked that is ours."""
+    send = u.SendMessageTimeoutW
+    send.restype = ctypes.c_ssize_t
+    send.argtypes = [wt.HWND, wt.UINT, ctypes.c_size_t, ctypes.c_ssize_t,
+                     wt.UINT, wt.UINT, ctypes.POINTER(ctypes.c_size_t)]
+    top = int(_window.native.Handle.ToInt64())
+    for kind in (0, 1):                 # the title bar's, the taskbar's
+        now = ctypes.c_size_t()
+        if not send(top, 0x7F, kind, 0, 2, 300, ctypes.byref(now)):
+            continue
+        if kind not in _own_icons:
+            _own_icons[kind] = now.value
+        elif now.value != _own_icons[kind]:
+            send(top, 0x80, kind, _own_icons[kind], 2, 300,
+                 ctypes.byref(now))
+
+
+def _dawn_procs():
+    """Every running dawnfm.exe: (process id, its file, seconds it has run)."""
+    import ctypes
+    from ctypes import wintypes as wt
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = wt.HANDLE
+    k.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+    k.CloseHandle.argtypes = [wt.HANDLE]
+    k.QueryFullProcessImageNameW.argtypes = [
+        wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+    k.GetProcessTimes.argtypes = [wt.HANDLE] + [
+        ctypes.POINTER(ctypes.c_uint64)] * 4
+    ids = (wt.DWORD * 8192)()
+    got = wt.DWORD()
+    ctypes.WinDLL("psapi").EnumProcesses(ids, ctypes.sizeof(ids),
+                                         ctypes.byref(got))
+    out = []
+    for pid in ids[:got.value // 4]:
+        p = k.OpenProcess(0x1000, False, pid) if pid else None
+        if not p:
+            continue
+        path = ctypes.create_unicode_buffer(600)
+        n = wt.DWORD(600)
+        if k.QueryFullProcessImageNameW(p, 0, path, ctypes.byref(n)) and \
+                path.value.lower().endswith("\\dawnfm.exe"):
+            t = [ctypes.c_uint64() for _ in range(4)]
+            k.GetProcessTimes(p, *(ctypes.byref(v) for v in t))
+            out.append((pid, path.value.lower(),
+                        time.time() - (t[0].value / 1e7 - 11644473600)))
+        k.CloseHandle(p)
+    return out
+
+
+def _dawn_end(pid):
+    import ctypes
+    from ctypes import wintypes as wt
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = wt.HANDLE
+    k.TerminateProcess.argtypes = [wt.HANDLE, wt.UINT]
+    k.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+    k.CloseHandle.argtypes = [wt.HANDLE]
+    p = k.OpenProcess(0x100001, False, pid)
+    if p:
+        k.TerminateProcess(p, 0)
+        k.WaitForSingleObject(p, 2000)
+        k.CloseHandle(p)
+
+
+def _dawn_windows():
+    """The process ids that still have a Dawn FM window anywhere."""
+    u, ctypes, wt = _dawn_api()
+    have = set()
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+    def each(h, _):
+        name = ctypes.create_unicode_buffer(64)
+        u.GetWindowTextW(h, name, 64)
+        if name.value == "Dawn FM":
+            pid = wt.DWORD()
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            have.add(pid.value)
+        return True
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wt.HWND, wt.LPARAM)
+    def outer(h, p):
+        each(h, p)
+        u.EnumChildWindows(h, each, 0)
+        return True
+    u.EnumWindows(outer, 0)
+    return have
+
+
+def dawn_sweep():
+    """Players left running without a window (an older Flex Media that was
+    restarted left them behind) are ended: nobody can see or stop them, and
+    they hold on to the sign-in."""
+    have = _dawn_windows()
+    for pid, path, age in _dawn_procs():
+        if pid not in have and age > 20:
+            log("dawn fm: ended a leftover without a window (%d)" % pid)
+            _dawn_end(pid)
+
+
+def dawn_again():
+    """Our player doesn't answer: close it, so the next look starts it anew."""
+    with _dawn_lock:
+        mine = str(FLEX_MUSIC).lower()
+        for pid, path, _ in _dawn_procs():
+            if path == mine:
+                _dawn_end(pid)
+        _dawn.update(hwnd=0, shown=False, asked=0.0)
+    log("dawn fm: started again, it did not answer")
+    return {"ok": True}
+
+
+def _dawn_find(plain=False):
+    """Dawn FM's own window, if the program is running. With our build here
+    that is the one meant; plain=True looks for the ordinary program."""
+    mine = str(FLEX_MUSIC).lower() if FLEX_MUSIC.is_file() else ""
     u, ctypes, wt = _dawn_api()
     k = ctypes.WinDLL("kernel32")
     found = []
@@ -12164,8 +13087,10 @@ def _dawn_find():
                 k.CloseHandle(p)
             r = wt.RECT()
             u.GetWindowRect(h, ctypes.byref(r))
-            if path.value.lower().endswith("dawnfm.exe") and \
-                    r.right - r.left > 200:
+            low = path.value.lower()
+            if low.endswith("dawnfm.exe") and (
+                    r.right - r.left > 200 or plain and u.IsIconic(h)) and \
+                    (low != mine if plain else not mine or low == mine):
                 found.append(h)
         return True
     u.EnumWindows(each, 0)
@@ -12187,8 +13112,13 @@ def dawn_dock(box, launch=False):
             h = 0
         if not h:
             h = _dawn_find()
+            if not h and FLEX_MUSIC.is_file() and _dawn_find(plain=True):
+                # Two copies would each renew the same sign-in and end it.
+                return {"state": "other"}
             if not h:
                 if launch and time.time() - _dawn["asked"] > 15:
+                    if FLEX_MUSIC.is_file():
+                        dawn_sweep()
                     _dawn.update(asked=time.time(), ours=True)
                     open_desktop_app(exe)
                 starting = time.time() - _dawn["asked"] < 15
@@ -12203,6 +13133,7 @@ def dawn_dock(box, launch=False):
             if u.IsIconic(h) or u.IsZoomed(h):
                 u.ShowWindow(h, 9)
                 _dawn["style"] = u.GetWindowLongPtrW(h, -16)
+            _keep_own_icon(u, ctypes, wt)
             # No frame of its own, and a child of our window.
             u.SetWindowLongPtrW(h, -16, (_dawn["style"] & ~0x80CF0000)
                                 | 0x40000000)
@@ -12216,7 +13147,9 @@ def dawn_dock(box, launch=False):
         x, y, w, t = (int(v) for v in box)
         u.SetWindowPos(h, 0, x, y, max(300, w), max(200, t), 0x0010 | 0x0040)
         _dawn["shown"] = True
-        return {"state": "ready"}
+        _keep_own_icon(u, ctypes, wt)
+        return {"state": "ready", "flex": FLEX_MUSIC.is_file(),
+                "now": dawn_state() if FLEX_MUSIC.is_file() else {}}
 
 
 def dawn_hide():
@@ -12314,8 +13247,47 @@ def dawn_get():
     return {"ok": True}
 
 
+# Flex Media's own build of Dawn FM: the same player, made to be a page here.
+# Its source is https://github.com/wenujacodes/DawnFM with one extra file,
+# src/embed.rs (GPL-3.0, like the rest of it).
+FLEX_MUSIC = (Path(sys.executable).resolve().parent if FROZEN
+              else APP_DIR) / "music-player" / "dawnfm.exe"
+
+
+def dawn_send(line):
+    """One command for our build of Dawn FM, over its local pipe."""
+    user = "".join(c if c.isascii() and (c.isalnum() or c in "-_") else "_"
+                   for c in os.environ.get("USERNAME", ""))
+    data = ("flex " + " ".join(str(line).split()) + "\n").encode("utf-8")
+    for _ in range(12):
+        try:
+            with open("\\\\.\\pipe\\dawnfm-flex-" + user, "wb",
+                      buffering=0) as pipe:
+                pipe.write(data[:900])
+            return True
+        except FileNotFoundError:
+            return False
+        except OSError:
+            time.sleep(.04)      # another line is just going through
+    return False
+
+
+def dawn_state():
+    """What our build says is on: page, song, playing."""
+    try:
+        p = Path(os.environ.get("YTM_DATA_DIR") or
+                 Path(os.environ.get("APPDATA", "")) / "DawnFM" / "data")
+        return json.loads((p / "flex-state.json").read_text(
+            encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def open_desktop_app(exe):
     try:
+        if exe == FLEX_MUSIC:
+            subprocess.Popen([str(exe), "--flex"], cwd=str(exe.parent))
+            return True
         os.startfile(str(exe), cwd=str(exe.parent))
         log("opened %s" % exe.name)
         return True
@@ -13157,6 +14129,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_bytes(self, data, ctype, code=200):
         etag = None
+        if ctype.startswith("image/"):
+            ctype = _picture_type(data) or ctype
         if code == 200 and ctype.startswith("image/"):
             # The window keeps the picture and only asks if it changed.
             etag = '"%s"' % hashlib.sha1(data).hexdigest()
@@ -13291,7 +14265,9 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             self._token_cookie()
             self.send_bytes(PAGE.replace(
-                "__TF_TOKEN__", ensure_install_token()).encode("utf-8"),
+                "__TF_TOKEN__", ensure_install_token()).replace(
+                "__MUSIC_HERE__", "true" if FLEX_MUSIC.is_file()
+                else "false").encode("utf-8"),
                 "text/html; charset=utf-8")
         elif path == "/popout":
             self.send_bytes(POPOUT_PAGE.encode("utf-8"),
@@ -13536,6 +14512,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": False, "error": "game not found"}, 404)
             else:
                 self.send_json(game_info(item))
+        elif path.startswith("/arcade/"):
+            parts = path[len("/arcade/"):].split("/") + ["", ""]
+            item = find_item(unquote(parts[1]))
+            kind = {"sign": ("marquee", ".jpg"),
+                    "screen": ("ingame", ".png")}.get(parts[0])
+            rom = _arcade_rom(item) if item else ""
+            cand = ARCADE_DIR / ("%s-%s%s" % ((rom,) + kind)) if kind and \
+                re.fullmatch(r"[a-z0-9_]{1,24}", rom) else None
+            if cand and cand.is_file():
+                self.send_bytes(cand.read_bytes(), "image/png")
+            else:
+                self.send_json({"ok": False, "error": "no picture"}, 404)
         elif path.startswith("/gamevideo/"):
             item = find_item(unquote(path[len("/gamevideo/"):]))
             vid = game_video(item) if item else None
@@ -13683,6 +14671,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(data, ctype)
             else:
                 self.send_json({"ok": False, "error": "no case art"}, 404)
+        elif path.startswith("/cover/"):
+            # The original tape or disc cover when there is one.
+            cid = unquote(path[len("/cover/"):]).split("/")[0]
+            cand = POSTER_DIR / "covers" / (cid + ".jpg")
+            if re.fullmatch(r"[0-9a-f]{16}", cid) and cand.is_file():
+                self.send_bytes(cand.read_bytes(), "image/jpeg")
+            else:
+                self.serve_poster(cid)
         elif path.startswith("/poster/"):
             self.serve_poster(unquote(path[len("/poster/"):]))
         else:
@@ -14100,7 +15096,25 @@ class Handler(BaseHTTPRequestHandler):
                 elif act == "hide":
                     self.send_json(dawn_hide())
                 elif act == "settings":
-                    self.send_json(dawn_settings())
+                    self.send_json({"ok": dawn_send("go settings")}
+                                   if FLEX_MUSIC.is_file()
+                                   else dawn_settings())
+                elif act == "send":
+                    line = str(body.get("line") or "")
+                    good = re.match(r"(theme|go|search|toggle|next|prev)\b",
+                                    line)
+                    self.send_json({"ok": bool(good) and dawn_send(line)})
+                elif act == "state":
+                    u = _dawn_api()[0] if _dawn["hwnd"] else None
+                    self.send_json({"on": bool(u and u.IsWindow(
+                        _dawn["hwnd"])), "now": dawn_state()})
+                elif act == "again":
+                    self.send_json(dawn_again())
+                elif act == "closeother":
+                    h = _dawn_find(plain=True)
+                    if h:
+                        _dawn_api()[0].PostMessageW(h, 0x10, 0, 0)
+                    self.send_json({"ok": bool(h)})
                 elif act == "get":
                     self.send_json(dawn_get())
                 else:
@@ -14395,7 +15409,7 @@ def virtual_screen():
 
 def window_geometry():
     """Saved geometry if still on screen, else a windowed spot on the
-    second monitor when there is one (where Tom put the browser
+    second monitor when there is one (where the user put the browser
     window), otherwise the primary monitor. Never fullscreen."""
     vx, vy, vw, vh = virtual_screen()
     saved = CONFIG.get("window")
@@ -14420,7 +15434,7 @@ def window_geometry():
 
 
 def run_desktop_window(webview, url):
-    """Open the native window and block until Tom closes it."""
+    """Open the native window and block until the user closes it."""
     global _window
     if os.name == "nt":
         try:
@@ -14522,7 +15536,7 @@ def main():
         webview = None  # headless testing: no window, touch nothing else
     else:
         # Make sure the native window can open BEFORE retiring the old
-        # browser-tab servers, so Tom is never left with nothing.
+        # browser-tab servers, so the user is never left with nothing.
         webview = ensure_webview()
         stopped = stop_old_browser_instances()
         if stopped:

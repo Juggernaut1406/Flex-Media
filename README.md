@@ -27,14 +27,15 @@ TommyFlex Media up to v1.0.)
 - **Internet Archive** — search and stream video and audio from
   archive.org right inside the app, and save titles to watch again or play
   on Live TV.
-- **More sections** — Music (with the Dawn FM app inside it, plus
-  YouTube Music and Spotify sign-in views), Music Videos, Audiobooks, Podcasts (search, subscribe, and
+- **More sections** — Music (a full player for YouTube Music and Spotify,
+  based on Dawn FM), Music Videos, Audiobooks, Podcasts (search, subscribe, and
   play shows), Books, Gallery, and Verticals, each of which you can show
   or hide in Settings.
 - **Updates** — a "Check for updates" button in Settings compares your
   version with the latest release here and can download and install it.
-- **Themes & colors** — gray/black by default (no purple), a set of
-  preset themes, and per-section / per-part custom colors with automatic
+- **Themes & colors** — gray/black by default, fourteen themes with moving
+  backgrounds, three of them made after consoles with their own menu
+  sounds, and per-section / per-part custom colors with automatic
   contrast so icons and labels always stay readable.
 - **Automatic scanning** — point a section at a folder on any drive and
   it keeps itself up to date; Settings shows exactly what was found in
@@ -42,6 +43,16 @@ TommyFlex Media up to v1.0.)
 
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
+
+## What's new in 1.12
+
+- The Music page is part of the app: its own tabs, search and colors, and
+  what's playing at the top of every page. The player comes with the installer
+- Themes with moving backgrounds, and Dreamcast, PlayStation and GameCube
+  themes with their own menu sounds
+- Cases, cartridges, discs and tapes redrawn from photos of the real ones
+- One realistic arcade cabinet with real signs and a preview on its screen
+- Point at a cover and its art softly fills the background
 
 ## What's new in 1.11
 
@@ -173,9 +184,11 @@ Flex Media is built with, and grateful to, these projects and services:
   sites. YouTube Music is a trademark of Google LLC; Spotify is a
   trademark of Spotify AB.
 - **[Dawn FM](https://github.com/wenujacodes/DawnFM)** (GPL-3.0) by
-  wenujacodes and contributors: the music app shown on the Music page. It
-  is a separate program with its own sign-ins. Flex Media doesn't include
-  it; a button downloads it from its official releases page.
+  wenujacodes and contributors: the player behind the Music page. The
+  installer includes a version of it changed to look like a page of Flex
+  Media. It stays a separate program under the GPL-3.0; the changes are in
+  [music-player](music-player), and its full source is attached to each
+  release.
 - **Python** (PSF License) runs the app, and **PyInstaller** (GPL 2.0
   with bootloader exception) packages the installer build.
 
