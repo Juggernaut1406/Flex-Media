@@ -29,7 +29,7 @@ TommyFlex Media up to v1.0.)
   on Live TV.
 - **More sections** — Music (a full player for YouTube Music and Spotify,
   based on Dawn FM), Music Videos, Audiobooks, Podcasts (search, subscribe, and
-  play shows), Books, Gallery, and Verticals, each of which you can show
+  play shows), Comics and Books, Gallery, and Verticals, each of which you can show
   or hide in Settings.
 - **Updates** — a "Check for updates" button in Settings compares your
   version with the latest release here and can download and install it.
@@ -43,6 +43,17 @@ TommyFlex Media up to v1.0.)
 
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
+
+## What's new in 1.13
+
+- Press Play and the disc or cartridge goes into its console, which then
+  starts up on screen. Twelve consoles are solid 3D models
+- Cartridges, tapes, DVDs and Blu-rays rebuilt as solid pieces that turn
+  or open when you point at them
+- Movies and shows go into a VCR or disc player first
+- A comics shelf with pages you can turn, and free classic comics
+- Choose which controller belongs to which player
+- A how-to guide for every section
 
 ## What's new in 1.12
 
@@ -118,6 +129,10 @@ The app uses [pywebview](https://pywebview.flowrl.com/) (WebView2) for its
 window and `ffmpeg` for poster frames and playback helpers — make sure
 ffmpeg is available on your PATH or next to the app.
 
+The 3D console and cartridge models and the music player come with the
+installer; when run from source, the app uses photos and drawn cartridges
+instead.
+
 ### First run — point it at your stuff
 
 The app ships with an **empty library**. Open **Settings** and set:
@@ -189,6 +204,14 @@ Flex Media is built with, and grateful to, these projects and services:
   Media. It stays a separate program under the GPL-3.0; the changes are in
   [music-player](music-player), and its full source is attached to each
   release.
+- **[Grand Comics Database](https://www.comics.org/)** (data under CC BY-SA
+  4.0) - dates and credits for comics.
+- **Player counts** - from [libretro-database](https://github.com/libretro/libretro-database)
+  and [Wikidata](https://www.wikidata.org/) (CC0).
+- **Insertion sounds** - public domain (CC0) recordings from
+  [freesound.org](https://freesound.org/): 109308, 159342, 211406, 218938,
+  322320, 351377, 351378, 384700, 397548, 397551, 504658, 505383, 538507,
+  677386, 723363, 750870, 789704, 789734, 827220 and 877553.
 - **Python** (PSF License) runs the app, and **PyInstaller** (GPL 2.0
   with bootloader exception) packages the installer build.
 
