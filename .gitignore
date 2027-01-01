@@ -1,6 +1,7 @@
 # Flex Media local data — never commit your own library setup
 config.json
 index.json
+phones.json
 posters/
 cache/
 logs/

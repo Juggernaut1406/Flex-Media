@@ -75,8 +75,9 @@ LATER = {
                 "podcast_unsubscribe"),
     "archive": ("first_to_play ia_find ia_item ia_save ia_saved_list "
                "ia_search ia_stream_url"),
-    "phone": ("PIN_PAGE WATCHLIST_PATH ensure_install_token ensure_pin "
-             "lan_ip load_watchlist"),
+    "phone": ("PHONE_COOKIE WATCHLIST_PATH add_phone ensure_install_token "
+              "ensure_pin forget_phones lan_ip load_watchlist phone_known "
+              "pin_page pin_wait try_pin"),
     "popout": ("POPOUT_PAGE open_popout"),
 }
 
@@ -234,6 +235,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("ETag", etag)
         self.send_header("Cache-Control",
                          "private, no-cache" if etag else "no-store")
+        if getattr(self, "_retry_after", 0):
+            self.send_header("Retry-After", str(self._retry_after))
         cookies = getattr(self, "_set_cookie", None)
         if cookies:
             if isinstance(cookies, str):
@@ -256,22 +259,98 @@ class Handler(BaseHTTPRequestHandler):
     def is_loopback(self):
         return self.client_address[0] in ("127.0.0.1", "::1")
 
+    def _cookie_value(self, name):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key == name:
+                return value
+        return ""
+
+    def _let_phone_in(self):
+        # its own random key; the cookie that held the PIN itself goes away
+        self._set_cookie = [
+            "%s=%s; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly"
+            % (PHONE_COOKIE, add_phone()),
+            "tf_pin=; Path=/; Max-Age=0; SameSite=Lax"]
+
+    def try_pin(self, given):
+        address = self.client_address[0]
+        return try_pin(given, address, this_pc=address == lan_ip())
+
     def pin_ok(self, parsed):
-        pin = ensure_pin()
-        qs = parse_qs(parsed.query)
-        given = (qs.get("pin") or [""])[0] or self.headers.get("X-TF-PIN", "")
-        if given and given == pin:
-            self._set_cookie = ("tf_pin=%s; Path=/; Max-Age=31536000; "
-                                "SameSite=Lax" % pin)
+        """Is this a phone that gave the PIN? Every PIN that comes along
+        counts as a try, wherever it is written."""
+        self._pin_say = {}
+        if phone_known(self._cookie_value(PHONE_COOKIE)):
             return True
-        cookie = self.headers.get("Cookie", "")
-        return ("tf_pin=" + pin) in cookie
+        front = parsed.path in ("/", "/index.html")
+        given = (parse_qs(parsed.query).get("pin") or [""])[0]
+        app = "" if given else self.headers.get("X-TF-PIN", "")
+        # up to version 1.16 the cookie held the PIN: good for one visit more
+        old = "" if given or app or not front else self._cookie_value("tf_pin")
+        if not (given or app or old):
+            wait = pin_wait(self.client_address[0])
+            if wait and self.client_address[0] != lan_ip():
+                self._pin_say = {"wait": wait}
+            return False
+        right, wait, left = self.try_pin(given or app or old)
+        if right:
+            if front:
+                self._let_phone_in()
+            return True
+        if old and not wait:
+            # a PIN from before: take it back, without calling it a mistake
+            self._set_cookie = "tf_pin=; Path=/; Max-Age=0; SameSite=Lax"
+        else:
+            self._pin_say = {"wait": wait, "left": left}
+        return False
+
+    def ask_pin(self, code=401):
+        say = getattr(self, "_pin_say", {})
+        wait = say.get("wait") or 0
+        if wait:
+            code, self._retry_after = 429, wait
+        self.send_bytes(pin_page(wait, say.get("left")).encode("utf-8"),
+                        "text/html; charset=utf-8", code)
+
+    def enter_pin(self):
+        """The form on the PIN page. The PIN is in the request itself, never
+        in the address, so it stays out of the history and of bookmarks."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= 1000:
+            self.close_connection = True
+            self.send_json({"ok": False, "error": "too long"}, 400)
+            return
+        sent = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        given = (sent.get("pin") or [""])[0].strip()
+        self._pin_say = {}
+        if given and not self.is_loopback():
+            right, wait, left = self.try_pin(given)
+            if not right:
+                self._pin_say = {"wait": wait, "left": left}
+                self.ask_pin()
+                return
+            self._let_phone_in()
+        self.go_home()
+
+    def go_home(self):
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        for cookie in getattr(self, "_set_cookie", None) or []:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
 
     def _token_cookie(self):
         cookie = ("tf_token=%s; Path=/; SameSite=Strict; HttpOnly"
                   % ensure_install_token())
         existing = getattr(self, "_set_cookie", None)
-        self._set_cookie = [existing, cookie] if existing else cookie
+        self._set_cookie = ([existing] if isinstance(existing, str)
+                            else list(existing or [])) + [cookie]
 
     def _allowed_hosts(self):
         port = CONFIG.get("port", DEFAULT_PORT)
@@ -315,6 +394,8 @@ class Handler(BaseHTTPRequestHandler):
         Origin/Referer check whenever a browser sends one (CSRF), and
         the per-install token on state-changing requests from this PC.
         LAN clients are covered by the PIN gate in auth_gate instead."""
+        # one connection carries many requests: nothing of the last one stays
+        self._set_cookie, self._retry_after, self._pin_say = None, 0, {}
         if not self.host_ok():
             self.send_json({"ok": False, "error": "bad host"}, 403)
             return False
@@ -334,11 +415,18 @@ class Handler(BaseHTTPRequestHandler):
         if not CONFIG.get("lan_enabled"):
             self.send_json({"ok": False, "error": "LAN sync is off"}, 403)
             return False
+        front = parsed.path in ("/", "/index.html")
         if self.pin_ok(parsed):
+            if front and "pin" in parse_qs(parsed.query):
+                self.go_home()      # the same page, without the PIN in sight
+                return False
             return True
-        if parsed.path in ("/", "/index.html"):
-            self.send_bytes(PIN_PAGE.encode("utf-8"),
-                            "text/html; charset=utf-8", 401)
+        if front:
+            self.ask_pin()
+        elif self._pin_say.get("wait"):
+            self._retry_after = self._pin_say["wait"]
+            self.send_json({"ok": False, "error": "Too many wrong PINs",
+                            "wait": self._pin_say["wait"]}, 429)
         else:
             self.send_json({"ok": False, "error": "PIN required"}, 401)
         return False
@@ -1082,7 +1170,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         path = parsed.path
-        if not self.security_gate(parsed, sensitive=True):
+        if not self.security_gate(parsed, sensitive=path != "/pin"):
+            return
+        if path == "/pin" and (self.is_loopback() or CONFIG.get("lan_enabled")):
+            self.enter_pin()
             return
         if not self.auth_gate(parsed):
             return
@@ -1201,6 +1292,7 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("lan_pin_regen"):
                 import secrets
                 CONFIG["lan_pin"] = "%06d" % secrets.randbelow(1000000)
+                forget_phones()
                 changed = True
             libs = body.get("libraries")
             if isinstance(libs, dict):

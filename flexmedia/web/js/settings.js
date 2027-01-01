@@ -153,7 +153,8 @@ async function renderSettings(){
       <p>Watch the same library, posters and resume points on your phone or
       FireStick. Your PC hosts it on your <b>home network only</b> — the
       address below is a local address inside your house, not the internet.
-      Do not port-forward it. Anyone connecting needs the PIN.</p>
+      Do not port-forward it. Anyone connecting needs the PIN. After 5 wrong
+      tries a phone has to wait, and longer each time. This PC never does.</p>
       <div class="toggle"><span>Allow phone / FireStick on home network</span>
       <button id="lanToggle" class="${cfg.lan_enabled?"on":""}" aria-label="Allow phone and FireStick"><i></i></button></div>
       ${cfg.lan_enabled?`<div class="maprow"><b>Address</b><span>http://${esc(cfg.lan_ip||"")}:${cfg.port||8901}</span></div>
@@ -323,7 +324,7 @@ async function renderSettings(){
     try{await post("/api/restart")}catch(e){}};
   const rp=$("regenPin");
   if(rp)rp.onclick=async()=>{await post("/api/config",{lan_pin_regen:true});
-    toast("New PIN made — phones will ask for it again");renderSettings()};
+    toast("New PIN made. Every phone has to enter it again");renderSettings()};
   $("openTV").onclick=()=>go("tv");
   $("shot").onclick=async()=>{const j=await post("/api/screenshot");
     toast(j.ok?"Screenshot saved to the app folder":"Screenshot failed")};
