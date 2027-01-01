@@ -58,7 +58,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.14"
+VERSION = "1.15"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -6750,7 +6750,210 @@ class _QuietFolders:
                 pass
 
 
+# ---- where people keep their games -------------------------------------
+# A folder named after its console settles it. Otherwise (everything in one
+# folder, a folder per game, or sorted by maker first) the file itself says.
+_KNOWN_SYSTEMS = set(SYSTEM_MAP) | set(SYSTEM_ALIASES.values())
+_FOLDER_NOISE = re.compile(
+    r"\b(my|all|the|roms?|romsets?|games?|isos?|discs?|disks?|collection|library|"
+    r"sets?|backups?|files|complete|full|usa|english|folder)\b", re.I)
+_SIDE_FOLDERS = {"emulators", "emulator", "bios", "saves", "save", "savestates", "states", "screenshots",
+                 "cheats", "cores", "manuals", "images", "media", "artwork", "boxart", "themes", "system"}
+_OWN_EXT = dict(ROM_HOME, fds="Nintendo Famicom", **{
+    "32x": "Sega 32X", "3ds": "Nintendo 3DS", "cia": "Nintendo 3DS", "cci": "Nintendo 3DS", "cxi": "Nintendo 3DS",
+    "3dsx": "Nintendo 3DS", "xci": "Nintendo Switch", "nsp": "Nintendo Switch", "nsz": "Nintendo Switch",
+    "xcz": "Nintendo Switch", "wbfs": "Wii", "gcm": "Nintendo GameCube", "wud": "Nintendo Wii U",
+    "wux": "Nintendo Wii U", "rpx": "Nintendo Wii U", "gdi": "Sega Dreamcast", "cdi": "Sega Dreamcast",
+    "cso": "PlayStation Portable", "dax": "PlayStation Portable", "vpk": "PlayStation Vita", "xiso": "Xbox",
+    "a52": "Atari 5200", "jag": "Atari Jaguar", "pce": "NEC TurboGrafx-16", "sgx": "NEC PC Engine SuperGrafx",
+    "ws": "Bandai WonderSwan", "wsc": "Bandai WonderSwan Color", "ngp": "SNK Neo Geo Pocket",
+    "ngc": "SNK Neo Geo Pocket Color", "vb": "Nintendo Virtual Boy", "vec": "GCE Vectrex",
+    "col": "ColecoVision", "d64": "Commodore 64", "t64": "Commodore 64", "d81": "Commodore 64",
+    "g64": "Commodore 64", "adf": "Commodore Amiga", "ipf": "Commodore Amiga", "woz": "Apple II", "vpx": "Pinball"})
+_DISC_ONLY = {"PlayStation", "PlayStation 2", "PlayStation 3", "Nintendo GameCube", "Wii", "Nintendo Wii",
+              "Sega Dreamcast", "Xbox", "Xbox 360"}
+GAMES_LEFT = {}
+
+
+def known_system(folder_name):
+    """The console a folder is named after, or ""."""
+    name = normalize_system(folder_name)
+    if name in _KNOWN_SYSTEMS:
+        return name
+    plain = " ".join(_FOLDER_NOISE.sub(" ", re.sub(r"[\[\]{}_+]", " ", folder_name)).split()).strip(" -")
+    name = normalize_system(plain) if plain else ""
+    return name if name in _KNOWN_SYSTEMS else ""
+
+
+class _GamePlace:
+    """One folder to look through: its console, or guess=True to go by each file."""
+    def __init__(self, name, path, system, skip=(), guess=False):
+        self.name, self.path, self.system, self.guess = name, str(path), system, guess
+        self.skip = {str(s).lower() for s in skip}
+
+
+def _side_folder(name):
+    low = name.lower()
+    return low.startswith(".") or low in _SIDE_FOLDERS or low in _NOT_GAMES or \
+        any(low.startswith(p) for p in NON_GAME_FOLDERS)
+
+
+def _consoles_below(path, depth):
+    """Folders named after a console, up to this many levels further down."""
+    out = []
+    try:
+        with os.scandir(_longpath(path)) as rows:
+            subs = sorted(e.name for e in rows if e.is_dir())
+    except OSError:
+        return out
+    for n in subs:
+        full = os.path.join(str(path), n)
+        if _side_folder(n):
+            continue
+        system = known_system(n)
+        if system:
+            out.append((n, full, system))
+        elif depth > 1:
+            out += _consoles_below(full, depth - 1)
+    return out
+
+
+def game_places(root, top):
+    dirs = [e for e in sorted(top, key=lambda e: e.name.lower())
+            if e.is_dir() and not e.name.startswith(".") and
+            not any(e.name.lower().startswith(p) for p in NON_GAME_FOLDERS)]
+    off = [e.path for e in top if e.is_dir() and _side_folder(e.name) and not known_system(e.name)]
+    named = {e.name: known_system(e.name) for e in dirs}
+    here = known_system(os.path.basename(str(root).rstrip("\\/")))
+    if here and not any(named.values()):
+        # The folder of one console was picked, not the one above it.
+        yield _GamePlace(os.path.basename(str(root).rstrip("\\/")), root, here, off)
+        return
+    for e in dirs:
+        if named[e.name]:
+            yield _GamePlace(e.name, e.path, named[e.name])
+        elif e.name.lower() not in _SIDE_FOLDERS:
+            below = _consoles_below(e.path, 3)
+            for n, full, system in below:
+                yield _GamePlace(n, full, system)
+            yield _GamePlace(e.name, e.path, normalize_system(e.name), [b[1] for b in below], True)
+    yield _GamePlace(os.path.basename(str(root).rstrip("\\/")) or str(root), root, "",
+                     [e.path for e in top if e.is_dir()], True)
+
+
+def _disc_system(p):
+    """Reads the start of a disc image: every console marks its own discs."""
+    ext = p.suffix.lower()
+    if ext in (".cue", ".m3u", ".ccd"):
+        if ext == ".ccd":
+            inner = p.with_suffix(".img")
+        else:
+            text = p.read_bytes()[:20000].decode("utf-8", "ignore").lstrip("\ufeff")
+            m = re.search(r'FILE\s+"([^"]+)"', text, re.I) if ext == ".cue" else \
+                re.search(r"^\s*([^#\s].*?)\s*$", text, re.M)
+            inner = p.parent / m.group(1) if m else p
+        return _disc_system(inner) if inner.suffix.lower() not in (".cue", ".m3u", ".ccd") or \
+            (ext == ".m3u" and inner.suffix.lower() == ".cue") else None
+    with open(_longpath(p), "rb") as f:
+        def at(pos, n):
+            f.seek(pos)
+            return f.read(n)
+        head = at(0, 0x200)
+        if ext == ".chd":
+            tag = at(int.from_bytes(head[48:56], "big"), 4) if head[:8] == b"MComprHD" else b""
+            return {b"CHGD": "Sega Dreamcast", b"CHGT": "Sega Dreamcast", b"DVD ": "PlayStation 2"}.get(tag)
+        if head[:3] in (b"WIA", b"RVZ"):
+            return {1: "Nintendo GameCube", 2: "Wii"}.get(int.from_bytes(head[0x48:0x4c], "big"))
+        if head[:4] == b"\x01\xc0\x0b\xb1":
+            return "Wii" if head[4] else "Nintendo GameCube"
+        if head[:4] == b"CISO" and ext == ".ciso":
+            head = at(0x8000, 0x200)
+        if head[0x1c:0x20] == b"\xc2\x33\x9f\x3d":
+            return "Nintendo GameCube"
+        if head[0x18:0x1c] == b"\x5d\x1c\x9e\xa3":
+            return "Wii"
+        if b"SEGA SEGASATURN" in head[:64]:
+            return "Sega Saturn"
+        if b"SEGA SEGAKATANA" in head[:64]:
+            return "Sega Dreamcast"
+        if b"SEGADISCSYSTEM" in head[:64]:
+            return "Sega CD"
+        if b"\x01\x5a\x5a\x5a\x5a\x5a" in head[:32]:
+            return "3DO Interactive Multiplayer"
+        for base in (0, 0x18300000, 0xFD90000, 0x2080000):
+            m = at(base + 0x10000, 28)
+            if m[:20] == b"MICROSOFT*XBOX*MEDIA":
+                size = min(int.from_bytes(m[24:28], "little"), 1 << 18)
+                names = at(base + int.from_bytes(m[20:24], "little") * 2048, size).lower()
+                return "Xbox 360" if b"default.xex" in names else "Xbox"
+        for sector, skip in ((2048, 0), (2352, 24), (2352, 16)):
+            vol = at(16 * sector + skip, 2048)
+            if vol[1:6] != b"CD001":
+                continue
+            maker = vol[8:40]
+            if maker.startswith(b"PSP GAME"):
+                return "PlayStation Portable"
+            if not maker.startswith(b"PLAYSTATION"):
+                return None
+            files = at(int.from_bytes(vol[158:162], "little") * sector + skip, 2048)
+            i = files.find(b"SYSTEM.CNF")
+            if i > 33:
+                boot = at(int.from_bytes(files[i - 31:i - 27], "little") * sector + skip, 200)
+                return "PlayStation 2" if b"BOOT2" in boot else "PlayStation"
+            f.seek(0, 2)
+            return "PlayStation 2" if f.tell() > 850_000_000 else "PlayStation"
+    return None
+
+
+def guess_system(p, seen):
+    """The console a file is for when its folder does not say. None: can't tell. "": no game."""
+    ext = p.suffix.lower().lstrip(".")
+    if ext == "md":
+        with open(_longpath(p), "rb") as f:
+            return "Sega Genesis" if b"\0" in f.read(1024) else ""   # not a readme
+    if ext in _OWN_EXT:
+        return _OWN_EXT[ext]
+    if ext not in ("zip", "iso", "bin", "img", "cue", "m3u", "ccd", "chd", "rvz", "wia", "gcz", "ciso"):
+        return None
+    st = p.stat()
+    key, mark = str(p), [st.st_size, int(st.st_mtime), "?"]
+    old = seen["old"].get(key)
+    if old and old[:3] == mark:
+        found = old[3]
+    elif ext == "zip":
+        import zipfile
+        with zipfile.ZipFile(_longpath(p)) as z:
+            inside = {n.rsplit(".", 1)[-1].lower() for n in z.namelist() if "." in n}
+        homes = {_OWN_EXT[e] for e in inside if e in _OWN_EXT} | (
+            {"Sega Genesis"} if inside == {"md"} else set())
+        found = homes.pop() if len(homes) == 1 else \
+            "" if inside & {"exe", "dll", "msi", "ugc"} else None
+    else:
+        found = _disc_system(p)
+    seen["new"][key] = mark + [found]
+    return found
+
+
+def games_left_notes(count):
+    """What was passed over and what to do about it, in plain words."""
+    left, out = GAMES_LEFT, []
+    def files(n, one, many):
+        return ("1 " + one) if n == 1 else "%s %s" % (format(n, ","), many)
+    if left.get("unzip"):
+        out.append(files(left["unzip"], "disc game is", "disc games are") +
+                   " still zipped. Unzip first, then press Rescan.")
+    if left.get("unknown"):
+        out.append("Flex Media can't tell which console " + files(left["unknown"], "file is", "files are") +
+                   " for. Put them in a folder named after the console, like PS1, Saturn or Arcade.")
+    if not count and not out:
+        out.append("No console games found here." + (
+            " Windows games (.exe and shortcuts) aren't supported." if left.get("windows") else
+            " Pick the folder your games are in. Folders named after each console work best, like SNES or PS2."))
+    return out
+
+
 def scan_games(root):
+    GAMES_LEFT.clear()
     try:
         _zips = {"old": json.loads(ZIPCHECK_PATH.read_text(encoding="utf-8")),
                  "new": {}}
@@ -6763,23 +6966,25 @@ def scan_games(root):
     except Exception as exc:
         log("games scan failed: %r" % exc)
         return games
-    for entry in sorted(top, key=lambda e: e.name.lower()):
-        low = entry.name.lower()
-        if low == "video" or entry.name.startswith("."):
-            continue  # Movies/Shows live in Games\Video; UGC never scanned
-        if any(low.startswith(prefix) for prefix in NON_GAME_FOLDERS):
-            continue
-        if not entry.is_dir():
-            continue
-        system = normalize_system(entry.name)
+    for entry in game_places(root, top):
+        system = entry.system
         consumed = []
         for dirpath, dirnames, filenames in _walk(entry.path):
             if any(dirpath == c or dirpath.startswith(c + os.sep)
                    for c in consumed):
                 continue  # inside a folder-format game already listed
-            dirnames[:] = [d for d in dirnames if d.lower() not in _NOT_GAMES]
+            dirnames[:] = [d for d in dirnames if d.lower() not in _NOT_GAMES and
+                           os.path.join(dirpath, d).lower() not in entry.skip]
+            if entry.guess:
+                system = entry.system
             dp = Path(dirpath)
             folder_hit = None
+            if entry.guess and "PS3_GAME" in dirnames:
+                system = "PlayStation 3"
+            elif entry.guess and "default.xbe" in filenames:
+                system = "Xbox"
+            elif entry.guess and "default.xex" in filenames:
+                system = "Xbox 360"
             if system == "PlayStation 3":
                 eboot = dp / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
                 if eboot.is_file():
@@ -6819,6 +7024,29 @@ def scan_games(root):
                 continue
             for fn in filenames:
                 p = Path(dirpath) / fn
+                low = p.suffix.lower()
+                if entry.guess:
+                    system = entry.system
+                    if low in (".exe", ".lnk", ".url"):
+                        GAMES_LEFT["windows"] = GAMES_LEFT.get("windows", 0) + 1
+                    elif low in ROM_EXTS or low == ".ciso":
+                        try:
+                            found = guess_system(p, _zips)
+                        except Exception:
+                            found = None
+                        if found == "":
+                            continue
+                        if found:
+                            system = found
+                        elif low == ".bin" and any(f.lower().endswith((".cue", ".gdi")) for f in filenames):
+                            continue   # one track of the disc next to it
+                        else:
+                            GAMES_LEFT["unknown"] = GAMES_LEFT.get("unknown", 0) + 1
+                            if not system:
+                                continue
+                if low == ".rar" or low in (".zip", ".7z") and system in _DISC_ONLY:
+                    GAMES_LEFT["unzip"] = GAMES_LEFT.get("unzip", 0) + 1
+                    continue
                 playable = SYSTEM_PLAYABLE_EXTS.get(system)
                 package = system == "Xbox 360" and xbox_download(p)
                 if playable is not None and not package:
@@ -6844,7 +7072,7 @@ def scan_games(root):
                     size, mtime = st.st_size, int(st.st_mtime)
                 except Exception:
                     size, mtime = 0, 0
-                gsystem = real_system(p, system, size, mtime, _zips)
+                gsystem = system if entry.guess else real_system(p, system, size, mtime, _zips)
                 if gsystem != system:
                     log("%s: %s" % ("moved to " + gsystem if gsystem
                                     else "not a game, left out", p))
@@ -7893,6 +8121,8 @@ def do_scan(everywhere=False):
                     err = "Folder not found: %s" % root
                 report[key] = {"root": root, "count": len(items),
                                "error": err}
+                if key == "games" and root and not err:
+                    report[key]["notes"] = games_left_notes(len(items))
                 return items
             except Exception as exc:
                 log("scan section %s failed: %r" % (key, exc))
@@ -18827,7 +19057,11 @@ function renderLibrary(){
   if(gamesLanding){gt.style.display="block";
     gt.textContent=`All systems · ${gameSystems().length} · ${LIB.games.length.toLocaleString()} games`;
     $("grid").innerHTML="";$("rail").innerHTML="";
-    $("empty").style.display="none";$("more").style.display="none";
+    const noGames=!LIB.games.length,gr=(LIB.scan_report||{}).games||{};
+    $("empty").style.display=noGames?"block":"none";$("more").style.display="none";
+    if(noGames){gt.style.display="none";
+      $("empty").innerHTML=(gr.root?[gr.error||"",...(gr.notes||[])].filter(Boolean).map(esc).join("<br>")||"No games found yet.":"Choose the folder your games are in, and Flex Media sorts them by console.")+'<br><br><button class="pillbtn" id="noGamesSet">'+(gr.root?"Check the folder":"Choose the folder")+'</button>';
+      $("noGamesSet").onclick=()=>{settingsTab="libraries";go("settings")}}
     updateStatus();return;
   }
   if(isLib){gt.style.display="block";
@@ -19146,6 +19380,7 @@ function buildColorPickers(cfg){
     await post("/api/config",{custom_colors:{sections:{},parts:{}}});
     toast("Colors reset to the theme");renderSettings()};
 }
+document.head.insertAdjacentHTML("beforeend","<style>.scannote{margin:2px 0 10px;padding:8px 12px;border-radius:10px;background:#e0a5301f;border:1px solid #e0a53055;font-size:13px;line-height:1.45}</style>");
 function scanSummaryHtml(){
   const rep=(LIB&&LIB.scan_report)||{};
   const libs=(APP_CONFIG&&APP_CONFIG.libraries)||(LIB&&LIB.libraries)||{};
@@ -19156,7 +19391,7 @@ function scanSummaryHtml(){
     if(!root)continue;
     const r=rep[k]||{};
     if(r.error)rows+='<div class="maprow"><b>'+names[k]+'</b><span style="color:#ff7b72">'+esc(r.error)+'</span></div><p class="scanpath">'+esc(root)+'</p>';
-    else rows+='<div class="maprow"><b>'+names[k]+'</b><span>'+Number(r.count||0).toLocaleString()+' found</span></div><p class="scanpath">'+esc(root)+'</p>';
+    else rows+='<div class="maprow"><b>'+names[k]+'</b><span>'+Number(r.count||0).toLocaleString()+' found</span></div><p class="scanpath">'+esc(root)+'</p>'+(r.notes||[]).map(n=>'<p class="scannote">'+esc(n)+'</p>').join("");
   }
   if(!rows)rows="<p>No library folders are set yet \u2014 add them under Libraries below.</p>";
   return '<p>Last scan: '+((LIB&&LIB.scanned_at)?esc(LIB.scanned_at):"not scanned yet")+'. This is what Flex Media found in each folder.</p>'+rows;

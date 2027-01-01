@@ -44,6 +44,12 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.15
+
+- Games are found however you sort them: one console's folder, everything in
+  one folder, a folder per game, or sorted by maker first
+- If something is left out, the app says why and what to do
+
 ## What's new in 1.14
 
 - Moments from your movies, shows and games play across the top of each
@@ -148,8 +154,8 @@ instead.
 The app ships with an **empty library**. Open **Settings** and set:
 
 - Your **Movies** and **TV Shows** folders
-- Your **Games** folder (scanned recursively; each system's folder is
-  picked up as its own system)
+- Your **Games** folder (scanned recursively; folders named after a console
+  work best, and anything else is recognized by the file itself)
 - Folders for any of the extra sections you want to use
 - The **emulator executable and launch arguments** for each game system
   you want to launch games with
