@@ -44,6 +44,12 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.16
+
+- MAME finds arcade games in every folder you keep them in
+- Arcade games MAME can't start open in FinalBurn Neo, if you have RetroArch
+  with that core
+
 ## What's new in 1.15
 
 - Games are found however you sort them: one console's folder, everything in

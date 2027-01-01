@@ -22,6 +22,7 @@ import shutil
 import site
 import struct
 import subprocess
+import tempfile
 import sys
 import threading
 import time
@@ -58,7 +59,7 @@ LOG_PATH = APP_DIR / "app.log"
 ICON_PATH = (RESOURCE_DIR / "tommyflex.ico") if FROZEN else (APP_DIR / "tommyflex.ico")
 PYTHON312 = sys.executable
 DEFAULT_PORT = 8901
-VERSION = "1.15"
+VERSION = "1.16"
 GITHUB_REPO = "Juggernaut1406/Flex-Media"
 GITHUB_URL = "https://github.com/" + GITHUB_REPO
 GITHUB_LATEST_API = ("https://api.github.com/repos/" + GITHUB_REPO +
@@ -6514,6 +6515,140 @@ def detect_emulators(games_root):
            sorted(found["standalone"])))
     return found
 
+# ---- arcade games: MAME first, FinalBurn Neo for the ones MAME can't start ----
+# A set can be right for one and too old or too new for the other, and MAME
+# only looks in its own folders, not where the game was found.
+ARCADE_CHECK_PATH = APP_DIR / "arcade-check.json"
+# Fighting games: light, medium and heavy punch on X, Y, RB and kick on A, B, RT.
+# 517 is FinalBurn Neo's own "Modern" layout; the numbers are RetroArch's buttons.
+ARCADE_PADS = {"redearth": {"libretro_device_p%d": 517}, "jojo": {"player%d_btn_r": 8},
+               "samsh5fe": {"player%d_btn_y": 0, "player%d_btn_x": 8, "player%d_btn_r": 1,
+                            "player%d_btn_b": 9, "player%d_btn_a": 9}}
+ARCADE_PADS.update({"warzard": ARCADE_PADS["redearth"], "jojoba": ARCADE_PADS["jojo"],
+                    "samsh5sp": ARCADE_PADS["samsh5fe"]})
+_arcade_dirs = {"at": 0.0, "dirs": []}
+_arcade_lock = threading.Lock()
+
+
+def _arcade_checks():
+    try:
+        return json.loads(ARCADE_CHECK_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def mame_folders(exe, rom):
+    """Every folder MAME should look in: the game's, the other arcade games', then its own list."""
+    if not _arcade_dirs["dirs"] or time.time() - _arcade_dirs["at"] > 30:   # nothing known yet: look again
+        lib = _state.get("library") or {}
+        _arcade_dirs.update(at=time.time(), dirs=sorted({
+            g["folder"] for g in lib.get("games", []) if g.get("system") == "Arcade"})[:40])
+    own = "roms"
+    try:
+        m = re.search(r"(?m)^rompath[ \t]+(\S.*?)\s*$",
+                      (Path(exe).parent / "mame.ini").read_text(encoding="utf-8-sig", errors="replace"))
+        own = m.group(1).strip('"') if m else own
+    except OSError:
+        pass
+    here = str(Path(rom).parent)
+    return ";".join([here] + [d for d in _arcade_dirs["dirs"] if d != here] + [own])
+
+
+def _arcade_mark(exe, rom):
+    a, b = os.stat(rom), os.stat(exe)
+    return [a.st_size, int(a.st_mtime), b.st_size, int(b.st_mtime),
+            zlib.crc32(mame_folders(exe, rom).encode("utf-8"))]
+
+
+def _is_mame(exe):
+    return Path(exe).stem.lower().startswith("mame")
+
+
+def _arcade_mame():
+    """The MAME that arcade games are set to start with, or ""."""
+    _n, cmd = emulator_for_game({"system": "Arcade", "path": "x.zip"})
+    return cmd[0] if cmd and _is_mame(cmd[0]) else ""
+
+
+def arcade_check(game):
+    """Asks MAME once whether it can start this game, and remembers the answer."""
+    rom, exe = game["path"], _arcade_mame()
+    ra, cores = ra_find()
+    if not exe or not ra or "fbneo" not in cores or not Path(rom).is_file():
+        return
+    with _arcade_lock:
+        seen, mark = _arcade_checks(), _arcade_mark(exe, rom)
+        if (seen.get(rom) or [None])[0] == mark:
+            return
+        name, where = Path(rom).stem, mame_folders(exe, rom)
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+        def ask(*more, wait=25):
+            r = subprocess.run([exe, "-rompath", where, *more, name], cwd=str(Path(exe).parent),
+                               capture_output=True, timeout=wait, creationflags=flags)
+            return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
+        try:
+            text = ask("-verifyroms")[1]
+            fine = bool(re.search(r"is (good|best available)", text))
+            if not fine and "No matching systems" not in text:
+                # Not complete, but it may start all the same.
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+                    fine = ask("-video", "none", "-sound", "none", "-nothrottle", "-seconds_to_run", "1",
+                               "-nvram_directory", t, "-cfg_directory", t, "-snapshot_directory", t,
+                               "-diff_directory", t)[0] == 0
+        except (OSError, subprocess.SubprocessError) as exc:
+            log("arcade check %s: %r" % (name, exc))
+            return
+        seen[rom] = [mark, "mame" if fine else "fbneo"]
+        write_whole(ARCADE_CHECK_PATH, json.dumps(seen))
+        log("arcade check %s: %s" % (name, seen[rom][1]))
+
+
+def arcade_command(game, name, cmd):
+    """The start line for an arcade game that is set to start with MAME."""
+    rom, exe = game["path"], cmd[0]
+    row = _arcade_memo(rom)
+    if row and row[1] == "fbneo":
+        ra, cores = ra_find()
+        try:
+            same = row[0] == _arcade_mark(exe, rom)
+        except OSError:
+            same = False
+        if same and ra and "fbneo" in cores:
+            folder = APP_DIR / "controllers"
+            folder.mkdir(exist_ok=True)
+            write_whole(folder / "arcade-options.opt", 'fbneo-vertical-mode = "disabled"\n')
+            remaps = folder / "remaps"
+            pads = ARCADE_PADS.get(Path(rom).stem.lower())
+            if pads:
+                (remaps / "FinalBurn Neo").mkdir(parents=True, exist_ok=True)
+                write_whole(remaps / "FinalBurn Neo" / (Path(rom).stem + ".rmp"), "".join(
+                    'input_%s = "%d"\n' % (k % n, v) for n in (1, 2) for k, v in pads.items()))
+            write_whole(folder / "arcade.cfg", "\n".join([
+                'video_fullscreen = "true"', 'video_windowed_fullscreen = "true"', 'config_save_on_exit = "false"',
+                'core_options_path = "%s"' % (folder / "arcade-options.opt"), 'global_core_options = "true"',
+                'game_specific_options = "false"', 'video_rotation = "0"'] + ([
+                    'input_remapping_directory = "%s"' % remaps, 'auto_remaps_enable = "true"'] if pads else [])) + "\n")
+            return "FinalBurn Neo", [ra, "-L", cores["fbneo"], "--appendconfig", str(folder / "arcade.cfg"), "-f", rom]
+    if rom in cmd and "-rompath" not in cmd:
+        i = cmd.index(rom)
+        cmd = cmd[:i] + ["-rompath", mame_folders(exe, rom), Path(rom).stem] + cmd[i + 1:]
+    return name, cmd
+
+
+_arcade_seen = {"mark": None, "rows": {}}
+
+
+def _arcade_memo(rom):
+    try:
+        mark = ARCADE_CHECK_PATH.stat().st_mtime_ns
+    except OSError:
+        return None
+    if _arcade_seen["mark"] != mark:
+        _arcade_seen.update(mark=mark, rows=_arcade_checks())
+    return _arcade_seen["rows"].get(rom)
+
+
 def emulator_for_game(game):
     """Return (display name, command list) or (None, None).
     the user's individual emulator per system is primary; RetroArch is
@@ -6549,6 +6684,8 @@ def emulator_for_game(game):
                 and "rpcs3" in (disp + " " + exe).lower():
             # RPCS3 installs .pkg packages instead of booting them.
             cmd = [exe, "--installpkg", rom]
+        if system == "Arcade" and _is_mame(exe):
+            return arcade_command(game, disp, cmd)
         return disp, cmd
     # Standalone first for disc systems where it is clearly better.
     if standalone and standalone in emus["standalone"]:
@@ -6556,8 +6693,7 @@ def emulator_for_game(game):
         if standalone == "cemu":
             return "Cemu", [exe, "-g", rom]
         if standalone == "mame":
-            return "MAME", [exe, "-rompath", str(Path(rom).parent),
-                            Path(rom).stem]
+            return arcade_command(game, "MAME", [exe, rom])
         if standalone == "vpinball":
             return "Visual Pinball", [exe, "-play", rom]
         return standalone.title(), [exe, rom]
@@ -23978,6 +24114,8 @@ class Handler(BaseHTTPRequestHandler):
                         game = dict(game)
                         game["path"] = body["path"]
                         break
+            if game.get("system") == "Arcade":
+                arcade_check(game)
             emu_name, cmd = emulator_for_game(game)
             if not cmd:
                 self.send_json({"ok": False,
