@@ -113,10 +113,13 @@ const hexRGB=(h,a=1)=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).concat(a);
 const shelfRedo=(sel,ok,see,clear)=>addEventListener("tri-lost",()=>{const L=[...document.querySelectorAll(sel)].filter(c=>c.parentNode);for(const c of L){try{clear(c)}catch(e){}c._busy=false;c.parentNode.classList.remove(ok)}setTimeout(()=>{const s=see();if(s)for(const c of L)if(c.isConnected){s.unobserve(c);s.observe(c)}},900)});
 let lostSoon=0;document.addEventListener("contextlost",e=>{if(e.target.matches&&e.target.matches("canvas[data-vid],canvas[data-nes],canvas[data-cab],canvas[data-kart],canvas[data-con]")){clearTimeout(lostSoon);lostSoon=setTimeout(()=>dispatchEvent(new Event("tri-lost")),350)}},true);
 const picOf=u=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u});
-// A disc: 12 cm across, 1.2 mm thick, a 15 mm hole, a clear ring round it.
 // ---- EmuVR's own cartridges and discs, for who has them (posters/models/kart-*): the game's label goes onto their label
 const EMU_KART={n64:"n64",nes:"nes",snes:"snes",gb:"gb",gba:"gba",gg:"gg",genesis:"genesis",ds:"ds",n3ds:"n3ds",switch:"switch",vita:"vita",umd:"umd"};
 const emuHex=(h,k=1)=>{const c=hexRGB(h);return [c[0]*k,c[1]*k,c[2]*k,1]};
+// a DS cover without the strip down its side
+const vCan2s=(art,c)=>{const o=document.createElement("canvas");o.width=Math.round(art.width-c);o.height=art.height;o.getContext("2d").drawImage(art,-c,0);return o};
+// a picture from its line c down, filling w by h
+const vCan2=(art,c,w,h)=>{const o=document.createElement("canvas");o.width=w;o.height=h;const H=art.height-c,k=Math.max(w/art.width,h/H);o.getContext("2d").drawImage(art,0,c,art.width,H,(w-art.width*k)/2,(h-H*k)*.3,art.width*k,H*k);return o};
 async function emuCart(slug,item){
   const base=EMU_KART[slug];if(!base)return null;const has=await triList();if(!has.has("kart-"+base))return null;
   const sh=cartShell(item),shell=(/--shell:(#[0-9a-f]{6})/i.exec(sh.css)||[])[1],gold=shell===SHELL.gold,clear=/cc-clear/.test(sh.cls),tn=/--tint:(\d+),(\d+),(\d+)/.exec(sh.css),stem=String(item.rom_stem||"");
@@ -127,7 +130,7 @@ async function emuCart(slug,item){
   // the label as wide and as tall as it really is, also where it folds over the top edge
   const L=M.parts.filter(p=>p.node==="label"),lo=[0,1,2].map(i=>Math.min(...L.map(p=>p.lo[i]))),hi=[0,1,2].map(i=>Math.max(...L.map(p=>p.hi[i]))),w=hi[0]-lo[0],h=hi[1]-lo[1]+(hi[2]-lo[2])*(n==="kart-umd"?0:1),res=1100/Math.max(w,h);
   const fix=(TRI_CARTS[slug]||[])[6],ok=got&&(fix||Math.abs(Math.log(got.width/got.height/(w/h)))<.5);
-  const T=vCan(Math.round(w*res),Math.round(h*res),(x,W,H)=>{x.fillStyle="#131315";x.fillRect(0,0,W,H);if(n==="kart-umd"){x.translate(W,0);x.scale(-1,1)}if(art){if(ok&&fix)x.drawImage(art,0,fix[1]*W,W,H*fix[0]);else if(ok)x.drawImage(art,0,0,W,H);else vFit(x,art,0,0,W,H)}const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,"rgba(255,255,255,.08)");g.addColorStop(.45,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,W,H)});
+  const T=vCan(Math.round(w*res),Math.round(h*res),(x,W,H)=>{x.fillStyle="#131315";x.fillRect(0,0,W,H);if(n==="kart-umd"){x.translate(W,0);x.scale(-1,1)}if(art){if(ok&&fix)x.drawImage(art,0,fix[1]*W,W,H*fix[0]);else if(ok)x.drawImage(art,0,0,W,H);else if(base==="ds"){const c=art.width*.115;vFit(x,vCan2s(art,c),0,0,W,H)}else vFit(x,art,0,0,W,H)}const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,"rgba(255,255,255,.08)");g.addColorStop(.45,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,W,H)});
   const lm=triMat({T:[T,null,null,null],s:slug==="n3ds"?.5:.42}),s2=item.system==="Nintendo Switch 2";let first=true;
   const paint=p=>{const m=p.mat;if(p.node==="label")return lm;
     if(n==="kart-gbcclear"&&p.node==="shell"){const c=tn?[tn[1]/255,tn[2]/255,tn[3]/255]:[.80,.83,.90];return {...m,c:[c[0]*.8,c[1]*.8,c[2]*.8,.34],a:2,s:.86}}
@@ -136,22 +139,31 @@ async function emuCart(slug,item){
     if(p.node!=="shell"||!shell||gold&&/gold$/.test(n))return calm;
     return {...calm,c:emuHex(shell,m.q?1.25:slug==="gba"?1.5:1.3).map((v,i)=>i<3?v:1),s:gold?.6:calm.s,m:gold?.4:0}};
   const parts=M.parts.map(p=>({...p,keep:true,own:false,lab:p.node==="label"&&first?(first=false,true):false,mat:paint(p)}));
+  if(base==="switch"){ // a real card: dark grey (a Switch 2's is red), its picture under a red strip
+    for(const p of parts)if(p.node!=="label")p.mat=triMat({c:s2?[.62,.03,.05,1]:[.075,.078,.085,1],s:.5});
+    const t=vCan(620,980,(x,w,h)=>{x.beginPath();x.roundRect(0,0,w,h,34);x.clip();x.fillStyle="#131315";x.fillRect(0,0,w,h);if(art){const c=got?0:art.height*.115;x.drawImage(vCan2(art,c,w,h*.87),0,h*.13)}x.fillStyle="#e60012";x.fillRect(0,0,w,h*.13);x.fillStyle="#fff";x.textAlign="center";x.textBaseline="middle";x.font="800 46px 'Segoe UI',Arial";x.fillText(s2?"NINTENDO SWITCH 2":"NINTENDO SWITCH",w/2,h*.068,w*.86)}),b=hi[0]-.02,y0=lo[1]+.02,y1=hi[1]-.01,z=hi[2]+.004;
+    for(let i=parts.length-1;i>=0;i--)if(parts[i].node==="label")parts.splice(i,1);
+    parts.push(vQuads(triMat({T:[t,null,null,null],s:.42,a:1,cut:.5}),[[[[-b,y0,z],[b,y0,z],[b,y1,z],[-b,y1,z]].map(v=>v.map(c=>c/VS)),[0,0,1]]],"label"))}
   if(n==="kart-umd"){ // the white window in the middle, as it is printed on every UMD
     for(const p of parts)if(/Corrogate/.test(p.mat.n)&&p.hi[0]-p.lo[0]<.5)p.mat={...p.mat,T:[null,null,null,null],c:[.95,.95,.96,1],m:0,s:.35};
     const t=vCan(512,512,x=>{x.fillStyle="#f6f6f8";x.beginPath();x.arc(256,256,252,0,7);x.fill();x.textAlign="center";x.fillStyle="#3f6fb5";x.font="300 168px 'Segoe UI Light','Segoe UI',Arial";x.fillText("UMD",256,272);x.fillStyle="#6d6f76";x.font="400 36px 'Segoe UI',Arial";x.fillText("UNIVERSAL MEDIA DISC",256,328,400)}),r=.2165/VS,X=-.0015/VS,Y=-.0035/VS,z=.0264/VS;
     parts.push(vQuads(triMat({T:[t,null,null,null],s:.35,a:1,cut:.5}),[[[[X-r,Y-r,z],[X+r,Y-r,z],[X+r,Y+r,z],[X-r,Y+r,z]],[0,0,1]]],"body"))}
   return {parts:[...parts.filter(p=>p.mat.a<2),...parts.filter(p=>p.mat.a>=2)],h:M.size[1]/M.size[0],emu:n};
 }
-const EMU_DISC={"PlayStation":"kart-cdps1","PlayStation 2":"kart-cdps2","Nintendo GameCube":"kart-cdgc"};
-async function emuDisc(system){const has=await triList(),n=EMU_DISC[system]||"kart-cd";emuDisc.at=has.has(n)?await Tri.load(n):null;return emuDisc.at}
-const emuDiscParts=(M,tex,under)=>M.parts.map(p=>({...p,node:"disc",keep:true,own:false,lab:p.node==="label",mat:p.node==="label"?triMat({T:[tex,null,null,null],s:.40,disc:.045}):{...p.mat,disc:.9,c:under||p.mat.c}}));
-function triDisc(tex,under,M){
-  if(M)return emuDiscParts(M,tex,under===true?null:null);
-  const n=96,mk=(rings,y,up,uvf)=>{const v=[],ix=[];rings.forEach((r)=>{for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,x=Math.cos(a)*r,z=Math.sin(a)*r;v.push(x,y,z,0,up,0,x*.5+.5,-z*.5+.5,1,1,1)}});for(let q=0;q<rings.length-1;q++)for(let i=0;i<n;i++){const a=q*(n+1)+i,b=a+n+1;up>0?ix.push(a,a+1,b,a+1,b+1,b):ix.push(a,b,a+1,a+1,b,b+1)}return Tri.mesh(new Float32Array(v),new Uint32Array(ix))};
-  const wall=(r,out)=>{const v=[],ix=[];for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,x=Math.cos(a),z=Math.sin(a);for(const y of [-.01,.01])v.push(x*r,y,z*r,x*out,0,z*out,.5,.5,1,1,1)}for(let i=0;i<n;i++){const a=i*2;ix.push(a,a+1,a+2,a+1,a+3,a+2)}return Tri.mesh(new Float32Array(v),new Uint32Array(ix))};
-  return [{node:"disc",mat:triMat({T:[tex,null,null,null],s:.36,a:1,cut:.3,disc:.045}),...mk([.125,.3,.6,1],.01,1)},
-    {node:"disc",mat:triMat({c:under,m:.75,s:.74,disc:.9}),...mk([.36,.6,1],-.01,-1)},{node:"disc",mat:triMat({c:[.80,.82,.86,.5],s:.7,a:2}),...mk([.125,.36],-.01,-1)},
-    {node:"disc",mat:triMat({c:[.82,.85,.9,1],s:.7}),...wall(1,1)},{node:"disc",mat:triMat({c:[.8,.82,.86,1],s:.6}),...wall(.125,-1)}];
+// A disc, drawn to its real measures: 12 cm across (a GameCube's 8), 1.2 mm thick, a 15 mm hole, a clear middle with its
+// stacking ring, a mirror band, the printed face, a clear rim, and the colour of its own kind underneath.
+const DISC_UNDER={cd:[.80,.81,.85],dvd:[.74,.73,.82],bd:[.17,.24,.60],ps1:[.022,.022,.030],ps2:[.16,.28,.74]};
+const discKind=item=>item.kind!=="game"?(mvFormat(item)==="bd"?"bd":"dvd"):{"PlayStation":"ps1","PlayStation 2":"ps2","Nintendo GameCube":"gc","Xbox":"dvd","Xbox 360":"dvd","Wii":"dvd"}[item.system]||"cd";
+function triDisc(tex,kind,scan){
+  const n=200,gc=kind==="gc",q=gc?.55:1,hole=gc?.1875:.125,hub=gc?.285:.30,band=gc?.37:.383,u=DISC_UNDER[kind]||DISC_UNDER.dvd,dark=kind==="ps1",tint=dark?[.045,.045,.055,.94]:kind==="ps2"?[.26,.38,.80,.55]:[.84,.87,.92,.34];
+  // turned round its axis from a profile of [radius, height]; the picture lies flat on it from above
+  const turn=(pr,mat,lab)=>{const v=[],ix=[],m=pr.length;pr.forEach(([r,y],k)=>{const a=pr[Math.max(0,k-1)],b=pr[Math.min(m-1,k+1)];let nr=-(b[1]-a[1]),ny=b[0]-a[0];const l=Math.hypot(nr,ny)||1;nr/=l;ny/=l;for(let i=0;i<=n;i++){const t=i/n*Math.PI*2,c=Math.cos(t),s=Math.sin(t);v.push(c*r,y,s*r,c*nr,ny,s*nr,c*r*.5+.5,-s*r*.5+.5,1,1,1)}});
+    for(let k=0;k<m-1;k++)for(let i=0;i<n;i++){const a=k*(n+1)+i,b=a+n+1;ix.push(a,a+1,b,a+1,b+1,b)}return {node:"disc",lab,mat,...Tri.mesh(new Float32Array(v),new Uint32Array(ix))}};
+  const H=.01,clear=triMat({c:tint,s:.86,a:2}),silver=dark?triMat({c:[.10,.10,.12,1],m:.6,s:.8}):triMat({c:[.86,.87,.90,1],m:.85,s:.84}),s0=scan?hub:band;
+  return [turn([[s0,H],[.5,H],[.75,H],[.972,H]],triMat({T:[tex,null,null,null],s:.44,disc:.03}),true),...(scan?[]:[turn([[hub,H],[band,H]],silver)]),
+    turn([[.972,-H],[.75,-H],[.5,-H],[band,-H]],triMat({c:[...u,1],m:.78,s:.80,disc:dark?.42:kind==="bd"||kind==="ps2"?.75:.95})),turn([[band,-H],[hub,-H]],silver),
+    turn([[.972,H],[.986,H],[.994,H*.86],[1,H*.4],[1,-H*.4],[.994,-H*.86],[.986,-H],[.972,-H]],triMat({c:dark?[.06,.06,.07,1]:kind==="ps2"?[.42,.52,.84,1]:[.84,.87,.92,1],s:.84})),
+    turn([[hole,-H*.7],[hole,H*.7],[hole+.006,H],[hub-.03*q,H],[hub-.022*q,H*1.35],[hub-.008*q,H*1.35],[hub,H]],clear),turn([[hub,-H],[hole+.006,-H],[hole,-H*.7]],clear)];
 }
 // Cartridges: [width/height, thickness, body colour, label box %, shell photo crop, outline %]
 const TRI_CARTS={
@@ -224,7 +236,7 @@ const TRI_ON={
  "Sega Game Gear":{b:[.694,.44,-.075],go:[-.03,0,0],l:[[-.418,.149,.114,1]],c:"#ff2a1c",v:[-.1,.12]},
  "Nintendo DS":{b:[-.549,-.2506,-.2691],go:[0,-.004,0],l:[[.2584,-.2575,.3159,.8]],c:"#46ff6a",v:[.15,.5]},
  "Nintendo 3DS":{b:[.3352,-.1922,.2098],go:[0,-.004,0],l:[[.3494,-.2257,.2990,.7]],c:"#39a8ff",v:[.1,.32]},
- "PlayStation Portable":{b:[.853,-.2296,.0318],go:[.0076,.0164,0],l:[[.8492,-.1376,.1239,.7]],c:"#46ff6a",v:[.15,.1]},
+ "PlayStation Portable":{b:[.853,-.2296,.0318],go:[.0098,.0238,0],l:[[.8492,-.1376,.1239,.7]],c:"#46ff6a",v:[.98,.06]},
  "PlayStation Vita":{b:[-.6132,.4154,-.0099],go:[0,-.006,0],l:[[-.7002,-.2146,.0935,.7]],c:"#5db4ff",v:[-.05,.1]},
  "Nintendo Switch":{s:[-.575,.575,-.31,.325,.056],l:[],v:[-.05,.1]},
  "Nintendo Switch 2":{s:[-.655,.655,-.355,.352,.058],l:[],v:[-.05,.1]}
@@ -293,7 +305,7 @@ async function goScene3D(host,item,path){
   if(disc){const ds=jewelDiscs(item),d=ds.find(x=>x.path===path)||ds[0],img=await picOf(item.label?"/labelart/"+d.id:"/jewel/front/"+item.id),c=document.createElement("canvas");c.width=c.height=1024;const x=c.getContext("2d");
     x.fillStyle="#d5d8df";x.fillRect(0,0,1024,1024);if(img){const k=item.label?Math.max(1024/img.width,1024/img.height):Math.max(1024/img.width,1024/img.height);x.drawImage(img,(1024-img.width*k)/2,(1024-img.height*k)/2,img.width*k,img.height*k)}
     if(!item.label){x.fillStyle="#e9ecf2";x.beginPath();x.arc(512,512,185,0,7);x.fill()}
-    const EM=await emuDisc(s);part={parts:triDisc(Tri.texture(c),s==="PlayStation"?[.035,.035,.045,1]:s==="PlayStation 2"?[.62,.68,.82,1]:[.80,.80,.84,1],EM),h:2}}
+    part={parts:triDisc(Tri.texture(c),discKind(item),!!item.label),h:2}}
   else if(G.t==="umd")part=await realCart("umd",item);
   else if(G.t==="coin"){ // a real quarter: heads, tails and a reeded edge
     const side=async u=>{const i=await picOf(u),c=document.createElement("canvas");c.width=c.height=512;const x=c.getContext("2d");x.fillStyle="#a9abaf";x.fillRect(0,0,512,512);if(i)x.drawImage(i,0,0,512,512);x.globalCompositeOperation="multiply";const g=x.createRadialGradient(200,170,40,256,256,300);g.addColorStop(0,"#fff");g.addColorStop(1,"#c9c4ba");x.fillStyle=g;x.fillRect(0,0,512,512);x.globalCompositeOperation="source-over";for(let k=0;k<60;k++){x.strokeStyle=`rgba(${k%2?"255,255,255":"40,36,30"},${Math.random()*.16})`;x.lineWidth=.6+Math.random();x.beginPath();const a=Math.random()*512,b=Math.random()*512;x.moveTo(a,b);x.lineTo(a+Math.random()*60-30,b+Math.random()*60-30);x.stroke()}return Tri.texture(c)};
@@ -376,7 +388,7 @@ async function goScene3D(host,item,path){
     if(w<PRE){draw(0);const c=camF(0),asp=cv.width/cv.height;c.floor=flo;c.real=1;c.dist*=asp<1.2?1.2/asp:1;c.fov=24;const o=opening(w);shot([{parts:con.parts,nodes,glow:0},...o.things,{parts:part.parts,M:o.cart,hide:!o.show}],c);return}
     w-=PRE;const t=Math.min(toT(w),len);draw(t);const M=Q.mat(pose.q,pose.p,pose.k),c=camF(t),asp=cv.width/cv.height,p=on&&!auto?goSpan(w,L0-.15,L0+.55):0,lit=auto?goSpan(wt,1.04,1.18):on?goSpan(w,L0+.80,L0+.92):0;
     if(near){const k=goSpan(t,1.45,2.15)-goSpan(t,G.t==="tray"?3.0:2.9,3.5);c.dist*=1-.34*k;c.at=goMix(c.at,spotAt,.62*k)}
-    if(on){const f=on.l.length?on.b?goMix(on.b,on.l[0],.5):on.l[0]:c.at,wide=on.b&&on.l.length?Math.hypot(...on.b.map((v,i)=>v-on.l[0][i])):on.l.length?.3:1.6;c.yaw+=(on.v[0]+Math.round((c.yaw-on.v[0])/(2*PI))*2*PI-c.yaw)*p;c.pitch+=((PD&&PD.wired?Math.max(on.v[1],.40):on.v[1])-c.pitch)*p;c.dist+=(Math.min(4.6,1.75+wide*2.1)-c.dist)*p;c.at=goMix(c.at,f,p*(on.l.length?1:0));if(on.go&&!auto){const k=goSpan(w,L0+.58,L0+.78)-(Math.abs(on.go[2])>.025||Math.hypot(...on.go)>.028||/^(Sega Genesis|PlayStation Portable)$/.test(s)?0:goSpan(w,L0+1.08,L0+1.34));nodes.pow=Tri.move(...on.go.map((v,i)=>v*k+(i===1?(on.up||0)*(1-k):0)))}}
+    if(on){const f=on.l.length?on.b?goMix(on.b,on.l[0],.5):on.l[0]:c.at,wide=on.b&&on.l.length?Math.hypot(...on.b.map((v,i)=>v-on.l[0][i])):on.l.length?.3:1.6;c.yaw+=(on.v[0]+Math.round((c.yaw-on.v[0])/(2*PI))*2*PI-c.yaw)*p;c.pitch+=((PD&&PD.wired?Math.max(on.v[1],.40):on.v[1])-c.pitch)*p;c.dist+=(Math.min(4.6,1.75+wide*2.1)-c.dist)*p;c.at=goMix(c.at,f,p*(on.l.length?1:0));if(on.go&&!auto){const k=goSpan(w,L0+.58,L0+.78)-(Math.abs(on.go[2])>.025||Math.hypot(...on.go)>.028||s==="Sega Genesis"?0:goSpan(w,L0+1.08,L0+1.34));nodes.pow=Tri.move(...on.go.map((v,i)=>v*k+(i===1?(on.up||0)*(1-k):0)))}}
     c.floor=flo;c.real=1;c.dist*=asp<1.2?1.2/asp:1;c.fov=24;shot([{parts:con.parts,nodes,glow:lit},{parts:part.parts,M:pose.pre?Tri.mul(pose.pre,M):M,hide:pose.hide}],c);
     if(lit>0){const x=cv.getContext("2d"),W=cv.width,H=cv.height;x.save();
       if(on.s){const [a,b,d,e,z]=on.s,q=[[a,e,z],[b,e,z],[b,d,z],[a,d,z]].map(v=>Tri.spot(c,v,W,H));x.globalAlpha=lit;x.beginPath();q.forEach((v,i)=>i?x.lineTo(v[0],v[1]):x.moveTo(v[0],v[1]));x.closePath();const g=x.createLinearGradient(q[0][0],q[0][1],q[2][0],q[2][1]);g.addColorStop(0,"#fdfdff");g.addColorStop(1,"#dfe6f2");x.shadowColor="#dfe9ff";x.shadowBlur=H*.05;x.fillStyle=g;x.fill()}
@@ -548,7 +560,7 @@ function vPlay2(K,vhs){
 // ---- tapes and discs on the shelf: solid cases that turn to you and open when pointed at
 const vidCards=(()=>{
   let see=null,queue=Promise.resolve();const HY=1.14,WX=1.5;
-  const disc=(art,bd,lg)=>{const c=document.createElement("canvas");c.width=c.height=768;const x=c.getContext("2d");discArt(x,768,art,lg);x.fillStyle="#e4e7ed";x.beginPath();x.arc(384,384,142,0,7);x.fill();return triDisc(Tri.texture(c),bd?[.30,.34,.62,1]:[.80,.80,.86,1])};
+  const disc=(art,bd,lg)=>{const c=document.createElement("canvas");c.width=c.height=768;const x=c.getContext("2d");discArt(x,768,art,lg);x.fillStyle="#e4e7ed";x.beginPath();x.arc(384,384,142,0,7);x.fill();return triDisc(Tri.texture(c),bd?"bd":"dvd")};
   const make=async(it,full)=>{const KT=await vKit(),f=mvFormat(it),vhs=f==="vhs",kd=vhs?(tapeSleeve(it)?"sleeve":"clam"):f;if(!KT.tape||(kd!=="sleeve"&&!KT[kd]))return null;const art=await picOf("/cover/"+it.id);if(!art)return null;const K=KT[kd]?vCase2(KT,it,kd,art):vCase(it,kd,art),lg=full?await logoPic(it.title):null;return {gen:Tri.gen,K,vhs,bd:f==="bd",media:full?(vhs?vTape2(KT,it,art,lg):disc(art,f==="bd",lg)):null}};
   const free=C=>{if(!C)return;const l=[...C.K.base,...(C.K.lid||[]),...(C.media||[])].filter(p=>!p.keep);nFree(l)};
   const size=c=>{const d=Math.min(devicePixelRatio||1,2),w=Math.round(c.clientWidth*d),h=Math.round(c.clientHeight*d);if(!w||!h)return false;if(c.width!==w||c.height!==h){c.width=w;c.height=h}return true};
@@ -568,7 +580,7 @@ async function goVideo3D(host,item){
   Tri.table();await Tri.wood;const f=mvFormat(item),vhs=f==="vhs",art=await picOf("/cover/"+item.id),cv=document.createElement("canvas");cv.className="go-3d";host.appendChild(cv);
   const KT=await vKit(),V=vPlay2(KT,vhs)||(vhs?vVCR():vDVD(f==="bd")),kd=vhs?(tapeSleeve(item)?"sleeve":"clam"):f,K=KT[kd]?vCase2(KT,item,kd,art):vCase(item,kd,art),mine=[...K.base,...(K.lid||[])];let media;
   const lg=await logoPic(item.title);
-  const emuT=vhs&&await emuTape(item);if(emuT)media=emuT;else if(vhs)media=KT.tape?vTape2(KT,item,art,lg):vTape(item,art);else{const c=document.createElement("canvas");c.width=c.height=1024;const x=c.getContext("2d");discArt(x,1024,art,lg);const g=x.createRadialGradient(512,512,170,512,512,300);g.addColorStop(0,"rgba(0,0,0,.35)");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,1024,1024);x.fillStyle="#e4e7ed";x.beginPath();x.arc(512,512,190,0,7);x.fill();media=triDisc(Tri.texture(c),f==="bd"?[.30,.34,.62,1]:[.80,.80,.86,1],await emuDisc(item.kind))}
+  const emuT=vhs&&await emuTape(item);if(emuT)media=emuT;else if(vhs)media=KT.tape?vTape2(KT,item,art,lg):vTape(item,art);else{const c=document.createElement("canvas");c.width=c.height=1024;const x=c.getContext("2d");discArt(x,1024,art,lg);const g=x.createRadialGradient(512,512,170,512,512,300);g.addColorStop(0,"rgba(0,0,0,.35)");g.addColorStop(1,"rgba(0,0,0,0)");x.fillStyle=g;x.fillRect(0,0,1024,1024);x.fillStyle="#e4e7ed";x.beginPath();x.arc(512,512,190,0,7);x.fill();media=triDisc(Tri.texture(c),f==="bd"?"bd":"dvd")}
   mine.push(...media);
   const X=a=>Q.ax("x",a),Yq=a=>Q.ax("y",a),Z=a=>Q.ax("z",a),PI=Math.PI,F=V.F,mm=(x,y,z)=>[x*VU,y*VU,z*VU],near={yaw:.30,pitch:.24,dist:5.1};
   const face=Q.mul(Yq(near.yaw),X(-near.pitch)),dir=[Math.sin(near.yaw)*Math.cos(near.pitch),Math.sin(near.pitch),Math.cos(near.yaw)*Math.cos(near.pitch)],held=[dir[0]*2.25,.22+dir[1]*2.25,dir[2]*2.25],right=[Math.cos(near.yaw),0,-Math.sin(near.yaw)];
