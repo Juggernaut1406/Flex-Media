@@ -7,11 +7,11 @@ from .core import FROZEN, PROGRAM, RESOURCE_DIR
 WEB = (RESOURCE_DIR if FROZEN else PROGRAM.parent) / "flexmedia" / "web"
 FILES = ("top.html", "css/base.css", "style.html", "css/library.css",
         "css/cases.css", "css/player-and-tv.css", "css/cases-real.css",
-        "css/comics-and-music.css", "css/themes.css", "css/extras.css", "css/video-store.css",
+        "css/comics-and-music.css", "css/themes.css", "css/extras.css", "css/video-store.css", "css/emulator-settings.css",
         "body.html", "js/start.js", "js/sounds.js", "js/console-scene.js",
         "js/solid-3d.js", "js/cartridges.js", "js/boxes.js", "js/arcade.js",
         "js/players.js", "js/icons-and-menu.js", "js/video-store.js", "js/featured.js",
         "js/comics.js", "js/guides.js", "js/music.js", "js/boombox.js", "js/library.js",
-        "js/archive.js", "js/settings.js", "script-1.html",
+        "js/archive.js", "js/settings.js", "js/emulator-settings.js", "script-1.html",
         "js/detail-and-player.js", "script-2.html", "js/tv.js", "end.html")
 PAGE = "".join((WEB / f).read_text(encoding="utf-8") for f in FILES)

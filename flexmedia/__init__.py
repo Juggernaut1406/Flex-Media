@@ -8,6 +8,7 @@ from . import games  # noqa: E402,F401
 from . import music  # noqa: E402,F401
 from . import controllers  # noqa: E402,F401
 from . import emulators  # noqa: E402,F401
+from . import emusettings  # noqa: E402,F401
 from . import gamepictures  # noqa: E402,F401
 from . import comics  # noqa: E402,F401
 from . import video  # noqa: E402,F401

@@ -41,6 +41,9 @@ from .emulators import (
     emulator_for_game, emulator_info, emulator_install, emulator_mapping,
     emulator_use, emulators_to_get, open_emulator_site,
 )
+from .emusettings import (
+    emu_buttons, emu_list, emu_restore, emu_set, emu_settings,
+)
 from .gamepictures import (
     CART_QUADS, GAME_POSTER_DIR, _picture_type, art_template, box_sheet_small,
     fetch_game_boxart_bulk, game_boxart, game_boxart_counts, game_info,
@@ -667,6 +670,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"ok": False}, 404)
             else:
                 self.send_json(emulator_info(system, name))
+        elif path in ("/api/emusettings", "/api/emusettings/list"):
+            if not self.is_loopback():
+                self.send_json({"ok": False, "error": "That only works on the PC"}, 403)
+                return
+            try:
+                self.send_json(emu_list() if path.endswith("/list") else emu_settings(
+                    (parse_qs(parsed.query).get("id") or [""])[0]))
+            except (OSError, ValueError, KeyError) as exc:
+                self.send_json({"ok": False, "error": str(exc)})
         elif path == "/api/emulators/get":
             self.send_json({"ok": True, "systems": emulators_to_get()})
         elif path == "/api/emulators":
@@ -1266,6 +1278,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/art/get", "/api/art/use", "/api/iconpacks",
                 "/api/popout", "/api/update/start", "/api/open-github", "/api/emulators/site", "/api/emulators/open", "/api/emulators/install",
                 "/api/emulators/use", "/api/emulators/stop",
+                "/api/emusettings/set", "/api/emusettings/buttons", "/api/emusettings/restore",
                 "/api/podcasts/subscribe", "/api/podcasts/unsubscribe",
                 "/api/dawn", "/api/service/open", "/api/pick-folder", "/api/pick-file"):
             self.send_json({"ok": False,
@@ -1655,6 +1668,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(emulator_install(str(body.get("name") or ""), str(body.get("channel") or ""), body.get("system")))
         elif path == "/api/emulators/use":
             self.send_json(emulator_use(str(body.get("name") or ""), str(body.get("channel") or ""), str(body.get("system") or "")))
+        elif path.startswith("/api/emusettings/"):
+            exe, what = str(body.get("id") or ""), path.rsplit("/", 1)[1]
+            try:
+                if what == "set":
+                    self.send_json(emu_set(exe, list(body.get("changes") or [])))
+                elif what == "buttons":
+                    self.send_json(emu_buttons(exe, str(body.get("pad") or ""), dict(body.get("changes") or {})))
+                elif what == "restore":
+                    self.send_json(emu_restore(exe))
+                else:
+                    self.send_json({"ok": False}, 404)
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                self.send_json({"ok": False, "error": str(exc)})
         elif path == "/api/emulators/stop":
             _emu_job["stop"] = True
             self.send_json({"ok": True})

@@ -47,8 +47,8 @@ async function emuInfo(system,name="",install=false){
    <p class="ei-text">${esc(a.text||"Flex Media has no description of this one. What your PC knows about it is below.")}</p>
    <dl>${row("Plays",r.plays.map(esc).join(", "))}${row("Needs",esc(a.needs||""))}${row("Your PC",esc(a.pc||""))}${row("Opens",esc(a.files||""))}${row("Price",esc(a.price||""))}${row("Updates",esc(a.updates||""))}${row("Website",esc(r.site))}</dl>
    ${h?`<h3>On this PC</h3><dl>${row("Version",esc(h.version||"It does not say"))}${row("File from",esc(h.day))}${row("Used for",r.used.length?r.used.map(u=>`${esc(u.system)} (${u.count.toLocaleString()} ${u.count===1?"game":"games"})`).join(", "):"No system in Flex Media")}${row("Where",`<span class="ei-path">${esc(h.path)}</span>`)}</dl>`:""}${r.can_install?'<div class="ei-get"></div>':""}${r.note?`<p class="ei-note">${esc(r.note)}</p>`:""}
-   <div class="setbtns">${h?'<button type="button" class="primary" data-eo="run">Open it</button><button type="button" data-eo="folder">Show its folder</button>':""}${r.site?`<button type="button" ${h?"":'class="primary"'} data-eo="site">Official site</button>`:""}</div>`;
-  box.querySelector(".ei-x").onclick=()=>d.close();emuSetup(d,r,system,name);if(install)d.querySelector(".ei-get")?.scrollIntoView({block:"start"});
+   <div class="setbtns">${h?'<button type="button" class="primary" data-eo="run">Open it</button><button type="button" data-eo="folder">Show its folder</button><button type="button" data-essay="1">Settings and buttons</button>':""}${r.site?`<button type="button" ${h?"":'class="primary"'} data-eo="site">Official site</button>`:""}</div>`;
+  box.querySelector("[data-essay]")?.addEventListener("click",()=>{d.close();esOpen(h.path)});box.querySelector(".ei-x").onclick=()=>d.close();emuSetup(d,r,system,name);if(install)d.querySelector(".ei-get")?.scrollIntoView({block:"start"});
   box.querySelectorAll("[data-eo]").forEach(b=>b.onclick=async()=>{const k=b.dataset.eo;b.disabled=true;
     const j=await post(k==="site"?"/api/emulators/site":"/api/emulators/open",k==="site"?{system:r.plays[0],name:r.name}:{system,name,what:k}).catch(()=>null);b.disabled=false;
     toast(j&&j.ok?(k==="site"?r.name+"\u2019s website is open in your browser":k==="run"?"Opening "+r.name:"Its folder is open"):k==="site"?"That website could not be opened":"That could not be opened")});
@@ -196,7 +196,7 @@ async function renderSettings(){
       <div class="toggle"><span>Language to start with, when a video has it</span><select id="langLike" aria-label="Language to start with"><option value="">The file's own</option>${Object.entries(LANGS).slice(0,11).map(([k,n])=>`<option value="${k}" ${langLike().l===k?"selected":""}>${n}</option>`).join("")}</select></div>
       <div class="setbtns"><button class="primary" id="savePlayer">Save player options</button></div>
     </div>
-    </div><div class="setpanel" data-panel="emulators"><div class="setcard" id="emuGetCard" style="grid-column:1/-1"><h2>Get an emulator</h2>
+    </div><div class="setpanel" data-panel="emulators"><div class="setcard" id="emuOwn" style="grid-column:1/-1"><div><h2>Emulator settings and buttons</h2><p>Resolution, screen effects, sound and buttons for every emulator you use, without opening them.</p></div><div class="setbtns"><button type="button" class="primary" onclick="esOpen()">Open the settings</button></div></div><div class="setcard" id="emuGetCard" style="grid-column:1/-1"><h2>Get an emulator</h2>
       <p>Pick a system to see good emulators for it. Install gets it from its maker and sets it up for you. Official site opens the maker’s own website. Games and system files are not included.</p>
       <div id="emuGet"><p>Loading…</p></div></div>
     <div class="setcard" style="grid-column:1/-1"><h2>Emulator mapping</h2>
