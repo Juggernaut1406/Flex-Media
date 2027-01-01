@@ -22,8 +22,8 @@ from .core import (
     save_config,
 )
 from .library import (
-    do_scan, find_item, normalize_library_path, pick_file, pick_folder,
-    rental_cover, write_status,
+    do_scan, find_item, look_soon, normalize_library_path, pick_file,
+    pick_folder, rental_cover, write_status,
 )
 from .games import ARCADE_DIR, _DISC_OWNER, _arcade_rom
 from .music import (
@@ -515,6 +515,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(target.read_bytes(), mime)
             else:
                 self.send_json({"ok": False, "error": "not readable"}, 400)
+        elif path == "/api/look":
+            look_soon()
+            self.send_json({"ok": True})
         elif path == "/api/play-way":
             # as it is, or converted? Asked before a video starts.
             q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
@@ -1453,6 +1456,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_json({"ok": False}, 400)
         elif path == "/api/rescan":
+            for _ in range(240):    # folders may have changed since it began
+                if not _state["scanning"]:
+                    break
+                time.sleep(.5)
             do_scan(True)        # asked for by hand: look in every folder
             lib = _state["library"] or {}
             self.send_json({"ok": True, "counts": {k: len(lib.get(k, []))

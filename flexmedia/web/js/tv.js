@@ -608,6 +608,11 @@ async function refreshLibrary(){
   await redrawHere();
 }
 load();
+// Coming back to the app, or starting to use it again, has it look for new files.
+let lookedAt=0;
+const lookForNew=()=>{if(document.hidden||Date.now()-lookedAt<60000)return;lookedAt=Date.now();fetch("/api/look").catch(()=>{})};
+["focus","pointerdown","keydown","wheel"].forEach(k=>addEventListener(k,lookForNew,{capture:true,passive:true}));
+document.addEventListener("visibilitychange",lookForNew);
 setInterval(async()=>{
   try{
     const st=await (await fetch("/api/status")).json();

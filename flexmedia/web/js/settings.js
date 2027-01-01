@@ -93,7 +93,7 @@ async function renderSettings(){
       <button id="rescan">↻ Rescan libraries</button></div>
       <p style="margin-top:12px">${LIB.movies.length} movies · ${LIB.shows.length} shows · ${LIB.games.length.toLocaleString()} games${LIB.scanned_at?" · scanned "+esc(LIB.scanned_at):""}</p>
       <h3 style="margin:18px 0 4px">Automatic scan</h3>
-      <p>Flex Media keeps an eye on these folders and rescans on its own when files are added or removed \u2014 no need to press Rescan. Turn one off and that section only changes when you rescan by hand.</p>
+      <p>New files are found on their own: at once on drives inside this PC, and on USB or network drives when you come back to the app or start using it. The list of an unplugged drive stays. Turn one off and that section only changes when you rescan by hand.</p>
       <div class="twocol">${[["movies","Movies"],["shows","TV Shows"],["games","Games"],["music","Music"],["music_videos","Music Videos"],["audiobooks","Audiobooks"],["podcasts","Podcasts"],["books","Books"],["gallery","Gallery"],["verticals","Verticals"]].map(([k,label])=>
         `<div class="toggle"><span>${label}</span><button class="autotoggle ${(cfg.auto_scan||{})[k]!==false?"on":""}" data-autoscan="${k}" aria-label="Auto-scan ${label}"><i></i></button></div>`).join("")}</div>
     </div>

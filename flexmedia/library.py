@@ -1,4 +1,6 @@
 """Movies, shows and the other libraries: reading the folders and describing what is there."""
+import copy
+import ctypes
 import hashlib
 import json
 import os
@@ -974,7 +976,12 @@ def scan_new_libraries(libs):
 
 AUTO_SCAN_KEYS = ("movies", "shows", "games") + NEW_LIB_KEYS
 _auto_sigs = {}
-_auto_seen_scanned = [None]
+_look = threading.Event()       # something may have changed: look again
+_looked = [0.0]
+LOOK_PAUSE = 60                 # seconds between looks when nothing points at a change
+SETTLE = 15                     # a copy is done when nothing changed for this long
+_watches = {}                   # folder -> handle Windows reports its changes on
+_watch_lock = threading.Lock()
 
 
 def _auto_signature(root):
@@ -1000,51 +1007,136 @@ def _auto_signature(root):
     return (seen[0], seen[1], round(seen[2], 1))
 
 
+def look_soon():
+    """Somebody is using the app: see if the folders changed meanwhile. This is
+    what finds new files on USB and network drives. They are only read while
+    the app is in use, so they can sleep, and can be taken out at any time."""
+    if time.monotonic() - _looked[0] >= LOOK_PAUSE:
+        _look.set()
+
+
+def _inside_this_pc(path):
+    """Is this folder on a drive built into the PC? Only those are watched: an
+    open watch would keep Windows from letting go of a USB drive."""
+    if os.name != "nt" or not re.match(r"[A-Za-z]:", path):
+        return False
+    k = ctypes.windll.kernel32
+    if k.GetDriveTypeW(path[:2] + "\\") != 3:
+        return False
+    k.CreateFileW.restype = ctypes.c_void_p
+    k.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
+                              ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+                              ctypes.c_void_p]
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    drive = k.CreateFileW("\\\\.\\" + path[:2], 0, 3, None, 3, 0, None)
+    if drive in (None, ctypes.c_void_p(-1).value):
+        return False
+    try:
+        ask, out, n = (ctypes.c_uint32 * 3)(), ctypes.create_string_buffer(1024), ctypes.c_uint32()
+        k.DeviceIoControl.argtypes = [ctypes.c_void_p, ctypes.c_uint32,
+                                      ctypes.c_void_p, ctypes.c_uint32,
+                                      ctypes.c_void_p, ctypes.c_uint32,
+                                      ctypes.c_void_p, ctypes.c_void_p]
+        if not k.DeviceIoControl(drive, 0x2D1400, ask, 12, out, 1024,
+                                 ctypes.byref(n), None):
+            return False
+        removable, bus = out.raw[10], int.from_bytes(out.raw[28:32], "little")
+        return not removable and bus in (3, 8, 10, 11, 17)  # ATA, RAID, SAS, SATA, NVMe
+    finally:
+        k.CloseHandle(drive)
+
+
+def _watch(root):
+    """Windows says when a file comes, goes or grows below this folder."""
+    k = ctypes.windll.kernel32
+    k.CreateFileW.restype = ctypes.c_void_p
+    k.ReadDirectoryChangesW.argtypes = [
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int,
+        ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    handle = k.CreateFileW(_longpath(root), 1, 7, None, 3, 0x02000000, None)
+    if handle in (None, ctypes.c_void_p(-1).value):
+        return
+    with _watch_lock:
+        if root in _watches:
+            k.CloseHandle(ctypes.c_void_p(handle))
+            return
+        _watches[root] = handle
+
+    def run():
+        buf, n = ctypes.create_string_buffer(65536), ctypes.c_uint32()
+        while k.ReadDirectoryChangesW(handle, buf, len(buf), True, 0x1 | 0x2 | 0x8,
+                                      ctypes.byref(n), None, None):
+            _look.set()
+        with _watch_lock:       # stopped, or the folder went away
+            _watches.pop(root, None)
+            k.CloseHandle(ctypes.c_void_p(handle))
+    threading.Thread(target=run, daemon=True).start()
+
+
+def watch_folders():
+    """Watch the library folders on built-in drives, and no others."""
+    want = set()
+    auto = CONFIG.get("auto_scan") or {}
+    for key in AUTO_SCAN_KEYS:
+        root = normalize_library_path(CONFIG["libraries"].get(key, ""))
+        if root and auto.get(key) is not False and os.path.isdir(_longpath(root)):
+            want.add(root)
+    with _watch_lock:
+        k = ctypes.windll.kernel32 if os.name == "nt" else None
+        for root, handle in _watches.items():
+            if root not in want:
+                k.CancelIoEx(ctypes.c_void_p(handle), None)
+        new = want - set(_watches)
+    for root in new:
+        if _inside_this_pc(root):
+            _watch(root)
+
+
+def _changed_section():
+    """The first section whose folder is not as it was at the last scan, once
+    a copy or download there has finished. None when all is as it was."""
+    auto = CONFIG.get("auto_scan") or {}
+    for key in AUTO_SCAN_KEYS:
+        root = CONFIG["libraries"].get(key, "")
+        if not root or auto.get(key) is False:
+            continue
+        sig = _auto_signature(root)
+        if sig is None:             # drive unplugged: the list stays as it is
+            _auto_sigs.setdefault(key, None)
+            continue
+        if sig == _auto_sigs.setdefault(key, sig):
+            continue
+        for _ in range(40):
+            time.sleep(SETTLE)
+            now = _auto_signature(root)
+            if now == sig:
+                break
+            sig = now
+        if sig is not None and sig != _auto_sigs.get(key):
+            return key
+    return None
+
+
 def auto_scan_watcher():
-    """Background: every 45s, if a section whose Automatic scan toggle
-    is on changed on disk since the last scan, rescan the library.
-    Waits until a copy or download has finished, so the library is not
-    rescanned over and over while files are still arriving."""
-    moving = {}
+    """Background: when Windows reports a change, or somebody comes back to
+    the app, see whether a section with Automatic scan on is different from
+    the last scan, and rescan if so. Without a reason it does nothing."""
     while True:
-        time.sleep(45)
+        _look.wait()
+        time.sleep(2)           # changes come in bunches
+        _look.clear()
         try:
-            if _state["scanning"] or _state["library"] is None:
+            while _state["scanning"]:
+                time.sleep(1)
+            if _state["library"] is None:
                 continue
-            if _auto_seen_scanned[0] != _state["scanned_at"]:
-                _auto_seen_scanned[0] = _state["scanned_at"]
-                _auto_sigs.clear()
-                continue
-            cfg = CONFIG.get("auto_scan") or {}
-            for key in AUTO_SCAN_KEYS:
-                if cfg.get(key) is False:
-                    continue
-                root = CONFIG["libraries"].get(key, "")
-                if not root:
-                    continue
-                sig = _auto_signature(root)
-                if sig is None:
-                    # Drive unplugged: keep the list as it is. If it was
-                    # already missing at the scan, scan when it appears.
-                    _auto_sigs.setdefault(key, None)
-                    continue
-                if key not in _auto_sigs:
-                    _auto_sigs[key] = sig
-                    continue
-                if sig == _auto_sigs[key]:
-                    moving.pop(key, None)
-                    continue
-                last, times = moving.get(key, (None, 0))
-                if sig != last and times < 10:
-                    moving[key] = (sig, times + 1)  # still changing?
-                    continue
-                if sig != _auto_sigs[key]:
-                    moving.pop(key, None)
-                    _auto_sigs[key] = sig
-                    log("auto-scan: change detected in %s - rescanning"
-                        % key)
-                    threading.Thread(target=do_scan, daemon=True).start()
-                    break
+            _looked[0] = time.monotonic()
+            key = _changed_section()
+            if key:
+                log("auto-scan: change detected in %s - rescanning" % key)
+                do_scan()
+            else:
+                watch_folders()     # a folder may be back
         except Exception as exc:
             log("auto-scan watcher error: %r" % exc)
 
@@ -1117,6 +1209,14 @@ def do_scan(everywhere=False):
     try:
         libs = CONFIG["libraries"]
         report = {}
+        before = _state["library"] or {}
+
+        def _as_before(key, root):
+            """What was on a drive that is not there now: its list stays."""
+            was = (before.get("scan_report") or {}).get(key) or {}
+            if root and was.get("root") == root:
+                return copy.deepcopy(before.get(key) or [])
+            return []
 
         def _section(key, fn, root):
             root = normalize_library_path(root)
@@ -1125,6 +1225,9 @@ def do_scan(everywhere=False):
                 err = None
                 if root and not os.path.isdir(_longpath(root)):
                     err = "Folder not found: %s" % root
+                    items = _as_before(key, root)
+                    if items:
+                        err += ". Showing what was there at the last scan."
                 report[key] = {"root": root, "count": len(items),
                                "error": err}
                 if key == "games" and root and not err:
@@ -1135,7 +1238,9 @@ def do_scan(everywhere=False):
                 report[key] = {"root": root, "count": 0,
                                "error": "Could not read that folder (%s)"
                                         % exc.__class__.__name__}
-                return []
+                items = _as_before(key, root)
+                report[key]["count"] = len(items)
+                return items
 
         library = {
             "movies": _section("movies", scan_movies, libs["movies"]),
@@ -1152,6 +1257,9 @@ def do_scan(everywhere=False):
                 _err = None
                 if _root and not os.path.isdir(_longpath(_root)):
                     _err = "Folder not found: %s" % _root
+                    library[_k] = _new[_k] = _as_before(_k, _root)
+                    if _new[_k]:
+                        _err += ". Showing what was there at the last scan."
                 report[_k] = {"root": _root,
                               "count": len(_new.get(_k, [])),
                               "error": _err}
@@ -1176,12 +1284,12 @@ def do_scan(everywhere=False):
         except Exception:
             pass
         try:
-            _auto_seen_scanned[0] = _state["scanned_at"]
+            _sigs = {_ak: _auto_signature(CONFIG["libraries"][_ak])
+                     for _ak in AUTO_SCAN_KEYS if CONFIG["libraries"].get(_ak)}
             _auto_sigs.clear()
-            for _ak in AUTO_SCAN_KEYS:
-                _sig = _auto_signature(CONFIG["libraries"].get(_ak, ""))
-                if _sig is not None:
-                    _auto_sigs[_ak] = _sig
+            _auto_sigs.update(_sigs)
+            _looked[0] = time.monotonic()
+            watch_folders()
         except Exception:
             pass
         write_status(library)
