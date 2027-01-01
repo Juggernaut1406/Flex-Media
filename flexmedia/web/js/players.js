@@ -194,6 +194,17 @@ function cardHTML(item){
   return `<div class="card" data-id="${item.id}">${mvCaseHTML(item,badge,true)}
     <h3>${esc(item.title)}</h3><p>${esc(sub)||"&nbsp;"}</p></div>`;
 }
+// a game's picture behind the top of its page, fading down into it
+function gameTop(item){
+  let a=$("gameAmb");if(a&&a.dataset.id===item.id)return;if(a)a.remove();
+  a=document.createElement("div");a.id="gameAmb";a.className="play";a.dataset.id=item.id;a.setAttribute("aria-hidden","true");
+  a.innerHTML='<div class="al"></div><div class="as"></div>';document.body.appendChild(a);
+  const l=a.firstChild,im=new Image(),on=()=>requestAnimationFrame(()=>{a.classList.add("on");l.classList.add("on")});
+  const soft=()=>{const c=document.createElement("canvas");c.width=26;c.height=16;c.getContext("2d").drawImage(im,0,0,26,16);l.prepend(c)};
+  im.alt="";im.onerror=()=>{if(im._b)return on();im._b=1;im.src="/poster/"+item.id};
+  im.onload=()=>{if(im._b)soft();else{if(im.naturalHeight>im.naturalWidth*.9){soft();im.className="tall"}l.append(im)}on()};im.src="/gameimg/"+item.id+"/snap";
+}
+function gameTopOff(){const a=$("gameAmb");if(!a)return;a.id="";a.remove()}
 let previewTimer=null,previewEl=null;
 let detailPreviewEl=null,detailPreviewTimer=null;
 function stopDetailPreview(){
@@ -207,7 +218,7 @@ function startDetailPreview(item,path){
   if(item.kind==="game"){
     detailPreviewTimer=setTimeout(()=>{
       if(view!=="detail"||detailItem!==item)return;
-      const hero=document.querySelector(".detail-hero");if(!hero)return;
+      const hero=document.querySelector("#gameAmb .al");if(!hero)return;
       startGamePreview(item,hero,true);
     },500);
     return;

@@ -260,7 +260,7 @@ function renderLibrary(){
     sec.innerHTML=`${sysBanner(libFilter.value)}<div class="gamesearch">
       <button class="glassbtn" id="backSystems" style="background:var(--card);color:var(--text);border-color:var(--line)">← All systems</button>
       <input type="search" id="gameSearch" placeholder="Search ${esc(libFilter.value)} games" value="${esc(gameSearch)}">
-      </div>`;
+      ${LIB.games.some(g=>g.system===libFilter.value&&g.emulator)?`<button class="glassbtn" id="sysEmu" style="background:var(--card);color:var(--text);border-color:var(--line)">Settings and buttons</button>`:""}</div>`;if($("sysEmu"))$("sysEmu").onclick=()=>esGame(LIB.games.find(g=>g.system===libFilter.value&&g.emulator));
     $("backSystems").onclick=clearFilter;
     const gs=$("gameSearch");
     gs.addEventListener("input",()=>{gameSearch=gs.value.trim().toLowerCase();shown=PAGE;

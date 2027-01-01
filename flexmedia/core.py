@@ -85,6 +85,7 @@ DEFAULT_CONFIG = {
     },
 }
 THEMES = ["graphite", "midnight", "crimson", "emerald", "dragon", "teal", "ocean", "forest", "sunset", "monochrome", "light",
+          "videostore", "neon", "vhs",
           "dreamcast", "playstation", "gamecube",
           "nes", "snes", "n64", "wii", "switch", "switch2", "gb", "gbc",
           "gba", "ds", "n3ds", "genesis", "gamegear", "saturn", "ps2",

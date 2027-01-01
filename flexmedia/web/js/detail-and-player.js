@@ -645,8 +645,8 @@ function openDetail(id){
   }
   go("detail");
   $("view-detail").innerHTML=`
-   <div class="detail-hero"><img class="bg" src="/poster/${item.id}" alt="" onerror="this.remove()">
-    <div class="shade"></div><div class="detail-inner">
+   <div class="detail-hero${item.kind==="game"?" open":""}">${item.kind==="game"?"":`<img class="bg" src="/poster/${item.id}" alt="" onerror="this.remove()">
+    <div class="shade"></div>`}<div class="detail-inner">
      <button class="backbtn" id="detailBack">${IC("back")}Back</button>
      <div class="detail-flex"><div class="detail-poster">${posterHTML(item,false)}</div>
       <div><h1>${esc(item.title)}</h1>
@@ -662,14 +662,14 @@ function openDetail(id){
        <div class="detail-acts">${item.kind==="game"&&item.is_dir?"":`<button class="pillbtn" id="detailPlay">${IC("play")}${item.kind==="show"?"Play S1 E1":item.kind==="game"?"Play":"Play"}</button>`}
         <button class="circlebtn" id="detailWatch" title="${inList?"On your watchlist":"Add to watchlist"}" aria-label="Watchlist">${IC(inList?"check":"plus")}</button>
         <button class="circlebtn" id="detailFolder" title="Open folder" aria-label="Open folder">${IC("folder")}</button>
-        ${item.kind==="game"?`<button class="pillbtn" id="detailArt">Find art</button>`:""}
+        ${item.kind==="game"&&item.emulator?`<button class="pillbtn" id="detailEmu">Settings</button>`:""}${item.kind==="game"?`<button class="pillbtn" id="detailArt">Find art</button>`:""}
         ${item.kind==="game"?"":`<button class="circlebtn" id="detailExternal" title="External player" aria-label="External player">${IC("external")}</button>`}
        </div>${item.kind==="game"&&item.disc_items&&item.disc_items.length>1?`<div class="disc-row"><span>${item.discs} discs — launch:</span>${item.disc_items.map(d=>`<button class="pillbtn" data-discn="${d.n}">Disc ${d.n}</button>`).join("")}</div>`:""}</div></div></div></div>
    ${item.kind==="game"?`<div id="artPick"></div>`+copiesHTML(item):""}
    ${item.kind==="game"&&discCase(item)?jewelViewHTML(item):""}
    ${item.kind==="game"?`<div class="gameinfo" id="gameInfo"><h2>About this game</h2><div class="loading">Loading game info…</div></div>`:`<div class="gameinfo" id="metaInfo" style="display:none"></div><div class="detail-path">${esc(item.path)}</div>`}${eps}`;
   if(stay)window.scrollTo({top:stay,behavior:"instant"});
-  bindJewel(item);
+  bindJewel(item);if(item.kind==="game")gameTop(item);else gameTopOff();
   startDetailPreview(item,playPath);
   if(item.kind==="game")loadGameInfo(item);
   else loadMetaInfo(item);
@@ -690,6 +690,7 @@ function openDetail(id){
     {id:item.id,kind:item.kind,title:item.title,
      subtitle:item.kind==="show"?"Series · S1 E1":[item.year,item.collection].filter(Boolean).join(" · "),
      badge:item.network||item.studio||"",path:playPath}));
+  if($("detailEmu"))$("detailEmu").onclick=()=>esGame(item,true);
   document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>openDetail(b.dataset.copy));
   document.querySelectorAll("[data-discn]").forEach(b=>b.onclick=async()=>{
     const di=(item.disc_items||[]).find(d=>d.n===+b.dataset.discn);

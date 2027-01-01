@@ -22,3 +22,4 @@
 #emuSet :is(button,input,select):focus-visible{outline:2px solid var(--text);outline-offset:2px}
 @media(max-width:900px){#emuSet nav{flex-basis:84px}#emuSet nav span{display:none}.es-map{grid-template-columns:1fr}.es-pic{position:static}}
 #emuOwn{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}#emuOwn p{margin:4px 0 0}#emuOwn h2{margin:0}
+#emuSet.one{width:min(880px,calc(100vw - 40px))}.es-for{margin:-8px 50px 14px 0;color:var(--muted)}.es-end{display:flex;gap:10px;flex:none}#emuSet footer .go{background:var(--text);color:var(--bg);border-color:var(--text);padding-inline:26px;font-weight:750}

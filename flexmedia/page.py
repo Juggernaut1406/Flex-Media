@@ -7,7 +7,8 @@ from .core import FROZEN, PROGRAM, RESOURCE_DIR
 WEB = (RESOURCE_DIR if FROZEN else PROGRAM.parent) / "flexmedia" / "web"
 FILES = ("top.html", "css/base.css", "style.html", "css/library.css",
         "css/cases.css", "css/player-and-tv.css", "css/cases-real.css",
-        "css/comics-and-music.css", "css/themes.css", "css/extras.css", "css/video-store.css", "css/emulator-settings.css",
+        "css/comics-and-music.css", "css/themes.css", "css/extras.css", "css/retro.css",
+        "css/video-store.css", "css/emulator-settings.css",
         "body.html", "js/start.js", "js/sounds.js", "js/console-scene.js",
         "js/solid-3d.js", "js/cartridges.js", "js/boxes.js", "js/arcade.js",
         "js/players.js", "js/icons-and-menu.js", "js/video-store.js", "js/featured.js",

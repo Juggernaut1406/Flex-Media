@@ -42,7 +42,7 @@ from .emulators import (
     emulator_use, emulators_to_get, open_emulator_site,
 )
 from .emusettings import (
-    emu_buttons, emu_list, emu_restore, emu_set, emu_settings,
+    emu_buttons, emu_for, emu_list, emu_restore, emu_set, emu_settings,
 )
 from .gamepictures import (
     CART_QUADS, GAME_POSTER_DIR, _picture_type, art_template, box_sheet_small,
@@ -675,8 +675,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": False, "error": "That only works on the PC"}, 403)
                 return
             try:
-                self.send_json(emu_list() if path.endswith("/list") else emu_settings(
-                    (parse_qs(parsed.query).get("id") or [""])[0]))
+                q = parse_qs(parsed.query)
+                self.send_json(emu_list() if path.endswith("/list") else emu_for(q["game"][0])
+                               if q.get("game") else emu_settings((q.get("id") or [""])[0]))
             except (OSError, ValueError, KeyError) as exc:
                 self.send_json({"ok": False, "error": str(exc)})
         elif path == "/api/emulators/get":

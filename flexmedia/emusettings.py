@@ -1061,6 +1061,19 @@ def emu_settings(exe):
             "files": [str(f) for f in files.values()]}
 
 
+def emu_for(game_id):
+    """The settings of the emulator that plays this one game."""
+    g = next((g for g in (_state.get("library") or {}).get("games", [])
+              if str(g.get("id")) == game_id), None)
+    name, cmd = emulator_for_game(g) if g else (None, None)
+    if not cmd:
+        raise ValueError("No emulator plays this game yet")
+    try:
+        return emu_settings(str(cmd[0]))
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "name": name}
+
+
 def _close_first(exe, row):
     if _busy(Path(exe)):
         raise ValueError("%s is open. Close it first, or it will write its "

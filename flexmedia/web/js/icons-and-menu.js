@@ -181,7 +181,7 @@ function go(next,keepFilter){
     next=NAV.map(([k])=>k).find(k=>k!=="settings"&&sectionOn(k))||"settings";
   }
   if(view==="tv"&&next!=="tv")stopTV();
-  if(next!=="detail")stopDetailPreview();
+  if(next!=="detail"){stopDetailPreview();gameTopOff()}
   stopPreview();
   pageMotion(view,next);
   if((view==="music")!==(next==="music")&&next!=="search")$("search").value="";

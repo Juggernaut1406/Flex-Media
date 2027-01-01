@@ -25,20 +25,20 @@ aside nav button,#sideSettings,#sideFold{border-radius:11px}#navPill{border-radi
 #tvStick .tv-screen{border-radius:14px}
 :focus-visible{outline:2px solid var(--tint);outline-offset:2px}
 /* ===== the top of Home, Movies, TV Shows and Games: the picture fills the page and melts into the rows ===== */
-:is(#amb,#tvAmb){position:absolute;left:0;right:0;top:0;height:min(94vh,980px);z-index:-1;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .6s ease;-webkit-mask-image:linear-gradient(#000 52%,rgba(0,0,0,.55) 74%,transparent);mask-image:linear-gradient(#000 52%,rgba(0,0,0,.55) 74%,transparent)}
-:is(#amb,#tvAmb).on{opacity:1}
-:is(#amb,#tvAmb) .al{position:absolute;inset:0;opacity:0;transition:opacity 1.2s ease}
-:is(#amb,#tvAmb) .al.on{opacity:1}
-:is(#amb,#tvAmb) .al>img,#amb .al>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 28%}
-:is(#amb,#tvAmb) .al>img{animation:ambPan 26s ease-in-out infinite alternate}
-:is(#amb,#tvAmb) .al>video{opacity:0;transition:opacity 1.1s ease}:is(#amb,#tvAmb) .al>video.on{opacity:1}
-:is(#amb,#tvAmb) .al>canvas{position:absolute;left:-6%;top:-6%;width:112%;height:112%;filter:blur(34px) saturate(1.35) brightness(.8)}
-:is(#amb,#tvAmb) .as{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,7,10,.86),rgba(6,7,10,.5) 38%,rgba(6,7,10,.06) 72%),linear-gradient(0deg,rgba(6,7,10,.6),transparent 60%)}
-#amb.play .al>img{image-rendering:pixelated;animation:none}
-#amb.play .al>.tall{object-fit:contain;object-position:86% 50%;height:88%;top:4%}
-#amb.play .al.film>img{opacity:0;transition:opacity 1.1s ease}
+:is(#amb,#tvAmb,#gameAmb){position:absolute;left:0;right:0;top:0;height:min(94vh,980px);z-index:-1;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .6s ease;-webkit-mask-image:linear-gradient(#000 52%,rgba(0,0,0,.55) 74%,transparent);mask-image:linear-gradient(#000 52%,rgba(0,0,0,.55) 74%,transparent)}
+:is(#amb,#tvAmb,#gameAmb).on{opacity:1}
+:is(#amb,#tvAmb,#gameAmb) .al{position:absolute;inset:0;opacity:0;transition:opacity 1.2s ease}
+:is(#amb,#tvAmb,#gameAmb) .al.on{opacity:1}
+:is(#amb,#tvAmb,#gameAmb) .al>img,#amb .al>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 28%}
+:is(#amb,#tvAmb,#gameAmb) .al>img{animation:ambPan 26s ease-in-out infinite alternate}
+:is(#amb,#tvAmb,#gameAmb) .al>video{opacity:0;transition:opacity 1.1s ease}:is(#amb,#tvAmb,#gameAmb) .al>video.on{opacity:1}
+:is(#amb,#tvAmb,#gameAmb) .al>canvas{position:absolute;left:-6%;top:-6%;width:112%;height:112%;filter:blur(34px) saturate(1.35) brightness(.8)}
+:is(#amb,#tvAmb,#gameAmb) .as{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,7,10,.86),rgba(6,7,10,.5) 38%,rgba(6,7,10,.06) 72%),linear-gradient(0deg,rgba(6,7,10,.6),transparent 60%)}
+:is(#amb,#gameAmb).play .al>img{image-rendering:pixelated;animation:none}
+:is(#amb,#gameAmb).play .al>.tall{object-fit:contain;object-position:86% 50%;height:88%;top:4%}
+:is(#amb,#gameAmb).play .al.film>img{opacity:0;transition:opacity 1.1s ease}
 /* a tube's fine lines: they give old, small pictures an edge again */
-#amb.play::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+:is(#amb,#gameAmb).play::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
 @keyframes ambPan{from{transform:scale(1.03)}to{transform:scale(1.13) translate(-1.6%,-1%)}}
 .reel{position:relative;color:#fff}
 .reel.cine{height:min(66vh,680px);min-height:400px;display:flex;align-items:flex-end;padding:0 0 34px 6px;margin-bottom:6px}
@@ -164,3 +164,7 @@ body:not(.x) #view-tv:not(.tvside) .tv-title .ll,#view-tv:not(.tvside) .tv-title
 .iastart button{position:relative;height:118px;padding:16px;border:1px solid rgba(255,255,255,.12);border-radius:16px;overflow:hidden;cursor:pointer;text-align:left;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;background:radial-gradient(130% 150% at 100% 0,hsl(var(--h) 58% 42%),hsl(var(--h) 52% 20%) 48%,hsl(var(--h) 46% 11%));box-shadow:none;transition:transform .22s ease,border-color .2s ease}
 .iastart button:is(:hover,:focus-visible){transform:translateY(-3px);border-color:rgba(255,255,255,.4)}
 .iastart b{font-size:18px;line-height:1.15;letter-spacing:-.01em;text-wrap:balance}.iastart small{font-size:12.5px;color:rgba(255,255,255,.78)}
+/* a game's page: no frame around the top, its picture fades into the page */
+#gameAmb .previewvid{background:none;z-index:1;transition:opacity 1.1s ease}#gameAmb .gamepreview{background:none;z-index:1}#gameAmb .previewtag{display:none}
+.detail-hero.open{background:none;border:0;border-radius:0;box-shadow:none;overflow:visible}.detail-hero.open .detail-inner{min-height:clamp(430px,60vh,700px);padding-inline:6px}
+#gameAmb .as{z-index:2}#gameAmb.play::after{z-index:3}
