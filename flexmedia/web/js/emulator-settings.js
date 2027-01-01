@@ -22,7 +22,7 @@ async function esGame(item,play){if(!item)return;document.getElementById("emuSet
   esPlay=play?item:null;esList=[];esNow=null;d.addEventListener("close",()=>{esStop();esFlush();d.remove();esPlay=null});d.addEventListener("cancel",e=>{if(esWait){e.preventDefault();esStop();esDraw()}});d.onclick=esClick;d.onchange=esChange;d.oninput=e=>{if(e.target.type==="range")e.target.nextElementSibling.textContent=e.target.value;if(e.target.id==="esFind"){esFind=e.target.value;esRows()}};d.showModal();
   let j=null;try{j=await (await fetch("/api/emusettings?game="+encodeURIComponent(item.id))).json()}catch(e){}const b=$("esBody");if(!b||!d.isConnected)return;
   if(!j||!j.ok){const n=(j&&j.name)||item.emulator||"the emulator";b.innerHTML=`<h2>${esc(play?item.title:item.system)}</h2><p class="es-none">${esc((j&&j.error)||"Its settings could not be read")}. You can still change them in ${esc(n)} itself.</p>${item.emulator?`<div class="setbtns"><button type="button" class="primary" data-es="run">Open ${esc(n)}</button></div>`:""}`;b.dataset.sys=item.system;b.dataset.name=item.emulator||"";return}
-  esSys=item.system;esNow=j;esPad=0;esFind="";esTab=esTabs()[0];esDraw()}
+  esSys=item.system;esNow=j;esPad=esSys==="Wii"?Math.max(0,j.pads.findIndex(p=>p.id==="wii"&&p.ok)):0;esFind="";esTab=esTabs()[0];esDraw()}
 const esTabs=()=>[...ES_TABS.filter(t=>esNow.rows.some(r=>r.group===t)),...(esNow.pads.length?["Buttons"]:[]),"Everything"];
 function esField(r,i){const id="es"+i,v=r.value;
   if(r.type==="bool"){const on=v===r.options[0][0];return `<label class="es-row"><span><b>${esc(r.name)}</b>${r.hint?`<small>${esc(r.hint)}</small>`:""}</span><input type="checkbox" class="es-sw" role="switch" data-row="${i}" ${on?"checked":""}></label>`}
@@ -57,7 +57,7 @@ function esButtons(){const p=esNow.pads[esPad];if(!p)return "";const pick=esNow.
 async function esPadDraw(){
   const box=$("es3d"),p=esNow&&esNow.pads[esPad];if(!box||!p)return;const have=await triList(),own=esPick(p,have),can=!!Tri.start();if(box!==$("es3d"))return;
   const xbox=!own||esOwn,model=can?(xbox?(have.has("pad-xbox360")?"pad-xbox360":""):own):"",pos=ES_POS[model]||{},w=$("esWhich");
-  if(w&&own&&have.has("pad-xbox360")&&can){w.innerHTML=[["",esSys&&!/^PlayStation$/.test(esSys)?esSys:"PlayStation"],["xbox","My Xbox controller"]].map(([k,t])=>`<button type="button" data-own="${k}" class="${(k==="xbox")===esOwn?"on":""}">${esc(t)}</button>`).join("")}
+  if(w&&own&&have.has("pad-xbox360")&&can){w.innerHTML=[["",{gc:"Nintendo GameCube",wii:"Wii"}[p.id]||esSys||"Its own"],["xbox","My Xbox controller"]].map(([k,t])=>`<button type="button" data-own="${k}" class="${(k==="xbox")===esOwn?"on":""}">${esc(t)}</button>`).join("")}
   const spot=([n,l])=>xbox?pos[p.now[n]]:pos[l]||pos[ES_SPEAK[l]],rows=p.buttons.filter(b=>xbox||!model||spot(b)),cols=box.querySelectorAll(".es-col"),view=box.querySelector(".es-view"),lines=box.querySelector(".es-lines");
   const mid=rows.map(b=>({b,at:spot(b)})),L=[],R=[];for(const q of mid){const x=q.at?q.at[0]:0;(Math.abs(x)<.004||!q.at?(L.length<=R.length?L:R):x<0?L:R).push(q)}
   const deep=q=>q.at?(/^pad|ds$/.test(model)?q.at[2]-q.at[1]*.6:-q.at[1]):9;L.sort((a,b)=>deep(a)-deep(b));R.sort((a,b)=>deep(a)-deep(b));
