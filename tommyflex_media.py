@@ -10305,6 +10305,9 @@ def game_boxart_counts():
 # existing libretro-thumbnails fetcher (also cached, once per game).
 TEMPLATE_BASE = ("https://raw.githubusercontent.com/Juggernaut1406/"
                  "Flex-Media/main/templates/v1.5/")
+# The same pictures, a fifth of the size. Versions up to 1.16 read the ones
+# above by name, so those have to stay where they are.
+TEMPLATE_SMALL = TEMPLATE_BASE.replace("/v1.5/", "/v2/")
 MEDIA_TEMPLATES = {   # posters/media/<slug>.png -> system name
     "nes": "Nintendo Entertainment System", "snes": "Super Nintendo",
     "n64": "Nintendo 64", "genesis": "Sega Genesis",
@@ -10317,7 +10320,7 @@ MEDIA_TEMPLATES = {   # posters/media/<slug>.png -> system name
 CASE_TEMPLATES = {    # posters/cases/<name>.jpg -> system name
     "int-ps2-tray": "PlayStation 2", "int-ps2-lid": "PlayStation 2",
     "int-dvd-tray": "Wii", "int-dvd-lid": "Wii",
-    "int-jewel-tray": "PlayStation", "int-ps1-dbl": "PlayStation",
+    "int-jewel-tray": "PlayStation",
     "int-wii-tray": "Wii", "int-wii-lid": "Wii",
     "int-gen-tray": "Sega Genesis", "int-gen-lid": "Sega Genesis",
 }
@@ -10501,23 +10504,37 @@ def _download_template(url, dst):
         return False
 
 
+def art_template(folder, stem):
+    """The picture of a cartridge or case that is here: small or original."""
+    for ext in (".webp", ".png", ".jpg", ".jpeg"):
+        f = POSTER_DIR / folder / (stem + ext)
+        if f.is_file():
+            return f
+    return None
+
+
+def get_art_template(folder, stem, ext):
+    """Fetch it once: the small copy, or the original where there is none."""
+    if art_template(folder, stem):
+        return
+    place = POSTER_DIR / folder
+    if not _download_template(TEMPLATE_SMALL + folder + "/" + stem + ".webp",
+                              place / (stem + ".webp")):
+        _download_template(TEMPLATE_BASE + folder + "/" + stem + ext,
+                           place / (stem + ext))
+
+
 def ensure_art_templates(systems):
     for slug, system in MEDIA_TEMPLATES.items():
         # Game Boy Color carts tint the Game Boy photo, so they need it too.
         if system not in systems and not (
                 slug == "gb" and "Game Boy Color" in systems):
             continue
-        dst = POSTER_DIR / "media" / (slug + ".png")
-        if not dst.is_file():
-            _download_template(TEMPLATE_BASE + "media/" + slug + ".png",
-                               dst)
+        get_art_template("media", slug, ".png")
     for name, system in CASE_TEMPLATES.items():
         if system not in systems:
             continue
-        dst = POSTER_DIR / "cases" / (name + ".jpg")
-        if not dst.is_file():
-            _download_template(TEMPLATE_BASE + "cases/" + name + ".jpg",
-                               dst)
+        get_art_template("cases", name, ".jpg")
 
 
 VHS_QUAD = [(0.698, 0.373), (0.848, 0.373), (0.848, 0.622),
@@ -10550,7 +10567,7 @@ X360_DISC = [(0.5297, 0.2757), (0.8662, 0.2757), (0.8662, 0.7243),
 
 def _build_one_composite(ffmpeg, slug, cover, out):
     return _warp_to_template(
-        ffmpeg, POSTER_DIR / "media" / (slug + ".png"),
+        ffmpeg, art_template("media", slug) or POSTER_DIR / "media" / (slug + ".png"),
         CART_QUADS[slug], cover, out)
 
 
@@ -10613,10 +10630,7 @@ def auto_art_pipeline():
         if any(0 < (it.get("year") or 0) < 2007 for it in
                (lib.get("movies") or []) + (lib.get("shows") or [])):
             for nm in ("vhs-tray", "vhs-lid"):
-                cdst = POSTER_DIR / "cases" / (nm + ".jpg")
-                if not cdst.is_file():
-                    _download_template(TEMPLATE_BASE + "cases/" + nm +
-                                       ".jpg", cdst)
+                get_art_template("cases", nm, ".jpg")
     except Exception:
         pass
     finally:
@@ -24154,8 +24168,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path.startswith("/cartshell/"):
             # Blank cartridge photo; the page lays the label over it.
             slug = unquote(path[len("/cartshell/"):]).split("/")[0]
-            cand = POSTER_DIR / "media" / (slug + ".png")
-            if slug in CART_QUADS and cand.is_file():
+            cand = art_template("media", slug)
+            if slug in CART_QUADS and cand:
                 self.send_bytes(cand.read_bytes(), "image/png")
             else:
                 self.send_json({"ok": False, "error": "no cart shell"}, 404)
