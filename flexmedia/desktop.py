@@ -23,7 +23,7 @@ from .core import (
     log, save_config,
 )
 from .library import annotate_library, auto_scan_watcher, do_scan, write_status
-from .music import SERVICE_SRC, dawn_release
+from .music import SERVICE_SRC, dawn_release, music_quit
 from .video import find_ffmpeg, load_probe_cache
 from .server import Handler, LocalServer
 from .phone import ensure_pin, lan_ip
@@ -356,6 +356,9 @@ def run_desktop_window(webview, url):
         # Older pywebview without the icon argument.
         webview.start(gui="edgechromium", private_mode=False,
                       storage_path=str(storage))
+    t = threading.Thread(target=music_quit, daemon=True)
+    t.start()
+    t.join(4)
     log("desktop window closed")
 
 

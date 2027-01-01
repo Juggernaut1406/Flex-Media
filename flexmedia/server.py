@@ -28,8 +28,8 @@ from .library import (
 from .games import ARCADE_DIR, _DISC_OWNER, _arcade_rom
 from .music import (
     FLEX_MUSIC, _dawn, _dawn_api, _dawn_find, boot_sounds, dawn_again,
-    dawn_dock, dawn_get, dawn_hide, dawn_release, dawn_send, dawn_settings,
-    dawn_state, desktop_app, model_dirs, music_art, music_engine, music_sheet,
+    dawn_dock, dawn_get, dawn_hide, dawn_send, dawn_settings, dawn_state,
+    desktop_app, model_dirs, music_art, music_engine, music_quit, music_sheet,
     open_desktop_app, open_service_view,
 )
 from .controllers import (
@@ -196,9 +196,9 @@ def toggle_window_fullscreen(want=None):
 
 def _leave():
     """End this copy. The music player goes first, but never holds us up."""
-    t = threading.Thread(target=dawn_release, daemon=True)
+    t = threading.Thread(target=music_quit, daemon=True)
     t.start()
-    t.join(1.5)
+    t.join(3)
     time.sleep(.3)
     os._exit(0)
 

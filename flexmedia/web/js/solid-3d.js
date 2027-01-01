@@ -539,7 +539,7 @@ const vSize=k=>{const m=Tri.id();m[0]=m[5]=m[10]=k;return m};
 function vPlay2(K,vhs){
   if(vhs&&K.vcr){const u=302;return {jvc:true,u,player:{parts:K.vcr.parts,M:vSize(u*VU)},F:185.6,led:[-210.5,24.4,193],slot:[-71,19.3],off:{parts:[]},on:{parts:[]}}}
   if(!vhs&&K.dvdp&&K.dvdtrim){const u=259,C="#7fc4ff",F=141.9,disp=f=>({parts:[vQuads(vLit(1480,100,f),[[[[-73,1.4,142.6],[73,1.4,142.6],[73,10.6,142.6],[-73,10.6,142.6]],[0,0,1]]])]});
-    return {sleek:true,u,player:{parts:K.dvdp.parts.filter(p=>p.node!=="lit"),M:vSize(u*VU)},extra:{parts:K.dvdtrim.parts},F,led:[-184,-7.6,146],seat:[-.85,-8.4,69.8],out:122,off:disp((x,w,h)=>vSeg(x,"--- ---",w*.36,h/2,72,"rgba(120,190,255,.30)")),read:disp((x,w,h)=>vSeg(x,"LOAD",w*.42,h/2,78,C)),on:disp((x,w,h)=>{vIcon(x,"play",w*.20,h/2,38,C);vSeg(x,"01",w*.27,h/2,80,C);vSeg(x,"0:00:01",w*.50,h/2,80,C)})}}
+    return {sleek:true,u,player:{parts:K.dvdp.parts.filter(p=>p.node!=="lit"),M:vSize(u*VU)},extra:{parts:K.dvdtrim.parts},F,led:[-184,-7.6,146],seat:[-.85,-8.4,69.8],out:137,off:disp((x,w,h)=>vSeg(x,"--- ---",w*.36,h/2,72,"rgba(120,190,255,.30)")),read:disp((x,w,h)=>vSeg(x,"LOAD",w*.42,h/2,78,C)),on:disp((x,w,h)=>{vIcon(x,"play",w*.20,h/2,38,C);vSeg(x,"01",w*.27,h/2,80,C);vSeg(x,"0:00:01",w*.50,h/2,80,C)})}}
   return null}
 // ---- tapes and discs on the shelf: solid cases that turn to you and open when pointed at
 const vidCards=(()=>{

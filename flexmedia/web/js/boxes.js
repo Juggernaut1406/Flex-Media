@@ -10,7 +10,7 @@ const EBOX={"Nintendo 64":{c:"n64",k:.634,art:1.192},"Super Nintendo":{c:"snes",
  "Nintendo Switch":{c:"switch",k:.205,at:[.24,.30],art:1.5},"Nintendo Switch 2":{c:"switch",k:.205,at:[.24,.30],art:1.5,tint:[.86,.06,.07,1]}};
 // movies and shows: the tape in its sleeve, in a plastic case, or in the video store's own case; discs in theirs
 const TAPE_UV={front:{r:[.3656,0,.7312,.6703],rt:[1,0]},back:{r:[0,0,.3656,.6703],rt:[1,0]},left:{r:[.7312,0,.8208,.6703],rt:[1,0]},right:{r:[.8208,0,.9104,.6703],rt:[1,0]}};
-const VBOX={vhs:{c:"vhs",tape:1,k:1.72,out:.80,art:1,uv:TAPE_UV},clam:{c:"clam",tape:1,k:1.50,at:[0,0],art:1,uv:TAPE_UV},dvd:{c:"dvd",disc:1,k:.444,at:[.012,0],art:1.49},bd:{c:"bd",disc:1,k:.444,at:[.012,0],art:1.577,tint:[.03,.14,.42,1]},cass:{c:"cass",alt:"own-cass",mc:1,k:1.40,at:[-.02,0],art:1.39,pad:[.60,.10,.30,.14]}};
+const VBOX={vhs:{c:"vhs",tape:1,k:1.72,out:.80,art:1,uv:TAPE_UV},clam:{c:"clam",tape:1,k:1.50,pad:[.62,.40,1.02,.42],at:[0,0],art:1,uv:TAPE_UV},dvd:{c:"dvd",disc:1,k:.444,at:[.012,0],art:1.49},bd:{c:"bd",disc:1,k:.444,at:[.012,0],art:1.577,tint:[.03,.14,.42,1]},cass:{c:"cass",alt:"own-cass",mc:1,k:1.40,at:[-.02,0],art:1.39,pad:[.60,.10,.30,.14]}};
 const ebFile=(E,h)=>h.has("case-"+E.c)?"case-"+E.c:E.alt&&h.has(E.alt)?E.alt:"";
 let rentals=localStorage.getItem("tf-rentals")==="1";
 function ebOf(item){if(!item)return null;if(item.kind==="music")return VBOX.cass;if(item.kind==="game")return EBOX[item.system];if(item.kind!=="movie"&&item.kind!=="show")return null;if(item.plain)return VBOX.clam;const f=mvFormat(item);return f==="vhs"?VBOX[!rentals&&tapeSleeve(item)?"vhs":"clam"]:VBOX[f]}
@@ -59,22 +59,22 @@ const eEase=x=>x<=0?0:x>=1?1:x*x*(3-2*x),eSpan=(t,a,b)=>eEase((t-a)/(b-a));
 function eboxPose(B,t){
   const {E,M}=B,[w,h,d]=M.size,f=M.fit,l0=f.lid[0],l1=f.lid[1],T=Tri,N={},turn=eSpan(t,0,.42),about=(x,y,z,...r)=>T.all(T.move(x,y,z),...r,T.move(-x,-y,-z));let P,stand;
   if(f.kind==="book"){const o=eSpan(t,.20,.95);N.lid=about(-w/2,0,E.mc?-d/2+.03:l1[2],T.turn("y",-o*(E.mc?2.35:2.02)));
-    const k=E.k,at=E.at||[0,0],up=eSpan(t,.72,1.45),small=k<.4&&!E.disc,big=small?1.9:E.mc?.86:E.disc||E.tape?1:1.02;
-    const x=at[0]*(1-up)+(E.disc?.05:.06)*up,y=at[1]*(1-up)+.02*up,z=-d*.06+up*(.42+d/2);
+    const k=E.k,at=E.at||[0,0],lift=eSpan(t,.78,1.34),up=eSpan(t,1.10,1.66),small=k<.4&&!E.disc,big=small?1.9:E.mc?.86:E.disc||E.tape?1:1.02;
+    const x=at[0]*(1-up)+(E.disc?.05:.06)*up,y=at[1]*(1-up)+.02*up,z=-d*.06+lift*(.42+d/2);
     P=T.all(T.move(x*w,y*h,z),T.turn("x",up*-.06),T.turn("y",up*.20),E.tape?T.turn("z",-Math.PI/2):E.mc?T.turn("z",-(1-up)*Math.PI/2):E.roll?T.turn("z",(1-up)*Math.PI/2):T.id(),E.disc?T.turn("z",up*.5):T.id(),E.disc?T.turn("x",Math.PI/2):T.id(),T.size(k*(1+(big-1)*up)));
     stand=T.all(T.turn("y",turn*.16),T.turn("x",turn*.03));
   }else{const top=f.kind==="top",o=eSpan(t,.16,.62),ear=eSpan(t,.34,.72),go=eSpan(t,.58,1.42),k=E.k,ch=k*(B.ch||1);
     if(top){N.lid=about(0,l0[1],-d/2,T.turn("x",-o*2.0));N.tongue=T.mul(N.lid,about(0,l1[1],d/2,T.turn("x",o*.5)));N.earr=about(-w/2,h/2,0,T.turn("z",ear*2.0));N.earl=about(w/2,h/2,0,T.turn("z",-ear*2.0));
-      const rest=E.tape?-.02:-h/2+ch/2+.012+(E.c==="nes"?.03:h*.12),out=E.out?rest+E.out:h/2+ch*(E.c==="nes"?.06:.24);N.tray=T.move(0,go*h*.16,0);P=T.all(T.move(0,rest+(out-rest)*go,0),E.tape?T.turn("z",-Math.PI/2):T.id(),T.size(k));
-      stand=T.all(T.turn("y",-turn*.30),T.turn("x",turn*.10))}
+      const rest=E.tape?-.02:-h/2+ch/2+.012+(E.c==="nes"?.03:h*.12),out=E.out?rest-E.out:h/2+ch*(E.c==="nes"?.06:.24);N.tray=T.move(0,go*h*.16,0);P=T.all(T.move(0,rest+(out-rest)*go,0),E.tape?T.turn("z",-Math.PI/2):T.id(),T.size(k));
+      stand=T.all(T.move(0,E.tape?go*E.out*1.06:0,0),T.turn("x",turn*(E.tape?-.22:.10)),T.turn("y",-turn*(E.tape?.40:.30)))} // a cardboard sleeve is open at the bottom: it slides up off its tape
     else{N.lid=about(l0[0],0,-d/2,T.turn("y",-o*2.75));N.tongue=N.lid;
       const rest=w/2-k/2-.02,out=w/2+k*.34;P=T.all(T.move(rest+(out-rest)*go,0,0),T.size(k));stand=T.all(T.turn("y",turn*.26),T.turn("x",turn*.07))}}
-  const n=B.media?B.media.length:0,fan=f.kind==="book"?eSpan(t,.95,1.5):0;
+  const n=B.media?B.media.length:0,fan=f.kind==="book"?eSpan(t,1.10,1.66):0;
   stand=T.mul(stand,T.size(1+.03*turn));
   return {things:[{parts:B.box,M:stand,nodes:N},...(B.media||[]).map((m,i)=>({parts:m,M:T.mul(stand,n>1?T.mul(T.move((i-(n-1)/2)*.30*fan,(i%2?-.05:.05)*fan,-.02*i-.05*i*fan),P):P)}))]};
 }
 const boxCards=(()=>{
-  const SEL=".poster.e3box",L=.62,R=1.02,U=.86,D=.20,END=1.5,cache=new Map();
+  const SEL=".poster.e3box",L=.62,R=1.02,U=.86,D=.20,END=1.66,cache=new Map();
   const free=B=>{if(!B)return;for(const m of B.media||[])nFree(m);nFree(B.box)};
   const keep=(id,B)=>{cache.delete(id);cache.set(id,B);while(cache.size>6){const [k,b]=cache.entries().next().value;if(b.busy){cache.delete(k);cache.set(k,b);break}cache.delete(k);free(b)}};
   const draw=(c,B,t)=>{const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const pw=Math.round(w*dpr),ph=Math.round(h*dpr);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph}

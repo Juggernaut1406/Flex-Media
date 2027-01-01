@@ -377,7 +377,10 @@ def music_engine(launch=False):
             u.GetWindowRect(h, ctypes.byref(r))
             _dawn.update(hwnd=h, style=u.GetWindowLongPtrW(h, -16),
                          rect=(r.left, r.top, r.right - r.left,
-                               r.bottom - r.top))
+                               r.bottom - r.top), ours=True)
+            pid = wt.DWORD()
+            u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            _tie_to_us(pid.value)
         if u.IsWindowVisible(h) and not _dawn["shown"]:
             u.ShowWindow(h, 0)
     return {"state": "ready", "now": dawn_state()}
@@ -433,6 +436,58 @@ def dawn_release():
         _dawn.update(hwnd=0, shown=False)
     except Exception as exc:
         log("dawn fm: could not undock (%r)" % exc)
+
+
+_job = [None]
+
+
+def _tie_to_us(pid):
+    """Windows ends this player when Flex Media ends, however that happens."""
+    import ctypes
+    from ctypes import wintypes as wt
+    k = ctypes.WinDLL("kernel32")
+    k.CreateJobObjectW.restype = k.OpenProcess.restype = wt.HANDLE
+    k.CreateJobObjectW.argtypes = [ctypes.c_void_p, wt.LPCWSTR]
+    k.SetInformationJobObject.argtypes = [wt.HANDLE, ctypes.c_int,
+                                          ctypes.c_void_p, wt.DWORD]
+    k.AssignProcessToJobObject.argtypes = [wt.HANDLE, wt.HANDLE]
+    k.CloseHandle.argtypes = [wt.HANDLE]
+    if _job[0] is None:
+        job = k.CreateJobObjectW(None, None)
+        size = 144 if ctypes.sizeof(ctypes.c_void_p) == 8 else 112
+        limits = ctypes.create_string_buffer(size)
+        limits[16:20] = (0x2000).to_bytes(4, "little")    # end with the last handle
+        if not job or not k.SetInformationJobObject(job, 9, limits, size):
+            return
+        _job[0] = job
+    p = k.OpenProcess(0x0101, False, pid)
+    if p:
+        k.AssignProcessToJobObject(_job[0], p)
+        k.CloseHandle(p)
+
+
+def music_quit():
+    """Flex Media is closing: its player closes too, and the music with it. It
+    is asked first, so it can save; then it is ended if it is still there."""
+    dawn_release()
+    if not FLEX_MUSIC.is_file():
+        return
+    try:
+        mine = str(FLEX_MUSIC).lower()
+        u, ctypes, wt = _dawn_api()
+        for asked in range(8):
+            left = [pid for pid, path, _ in _dawn_procs() if path == mine]
+            if not left:
+                return
+            if not asked:
+                h = _dawn_find()
+                if h:
+                    u.PostMessageW(h, 0x10, 0, 0)
+            time.sleep(.15)
+        for pid in left:
+            _dawn_end(pid)
+    except Exception as exc:
+        log("music player: could not close it (%r)" % exc)
 
 
 def dawn_settings():
