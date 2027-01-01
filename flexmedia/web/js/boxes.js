@@ -6,7 +6,7 @@ const EBOX={"Nintendo 64":{c:"n64",k:.634,art:1.192},"Super Nintendo":{c:"snes",
  "PlayStation":{c:"jewel",disc:1,k:.4225,at:[.036,0],art:1.143},"Sega Dreamcast":{c:"jewel",disc:1,k:.4225,at:[.036,0],art:1.143},"NEC TurboGrafx-CD":{c:"jewel",disc:1,k:.4225,at:[.036,0],art:1.143},"NEC PC-FX":{c:"jewel",disc:1,k:.4225,at:[.036,0],art:1.143},
  "Sega Saturn":{c:"segacd",disc:1,k:.4225,at:[.036,-.02],art:.918},"Sega CD":{c:"segacd",disc:1,k:.4225,at:[.036,-.02],art:.918},
  "PlayStation 2":{c:"dvd",disc:1,k:.444,at:[.012,0],art:1.49},"Nintendo GameCube":{c:"dvd",disc:1,k:.296,at:[.012,0],art:1.49},"Xbox":{c:"dvdgreen",tint:[.07,.42,.07,1],disc:1,k:.444,at:[.012,0],art:1.49},"Xbox 360":{c:"dvdgreen",tint:[.07,.42,.07,1],disc:1,k:.444,at:[.012,0],art:1.49},"Wii":{c:"dvdwhite",disc:1,k:.444,at:[.012,0],art:1.49},
- "PlayStation Portable":{c:"psp",k:.60,at:[.03,-.20],art:1.244},"Nintendo DS":{c:"ds",k:.245,at:[.27,-.02],art:2.38},"Nintendo 3DS":{c:"n3ds",k:.245,at:[.27,-.02],art:2.36},
+ "PlayStation Portable":{c:"psp",k:.60,at:[0,.008],mid:1,art:1.244},"Nintendo DS":{c:"ds",k:.245,at:[.27,-.02],art:2.38},"Nintendo 3DS":{c:"n3ds",k:.245,at:[.27,-.02],art:2.36},
  "Nintendo Switch":{c:"switch",k:.205,at:[.24,.30],art:1.5},"Nintendo Switch 2":{c:"switch",k:.205,at:[.24,.30],art:1.5,tint:[.86,.06,.07,1]}};
 // movies and shows: the tape in its sleeve, in a plastic case, or in the video store's own case; discs in theirs
 const TAPE_UV={front:{r:[.3656,0,.7312,.6703],rt:[1,0]},back:{r:[0,0,.3656,.6703],rt:[1,0]},left:{r:[.7312,0,.8208,.6703],rt:[1,0]},right:{r:[.8208,0,.9104,.6703],rt:[1,0]}};
@@ -60,7 +60,7 @@ function eboxPose(B,t){
   const {E,M}=B,[w,h,d]=M.size,f=M.fit,l0=f.lid[0],l1=f.lid[1],T=Tri,N={},turn=eSpan(t,0,.42),about=(x,y,z,...r)=>T.all(T.move(x,y,z),...r,T.move(-x,-y,-z));let P,stand;
   if(f.kind==="book"){const o=eSpan(t,.20,.95);N.lid=about(-w/2,0,E.mc?-d/2+.03:l1[2],T.turn("y",-o*(E.mc?2.35:2.02)));
     const k=E.k,at=E.at||[0,0],lift=eSpan(t,.78,1.34),up=eSpan(t,1.10,1.66),small=k<.4&&!E.disc,big=small?1.9:E.mc?.86:E.disc||E.tape?1:1.02;
-    const x=at[0]*(1-up)+(E.disc?.05:.06)*up,y=at[1]*(1-up)+.02*up,z=-d*.06+lift*(.42+d/2);
+    const x=E.mid?at[0]-.066*up:at[0]*(1-up)+(E.disc?.05:.06)*up,y=E.mid?at[1]+.068*up:at[1]*(1-up)+.02*up,z=-d*.06+lift*(.42+d/2);
     P=T.all(T.move(x*w,y*h,z),T.turn("x",up*-.06),T.turn("y",up*.20),E.tape?T.turn("z",-Math.PI/2):E.mc?T.turn("z",-(1-up)*Math.PI/2):E.roll?T.turn("z",(1-up)*Math.PI/2):T.id(),E.disc?T.turn("z",up*.5):T.id(),E.disc?T.turn("x",Math.PI/2):T.id(),T.size(k*(1+(big-1)*up)));
     stand=T.all(T.turn("y",turn*.16),T.turn("x",turn*.03));
   }else{const top=f.kind==="top",o=eSpan(t,.16,.62),ear=eSpan(t,.34,.72),go=eSpan(t,.58,1.42),k=E.k,ch=k*(B.ch||1);

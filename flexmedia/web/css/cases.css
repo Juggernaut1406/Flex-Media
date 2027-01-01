@@ -463,7 +463,8 @@
 .card:hover .jc.multi .jd:hover{transform:translate3d(var(--x),calc(var(--y) - 7cqw),calc(var(--t)*1.2)) scale(calc(var(--k)*1.08))}
 /* a single disc pops off its hub, tilts, and stays over its tray */
 .card:hover .jc:not(.multi) .jd,.row .card:hover .jc:not(.multi) .jd{transform:translate3d(3cqw,-8cqw,16cqw) rotateX(-9deg) rotateY(-17deg) rotateZ(-14deg)!important;transition:transform .55s cubic-bezier(.3,1.35,.45,1);transition-delay:.42s;filter:drop-shadow(-3cqw 8cqw 5cqw rgba(0,0,0,.55))}
-.card:hover .jc.k-psp:not(.multi) .jd,.card:hover .jc.k-vita:not(.multi) .jd{transform:translate3d(2cqw,-12cqw,20cqw) rotateY(-15deg) rotateZ(-8deg)!important}
+.card:hover .jc.k-vita:not(.multi) .jd{transform:translate3d(2cqw,-12cqw,20cqw) rotateY(-15deg) rotateZ(-8deg)!important}
+.card:hover .jc.k-psp:not(.multi) .jd{transform:translate3d(0,-3cqw,20cqw) rotateY(-9deg)!important}
 .mvx .mx-disc{transform:translateZ(calc(var(--t)*-.6))}
 .card:hover .mvx .mx-disc,.detail-poster:hover .mvx .mx-disc{transform:translate3d(3cqw,-8cqw,16cqw) rotateX(-9deg) rotateY(-17deg) rotateZ(-14deg);transition:transform .55s cubic-bezier(.3,1.35,.45,1);transition-delay:.42s;filter:drop-shadow(-3cqw 8cqw 5cqw rgba(0,0,0,.55))}
 .mvx .cs-case>.mx-base{z-index:auto}

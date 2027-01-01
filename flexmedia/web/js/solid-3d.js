@@ -127,7 +127,7 @@ async function emuCart(slug,item){
   // the label as wide and as tall as it really is, also where it folds over the top edge
   const L=M.parts.filter(p=>p.node==="label"),lo=[0,1,2].map(i=>Math.min(...L.map(p=>p.lo[i]))),hi=[0,1,2].map(i=>Math.max(...L.map(p=>p.hi[i]))),w=hi[0]-lo[0],h=hi[1]-lo[1]+(hi[2]-lo[2])*(n==="kart-umd"?0:1),res=1100/Math.max(w,h);
   const fix=(TRI_CARTS[slug]||[])[6],ok=got&&(fix||Math.abs(Math.log(got.width/got.height/(w/h)))<.5);
-  const T=vCan(Math.round(w*res),Math.round(h*res),(x,W,H)=>{x.fillStyle="#131315";x.fillRect(0,0,W,H);if(art){if(ok&&fix)x.drawImage(art,0,fix[1]*W,W,H*fix[0]);else if(ok)x.drawImage(art,0,0,W,H);else vFit(x,art,0,0,W,H)}const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,"rgba(255,255,255,.08)");g.addColorStop(.45,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,W,H)});
+  const T=vCan(Math.round(w*res),Math.round(h*res),(x,W,H)=>{x.fillStyle="#131315";x.fillRect(0,0,W,H);if(n==="kart-umd"){x.translate(W,0);x.scale(-1,1)}if(art){if(ok&&fix)x.drawImage(art,0,fix[1]*W,W,H*fix[0]);else if(ok)x.drawImage(art,0,0,W,H);else vFit(x,art,0,0,W,H)}const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,"rgba(255,255,255,.08)");g.addColorStop(.45,"rgba(255,255,255,0)");x.fillStyle=g;x.fillRect(0,0,W,H)});
   const lm=triMat({T:[T,null,null,null],s:slug==="n3ds"?.5:.42}),s2=item.system==="Nintendo Switch 2";let first=true;
   const paint=p=>{const m=p.mat;if(p.node==="label")return lm;
     if(n==="kart-gbcclear"&&p.node==="shell"){const c=tn?[tn[1]/255,tn[2]/255,tn[3]/255]:[.80,.83,.90];return {...m,c:[c[0]*.8,c[1]*.8,c[2]*.8,.34],a:2,s:.86}}
@@ -136,6 +136,10 @@ async function emuCart(slug,item){
     if(p.node!=="shell"||!shell||gold&&/gold$/.test(n))return calm;
     return {...calm,c:emuHex(shell,m.q?1.25:slug==="gba"?1.5:1.3).map((v,i)=>i<3?v:1),s:gold?.6:calm.s,m:gold?.4:0}};
   const parts=M.parts.map(p=>({...p,keep:true,own:false,lab:p.node==="label"&&first?(first=false,true):false,mat:paint(p)}));
+  if(n==="kart-umd"){ // the white window in the middle, as it is printed on every UMD
+    for(const p of parts)if(/Corrogate/.test(p.mat.n)&&p.hi[0]-p.lo[0]<.5)p.mat={...p.mat,T:[null,null,null,null],c:[.95,.95,.96,1],m:0,s:.35};
+    const t=vCan(512,512,x=>{x.fillStyle="#f6f6f8";x.beginPath();x.arc(256,256,252,0,7);x.fill();x.textAlign="center";x.fillStyle="#3f6fb5";x.font="300 168px 'Segoe UI Light','Segoe UI',Arial";x.fillText("UMD",256,272);x.fillStyle="#6d6f76";x.font="400 36px 'Segoe UI',Arial";x.fillText("UNIVERSAL MEDIA DISC",256,328,400)}),r=.2165/VS,X=-.0015/VS,Y=-.0035/VS,z=.0264/VS;
+    parts.push(vQuads(triMat({T:[t,null,null,null],s:.35,a:1,cut:.5}),[[[[X-r,Y-r,z],[X+r,Y-r,z],[X+r,Y+r,z],[X-r,Y+r,z]],[0,0,1]]],"body"))}
   return {parts:[...parts.filter(p=>p.mat.a<2),...parts.filter(p=>p.mat.a>=2)],h:M.size[1]/M.size[0],emu:n};
 }
 const EMU_DISC={"PlayStation":"kart-cdps1","PlayStation 2":"kart-cdps2","Nintendo GameCube":"kart-cdgc"};
