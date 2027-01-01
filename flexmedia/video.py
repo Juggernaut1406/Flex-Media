@@ -81,7 +81,7 @@ def probe_one(path, ffprobe):
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         out = subprocess.run(
             [ffprobe, "-v", "error", "-show_entries",
-             "format=duration:stream=index,codec_type,codec_name"
+             "format=duration:stream=index,codec_type,codec_name,pix_fmt"
              ":stream_tags=language,title:stream_disposition=default,forced",
              "-of", "json", str(path)],
             timeout=30, creationflags=flags,
@@ -89,6 +89,7 @@ def probe_one(path, ffprobe):
         data = json.loads(out.stdout or b"{}")
         duration = float((data.get("format") or {}).get("duration") or 0)
         vcodec = acodec = None
+        pix_fmt = ""
         audio, subtitles = [], []
         for stream in data.get("streams") or []:
             tags = stream.get("tags") or {}
@@ -104,6 +105,7 @@ def probe_one(path, ffprobe):
                      "forced": bool(disp.get("forced"))}
             if stream.get("codec_type") == "video" and not vcodec:
                 vcodec = stream.get("codec_name")
+                pix_fmt = stream.get("pix_fmt") or ""
             elif stream.get("codec_type") == "audio":
                 if not acodec:
                     acodec = stream.get("codec_name")
@@ -113,6 +115,7 @@ def probe_one(path, ffprobe):
                     "subrip", "ass", "ssa", "mov_text", "webvtt", "text")
                 subtitles.append(track)
         entry = {"duration": duration, "vcodec": vcodec, "acodec": acodec,
+                 "pix_fmt": pix_fmt,
                  "audio": audio, "subtitles": subtitles,
                  "size": st.st_size, "mtime": int(st.st_mtime)}
     except Exception as exc:
@@ -225,6 +228,53 @@ def media_info_detailed(path):
             save_probe_cache()
             info = media_info(path)
     return info
+
+# what the window plays by itself, without converting
+DIRECT_FILES = {".mp4": "video/mp4", ".m4v": "video/mp4",
+                ".webm": "video/webm", ".mkv": "video/x-matroska"}
+DIRECT_VIDEO = ("h264", "vp8", "vp9")
+DIRECT_AUDIO = ("aac", "mp3", "opus", "vorbis", "flac")
+
+
+def plays_directly(path, audio_index=None, far=False):
+    """Can the window play this file just as it is? Then the picture and the
+    sound come from one file with its own clock and can't drift apart, and
+    the PC has nothing to convert. Everything else goes to stream_command.
+    audio_index: the track that is wanted; the window only ever plays the
+    first one. far: a phone or FireStick, which knows fewer kinds of files."""
+    ext = Path(path).suffix.lower()
+    if ext not in DIRECT_FILES or far and ext == ".mkv":
+        return False
+    info = media_info_detailed(path)
+    if "pix_fmt" not in info:       # noted before this was asked: look again
+        ffprobe = ffprobe_path()
+        if not ffprobe:
+            return False
+        with _probe_lock:
+            core._probe.pop(str(path).lower(), None)
+        probe_one(path, ffprobe)
+        save_probe_cache()
+        info = media_info(path)
+    if info.get("vcodec") not in DIRECT_VIDEO \
+            or info.get("pix_fmt") not in ("yuv420p", "yuvj420p"):
+        return False
+    audio = info.get("audio") or []
+    if audio:
+        first = audio[0]
+        if first.get("codec") not in DIRECT_AUDIO:
+            return False
+        if audio_index is not None and first.get("index") != int(audio_index):
+            return False
+        if any(a.get("default") for a in audio) and not first.get("default"):
+            return False
+    if far:
+        try:
+            rate = os.path.getsize(path) * 8 / (info.get("duration") or 1)
+        except OSError:
+            return False
+        return rate < 20000000
+    return True
+
 
 def detect_nvenc():
     global _nvenc

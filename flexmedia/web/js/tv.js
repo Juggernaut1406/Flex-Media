@@ -1,7 +1,7 @@
 // ---------------------------------------------------------- TV mode
 let tvGuide=null,tvIdx=0,tvLastIdx=null,pendingChannel=null,tvProgram=null,
     tvNext=null,tvStartedOver=false,tvRetried=false,tvTimers=[];
-let tvBase=0,tvAudio=-1,tvSub=-1,tvRate=1,tvInfo=null,tvBarTimer=null;
+let tvDirect=false,tvBase=0,tvAudio=-1,tvSub=-1,tvRate=1,tvInfo=null,tvBarTimer=null;
 function tvNow(){const v=$("tvVideo");return tvBase+(v&&isFinite(v.currentTime)?v.currentTime:0)}
 function tvStreamURL(path,t,transcode){
   let u="/stream?path="+encodeURIComponent(path)+"&t="+(t||0);
@@ -15,6 +15,9 @@ function showTVBar(){
   clearTimeout(tvBarTimer);
   tvBarTimer=setTimeout(()=>{if(!document.querySelector(".pmenu.open"))bar.classList.remove("show")},3200);
 }
+// starts what is on at t seconds; then: what to do once it has its file
+function tvLoad(t,then){const v=$("tvVideo"),path=tvProgram.path;
+  startVideo(v,{path,t,audio:tvAudio,url:()=>tvStreamURL(path,t,false),set:(b,d)=>{tvBase=b;tvDirect=d}},then||(()=>{v.playbackRate=tvRate;applyTVSubtitles();v.play().catch(()=>{})}))}
 function tvSeekTo(t){
   if(!tvProgram||tvProgram.kind==="break")return;
   const d=tvProgram.duration||0;
@@ -24,9 +27,9 @@ function tvSeekTo(t){
   let buffered=false;
   try{for(let i=0;i<v.buffered.length;i++){
     if(rel>=v.buffered.start(i)-0.5&&rel<=v.buffered.end(i)-1){buffered=true;break}}}catch(e){}
-  if(buffered&&rel>=0)v.currentTime=rel;
-  else{tvBase=t;v.src=tvStreamURL(tvProgram.path,t,false);
-    v.playbackRate=tvRate;applyTVSubtitles();v.play().catch(()=>{})}
+  if(tvDirect&&v._direct===tvProgram.path)v.currentTime=t;
+  else if(buffered&&rel>=0)v.currentTime=rel;
+  else tvLoad(t);
   updateTVBar();showTVBar();
 }
 function applyTVSubtitles(){
@@ -69,9 +72,7 @@ function buildTVMenus(){
     if(b.dataset.val==="copy"){const o=info.other_copy;langKeep({language:o.languages[0]});tvAudio=-1;tvProgram=Object.assign({},tvProgram,{path:o.path});toast("Now in "+langName(o.languages[0]))}
     else{tvAudio=+b.dataset.val;const x=(info.audio||[]).find(a=>a.index===tvAudio);langKeep(x);toast(x&&langName(x.language)?"Now in "+langName(x.language):"Audio track changed")}
     closeMenus();buildTVMenus();if(tvAudio<0)setTimeout(loadTVInfo,0);
-    const t=tvNow();tvBase=t;const v=$("tvVideo");
-    v.src=tvStreamURL(tvProgram.path,t,false);v.playbackRate=tvRate;
-    applyTVSubtitles();v.play().catch(()=>{})});
+    tvLoad(tvNow())});
   document.querySelectorAll("#tvSubMenu button").forEach(b=>b.onclick=()=>{
     if(b.dataset.val==="none")return;
     closeMenus();
@@ -182,7 +183,7 @@ function stopTV(){
   if($("tvAmb"))$("tvAmb").remove();
   clearTVTimers();
   const v=$("tvVideo");
-  if(v){v.pause();v.removeAttribute("src");v.load()}
+  if(v)stopVideo(v);
 }
 function tvShell(){
   $("view-tv").innerHTML=`
@@ -289,6 +290,7 @@ function tvShell(){
   v.addEventListener("ended",async()=>{if(view!=="tv")return;await fetchGuide();if(view==="tv")tune(tvIdx,true)});
   v.addEventListener("error",()=>{
     if(view!=="tv"||!tvProgram||!v.getAttribute("src"))return;
+    if(notDirect(v)){tvLoad(tvNow());return}
     if(!tvRetried){
       tvRetried=true;
       const t=tvNow();
@@ -427,7 +429,7 @@ function startProgram(prog,offset,startedOver){
   tvBreak(prog.kind==="break"?prog:null);tvAbout();
   if(prog.kind==="break"){
     tvStartedOver=false;tvBase=0;tvInfo=null;$("tvFallback").classList.remove("show");
-    const v=$("tvVideo");v.pause();v.removeAttribute("src");v.load();
+    const v=$("tvVideo");stopVideo(v);
     clearSubtitleTracks(v,"tvSubs");updateTVHeader();return}
   tvStartedOver=startedOver;tvRetried=false;
   tvBase=Math.max(0,offset||0);tvAudio=-1;tvSub=-1;tvRate=1;
@@ -437,14 +439,14 @@ function startProgram(prog,offset,startedOver){
   if(/^https:/.test(prog.path))tvBreak.wait=setTimeout(()=>{
     const b=$("tvBreak");if(!b||tvBreakTimer&&b.classList.contains("show")||!v.paused&&v.currentTime>.1&&v.readyState>2)return;
     b.innerHTML=`<small>Tuning in</small><b>${esc(prog.title)}</b><span>Internet Archive videos can take a few seconds to start</span>`;b.classList.add("show","tuning")},1300);
-  v.src=tvStreamURL(prog.path,tvBase,false);
-  v.playbackRate=1;
-  applyTVSubtitles();loadTVInfo();
+  loadTVInfo();
+  startVideo(v,{path:prog.path,t:tvBase,audio:-1,url:()=>tvStreamURL(prog.path,Math.max(0,offset||0),false),set:(b,d)=>{tvBase=b;tvDirect=d}},()=>{
+  v.playbackRate=1;applyTVSubtitles();
   if(localStorage.getItem("tf-tv-muted")==="1"&&!tvSoundSet){v.muted=true;setIcon("tvMute2","mute")}
   const p=v.play();
   if(p)p.catch(e=>{if(!e||e.name!=="NotAllowedError")return;
     v.muted=true;setIcon("tvMute2","mute");
-    v.play().catch(()=>{});toast("TV is muted. Press M or the speaker button for sound")});
+    v.play().catch(()=>{});toast("TV is muted. Press M or the speaker button for sound")})});
   updateTVHeader();showBanner((+localStorage.getItem("tf-tv-banner")||5)*1000);
 }
 function updateTVHeader(){

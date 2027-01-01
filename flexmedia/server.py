@@ -51,10 +51,11 @@ from .comics import (
     free_comic_files, free_comic_get, free_comics,
 )
 from .video import (
-    HI_RE, SUBTITLE_EXTS, gen_job_status, generated_subtitle_ready,
-    load_progress, media_info, media_info_detailed, save_progress_entry,
-    sidecar_subtitles, start_generate_subtitles, stream_command,
-    subtitle_sidecar_vtt, subtitle_vtt,
+    DIRECT_FILES, HI_RE, SUBTITLE_EXTS, gen_job_status,
+    generated_subtitle_ready, load_progress, media_info, media_info_detailed,
+    plays_directly, save_progress_entry, sidecar_subtitles,
+    start_generate_subtitles, stream_command, subtitle_sidecar_vtt,
+    subtitle_vtt,
 )
 from .posters import (
     META_DIR, fetch_real_posters, generate_poster, poster_cache_path,
@@ -514,6 +515,25 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(target.read_bytes(), mime)
             else:
                 self.send_json({"ok": False, "error": "not readable"}, 400)
+        elif path == "/api/play-way":
+            # as it is, or converted? Asked before a video starts.
+            q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+            target = allowed_path(q.get("path"))
+            way = False
+            if target and target.is_file():
+                try:
+                    want = int(q.get("audio") or -1)
+                except ValueError:
+                    want = -1
+                if want < 0 and q.get("lang"):
+                    found = pick_audio(media_info_detailed(target), q["lang"],
+                                       q.get("ltitle") or "")
+                    want = -1 if found is None else found
+                way = plays_directly(target, want if want >= 0 else None,
+                                     far=not self.is_loopback())
+            self.send_json({"ok": True, "direct": way})
+        elif path == "/videofile":
+            self.serve_file((parse_qs(parsed.query).get("path") or [None])[0])
         elif path == "/api/ping":
             self.send_json({"ok": True, "app": APP_NAME, "desktop": True,
                             "version": VERSION, "pid": os.getpid()})
@@ -1098,6 +1118,60 @@ class Handler(BaseHTTPRequestHandler):
             self.send_bytes(cached.read_bytes(), "image/jpeg")
         else:
             self.send_json({"ok": False, "error": "no poster"}, 404)
+
+    def serve_file(self, raw):
+        """A video just as it is. The player asks for the piece it needs."""
+        target = allowed_path(raw)
+        kind = DIRECT_FILES.get(target.suffix.lower()) if target else None
+        if not kind or not target.is_file():
+            self.send_json({"ok": False, "error": "file not in library"}, 400)
+            return
+        try:
+            src = open(target, "rb")
+        except OSError:
+            self.send_json({"ok": False, "error": "can't be read"}, 404)
+            return
+        with src:
+            size = os.fstat(src.fileno()).st_size
+            first, last, code = 0, size - 1, 200
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)",
+                             (self.headers.get("Range") or "").strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    first = int(m.group(1))
+                    if m.group(2):
+                        last = min(last, int(m.group(2)))
+                else:
+                    first = max(0, size - int(m.group(2)))
+                code = 206
+                if first > last:
+                    self.send_response(416)
+                    self.send_header("Content-Range", "bytes */%d" % size)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(last - first + 1))
+            if code == 206:
+                self.send_header("Content-Range",
+                                 "bytes %d-%d/%d" % (first, last, size))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            left = last - first + 1
+            try:
+                src.seek(first)
+                while left > 0:
+                    chunk = src.read(min(262144, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+            except OSError:
+                pass        # the player moved on to another piece
+            if left:
+                self.close_connection = True
 
     def serve_stream(self, query):
         raw = (query.get("path") or [None])[0]

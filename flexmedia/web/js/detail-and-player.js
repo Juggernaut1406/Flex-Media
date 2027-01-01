@@ -10,6 +10,28 @@ function streamURL(path,t,transcode){
   if(P.soft)u+="&soft=1";
   return u;
 }
+// ---- a file the window can play by itself goes to it untouched: nothing to convert, and the sound
+// can't drift from the picture. All others, and any that turn out not to play, are converted.
+const playWays=new Map(),noDirect=new Set();
+const directURL=path=>"/videofile?path="+encodeURIComponent(path);
+// o: path, t, audio, plain (true: don't try it untouched), url (the converted one), set(base,direct)
+function startVideo(v,o,then){
+  const key=o.path+"|"+o.audio+"|"+langAsk(),me=v._turn=(v._turn||0)+1;clearTimeout(v._watch);
+  const go=direct=>{
+    o.set(direct?0:o.t,direct);v._direct=direct?o.path:"";v.src=direct?directURL(o.path):o.url();
+    if(direct){if(o.t>0)v.currentTime=o.t;
+      // no picture after a while: convert it after all
+      v._watch=setTimeout(()=>{if(v._turn===me&&v._direct&&v.readyState<2&&!v.error)v.dispatchEvent(new Event("error"))},9000)}
+    then(v)};
+  if(o.plain||noDirect.has(o.path)||!/\.(mp4|m4v|mkv|webm)$/i.test(o.path)||/^https?:/.test(o.path))return go(false);
+  if(playWays.has(key))return go(playWays.get(key));
+  v.pause();
+  fetch("/api/play-way?path="+encodeURIComponent(o.path)+(o.audio>=0?"&audio="+o.audio:langAsk())).then(r=>r.json()).catch(()=>({})).then(j=>{
+    if("direct" in j)playWays.set(key,!!j.direct);if(v._turn===me)go(!!j.direct)});
+}
+function stopVideo(v){v._turn=(v._turn||0)+1;v._direct="";clearTimeout(v._watch);v.pause();v.removeAttribute("src");v.load()}
+// true: it was playing untouched and did not work, so this file is converted from now on
+const notDirect=v=>{if(!v._direct)return false;noDirect.add(v._direct);v._direct="";return true};
 function fmtClock(sec){
   sec=Math.max(0,Math.floor(sec||0));
   const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;
@@ -68,12 +90,12 @@ function loadStream(t){
     }
     updatePlayerUI();return;
   }
-  P.base=Math.max(0,t||0);
-  v.src=streamURL(playerPath,P.base,false);
-  v.playbackRate=P.rate||1;
-  applySubtitleTrack();
-  v.play().catch(()=>{v.muted=true;updateVolumeUI();v.play().catch(()=>{})});
-  updatePlayerUI();
+  t=Math.max(0,t||0);
+  startVideo(v,{path:playerPath,t,audio:P.audio,plain:P.soft,url:()=>streamURL(playerPath,t,false),set:(b,d)=>{P.base=b;P.direct=d}},()=>{
+    v.playbackRate=P.rate||1;
+    applySubtitleTrack();
+    v.play().catch(e=>{if(e&&e.name==="AbortError")return;v.muted=true;updateVolumeUI();v.play().catch(()=>{})});
+    updatePlayerUI()});
 }
 function seekTo(t){
   if(!playerPath)return;
@@ -82,6 +104,7 @@ function seekTo(t){
     flashPlayer(fmtClock(t));updatePlayerUI();return}
   t=Math.max(0,Math.min(t,P.duration?P.duration-1:t));
   const v=$("playerVideo"),rel=t-P.base;
+  if(P.direct&&v._direct===playerPath){v.currentTime=t;flashPlayer(fmtClock(t));updatePlayerUI();return}
   let buffered=false;
   try{for(let i=0;i<v.buffered.length;i++){
     if(rel>=v.buffered.start(i)-0.5&&rel<=v.buffered.end(i)-1){buffered=true;break}}}catch(e){}
@@ -380,7 +403,7 @@ async function playInWindow(path,title,t,entry){
 }
 function closePlayer(){
   savePlayerProgress(true);hideUpNext();closeMenus();playerRemote=null;
-  const v=$("playerVideo");clearSubtitleTracks(v,"playerSubs");v.pause();v.removeAttribute("src");v.load();
+  const v=$("playerVideo");clearSubtitleTracks(v,"playerSubs");stopVideo(v);
   leaveFull();
   $("playerOverlay").classList.remove("open","hide-ui");
   playerPath=null;
@@ -478,6 +501,7 @@ $("playerVideo").addEventListener("ended",()=>{
 $("playerVideo").addEventListener("error",()=>{
   if(!$("playerOverlay").classList.contains("open")||!playerPath)return;
   if(playerRemote){toast("That stream could not be played \u2014 try another file from the list");return}
+  if(notDirect($("playerVideo"))){loadStream(playerNow());return}
   if(P.retried===0){P.retried=1;P.soft=true;loadStream(playerNow());return}
   if(P.retried===1){P.retried=2;
     const v=$("playerVideo");P.base=playerNow();
