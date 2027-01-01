@@ -43,11 +43,12 @@ function renderNav(){
     const row=`<button data-view="${k}" data-name="${label}" class="${view===k?"active":""}">${ICONS[k]}${label}`+
       (counts[k]?`<span class="count">${counts[k].toLocaleString()}</span>`:"")+`</button>`;
     if(k==="home")top+=row;else html+=row;
+    if(k==="shows"&&vsFile(eboxHave)&&(LIB.movies.length||LIB.shows.length))html+=`<button data-view="vstore" data-name="Video Store">${ICONS.vstore}Video Store</button>`;
   });
   const nv=$("nav");
   if(!$("navScroll"))nv.innerHTML=`<div id="navTop"></div><div id="navScroll"></div>`;
   $("navTop").innerHTML=top;$("navScroll").innerHTML=html;
-  document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>goSoft(b.dataset.view,()=>openSection(b.dataset.view)));
+  document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>b.dataset.view==="vstore"?VStore.open():goSoft(b.dataset.view,()=>openSection(b.dataset.view)));
   const ss=$("sideSettings");
   if(ss){ss.innerHTML=ICONS.settings+"Settings";ss.classList.toggle("active",view==="settings");ss.onclick=()=>goSoft("settings");ss.dataset.name="Settings";}
   const sf=$("sideFold");if(sf)sf.onclick=()=>sideFold(!document.documentElement.classList.contains("side-mini"));

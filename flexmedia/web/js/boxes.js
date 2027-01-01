@@ -111,7 +111,7 @@ const boxCards=(()=>{
   return {enter,draw,cache,shut};
 })();
 // which boxes there are is known after the first moment: then the shelves are drawn with them
-let eboxHave=null;triList().then(h=>{eboxHave=h;if($("mx")&&mxView)mxDraw();if([...h].some(x=>x.startsWith("case-")))eboxSwap(".card[data-id] .poster.cartpak:not(.e3box),.card[data-id] .poster.mvx")});
+let eboxHave=null;triList().then(h=>{eboxHave=h;if($("mx")&&mxView)mxDraw();if(vsFile(h)&&$("nav"))renderNav();if([...h].some(x=>x.startsWith("case-")))eboxSwap(".card[data-id] .poster.cartpak:not(.e3box),.card[data-id] .poster.mvx")});
 function eboxSwap(sel){document.querySelectorAll(sel).forEach(p=>{const it=ebItem(p),h=it&&eboxHTML(it);if(h)p.outerHTML=h})}
 const EBOX_AR={n64:1.451,snes:1.451,nes:.708,gb:.995,gbc:1,genesis:.736,segacd:.682,jewel:1.117,dvd:.71,dvdgreen:.71,dvdwhite:.71,psp:.589,n3ds:1.106,ds:1.073,switch:.696};
 function eboxHTML(item,overlay=true){const E=ebOf(item),mv=item.kind!=="game";if(!E||!eboxHave||!ebFile(E,eboxHave))return "";
