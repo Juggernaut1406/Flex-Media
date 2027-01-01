@@ -44,6 +44,16 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.14
+
+- Moments from your movies, shows and games play across the top of each
+  page, picked at random every time
+- Install emulators from inside the app, and read about each one
+- Eight menu icon packs, and you can add your own
+- A bigger Live TV screen with the logo of what's on
+- Controllers get plugged in before a game starts
+- Faster start-up and game lists, and covers that come back by themselves
+
 ## What's new in 1.13
 
 - Press Play and the disc or cartridge goes into its console, which then
@@ -174,6 +184,10 @@ Flex Media is built with, and grateful to, these projects and services:
   (© Microsoft Corporation).
 - **[Phosphor Icons](https://phosphoricons.com/)** (MIT License) — the
   sidebar icon set.
+- **Menu icon packs** - [Lucide](https://lucide.dev/) (ISC License),
+  [Pixelarticons](https://pixelarticons.com/) (MIT License) and Microsoft's
+  [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT License),
+  along with Phosphor.
 - **[FFmpeg](https://ffmpeg.org/)** — playback helpers, transcoding,
   thumbnails, and subtitle extraction. FFmpeg is licensed under the
   LGPL/GPL; the bundled Windows build (from Gyan.dev) includes GPL

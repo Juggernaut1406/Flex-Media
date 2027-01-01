@@ -49,10 +49,10 @@ index 5521526..2f7b82d 100644
                  super::SHOW.store(true, std::sync::atomic::Ordering::Relaxed);
 diff --git a/src/embed.rs b/src/embed.rs
 new file mode 100644
-index 0000000..d8040a8
+index 0000000..6dee1df
 --- /dev/null
 +++ b/src/embed.rs
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,217 @@
 +//! Shown inside Flex Media (`--flex`): a page of that app, not a window of its own.
 +//!
 +//! Flex Media draws the menu, the search box and the frame; this side leaves out its
@@ -240,6 +240,36 @@ index 0000000..d8040a8
 +        assert!(receive("flex go home"));
 +    }
 +}
++
++/// Out of sight from the first moment: see-through, never in front and never on the
++/// taskbar, whatever the toolkit sets. Flex Media lifts it (the "flex-show" mark) when it
++/// puts the window in its own page.
++#[cfg(windows)]
++pub fn ghost(hwnd: *mut std::ffi::c_void) {
++    use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
++    use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
++    use windows::Win32::UI::WindowsAndMessaging::{
++        GWL_EXSTYLE, GetPropW, GetWindowLongW, LWA_ALPHA, STYLESTRUCT, SetLayeredWindowAttributes, SetWindowLongW, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_LAYERED,
++        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
++    };
++    use windows::core::w;
++    const ON: u32 = WS_EX_LAYERED.0 | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0;
++    unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, _: usize, _: usize) -> LRESULT {
++        unsafe {
++            if msg == WM_STYLECHANGING && wp.0 as i32 == GWL_EXSTYLE.0 && lp.0 != 0 && GetPropW(hwnd, w!("flex-show")).is_invalid() {
++                let s = &mut *(lp.0 as *mut STYLESTRUCT);
++                s.styleNew = (s.styleNew | ON) & !WS_EX_APPWINDOW.0;
++            }
++            DefSubclassProc(hwnd, msg, wp, lp)
++        }
++    }
++    let hwnd = HWND(hwnd);
++    unsafe {
++        let _ = SetWindowSubclass(hwnd, Some(proc), 0x666c_6578, 0);
++        SetWindowLongW(hwnd, GWL_EXSTYLE, ((GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 | ON) & !WS_EX_APPWINDOW.0) as i32);
++        let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 0, LWA_ALPHA);
++    }
++}
 diff --git a/src/lib.rs b/src/lib.rs
 index a5ef682..bf8ca89 100644
 --- a/src/lib.rs
@@ -253,7 +283,7 @@ index a5ef682..bf8ca89 100644
  pub mod opus;
  pub mod preset;
 diff --git a/src/main.rs b/src/main.rs
-index f6f3a8c..5b467e1 100644
+index f6f3a8c..c48aa51 100644
 --- a/src/main.rs
 +++ b/src/main.rs
 @@ -46,7 +46,7 @@ fn main() -> eframe::Result {
@@ -286,7 +316,20 @@ index f6f3a8c..5b467e1 100644
          // Settings live with the rest of the data: beside the portable exe, or a
          // YTM_DATA_DIR profile (e.g. a clean signed-out one for screenshots).
          persistence_path: Some(data_dir().join("app.ron")),
-@@ -134,7 +139,7 @@ fn main() -> eframe::Result {
+@@ -106,6 +111,12 @@ fn main() -> eframe::Result {
+         options,
+         Box::new(|cc| {
+             let ctx = cc.egui_ctx.clone();
++            #[cfg(windows)]
++            if embed::on()
++                && let Some(h) = hwnd(cc)
++            {
++                embed::ghost(h);
++            }
+             // eframe restores the saved zoom from its egui memory before this callback.
+             // Apply the startup default only when that memory does not exist yet.
+             if cc.storage.and_then(|storage| storage.get_string("egui")).is_none() {
+@@ -134,7 +145,7 @@ fn main() -> eframe::Result {
              theme::align_macos_traffic_lights();
              // Keep `ytm-rs:` links pointing at this copy; dev builds leave it alone
              // (even with YTM_UPDATE_FORCE).
