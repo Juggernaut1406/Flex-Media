@@ -1,0 +1,229 @@
+// ---- icon packs for the menu: the ones here (Lucide, Phosphor, Pixelarticons and Fluent Emoji, all free to use)
+// and packs people add themselves. An icon a pack does not have keeps the classic one.
+const IP_CLASSIC={...ICONS},IP_LIST=[["classic","Classic"],["lines","Clean lines","lines"],["solid","Solid","solid"],["duo","Two-tone","duo"],["tiles","Color tiles","solid"],["neon","Neon","lines"],["emoji","3D","emoji"],["pixel","Pixel","pixel"]];
+let ipOwn=[];
+const ipNow=()=>localStorage.getItem("tf-icons")||"classic";
+function ipIcon(pack,k){
+  const own=ipOwn.find(p=>"own:"+p.id===pack),b=IP_LIST.find(p=>p[0]===pack);
+  const src=own?own.icons[k]:b&&b[2]?IP_ART[b[2]][k]:"";
+  if(!src)return IP_CLASSIC[k];
+  return `<span class="navicon ${k} ip">${src[0]==="<"?src:`<img src="${esc(src)}" alt="">`}</span>`;
+}
+function ipUse(pack,quiet){
+  if(!IP_LIST.some(p=>p[0]===pack)&&!ipOwn.some(p=>"own:"+p.id===pack))pack="classic";
+  Object.keys(IP_CLASSIC).forEach(k=>ICONS[k]=ipIcon(pack,k));document.documentElement.dataset.ip=pack.startsWith("own:")?"own":pack;
+  if(!quiet){localStorage.setItem("tf-icons",pack)}
+  if($("navScroll"))renderNav();
+}
+async function ipLoad(){try{const j=await (await fetch("/api/iconpacks")).json();if(j.ok)ipOwn=j.packs}catch(e){}}
+function ipDraw(){
+  const h=$("iconPacks");if(!h)return;const now=ipNow(),show=["home","movies","games","music","settings"];
+  const all=IP_LIST.map(p=>[p[0],p[1]]).concat(ipOwn.map(p=>["own:"+p.id,p.name]));
+  h.innerHTML=`<div class="ipgrid">${all.map(([id,n])=>`<div class="ipk" data-ip="${id.startsWith("own:")?"own":id}"><button data-pack="${esc(id)}" class="${id===now?"on":""}" aria-pressed="${id===now}"><span class="iprow">${show.map(k=>ipIcon(id,k)).join("")}</span><b>${esc(n)}</b></button>${id.startsWith("own:")?`<button class="ipx" data-ipdel="${esc(id.slice(4))}" aria-label="Remove ${esc(n)}" title="Remove">\u2715</button>`:""}</div>`).join("")}</div>
+    <div class="setbtns"><button id="ipAdd">Add an icon pack</button><input type="file" id="ipFile" multiple accept=".zip,.svg,.png,.webp,.jpg,.jpeg" hidden></div>
+    <p>Pick a .zip or a handful of pictures (SVG, PNG, WebP or JPG). Name them after the menu: home, live tv, movies, tv shows, games, archive, music, music videos, audiobooks, podcasts, books, gallery, verticals, watchlist, settings.</p>`;
+  h.querySelectorAll("[data-pack]").forEach(b=>b.onclick=()=>{ipUse(b.dataset.pack);ipDraw()});
+  h.querySelectorAll("[data-ipdel]").forEach(b=>b.onclick=async()=>{const p=ipOwn.find(x=>x.id===b.dataset.ipdel);if(!confirm(`Move the icon pack \u201c${p.name}\u201d to the Recycle Bin?`))return;const j=await post("/api/iconpacks",{remove:p.id}).catch(()=>null);if(!j||!j.ok){toast("Could not remove that pack");return}ipOwn=j.packs;if(ipNow()==="own:"+p.id)ipUse("classic");ipDraw()});
+  $("ipAdd").onclick=()=>$("ipFile").click();
+  $("ipFile").onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;
+    if(fs.reduce((a,f)=>a+f.size,0)>20e6){toast("That pack is too big. Keep it under 20 MB.");return}
+    $("ipAdd").disabled=true;const read=f=>new Promise((r,x)=>{const q=new FileReader();q.onload=()=>r({name:f.name,data:String(q.result).split(",")[1]||""});q.onerror=x;q.readAsDataURL(f)});
+    const zip=fs.find(f=>/\.zip$/i.test(f.name)),name=(zip?zip.name.replace(/\.zip$/i,""):prompt("Name this icon pack","My icons"))||"My icons";
+    let j=null;try{j=await post("/api/iconpacks",{name,files:await Promise.all((zip?[zip]:fs).map(read))})}catch(e){}
+    if(!j||!j.ok){toast((j&&j.error)||"Could not add that pack.");if($("ipAdd"))$("ipAdd").disabled=false;return}
+    ipOwn=j.packs;ipUse("own:"+j.added);ipDraw();toast(`Added \u201c${name}\u201d: ${j.count} of 15 icons`)};
+}
+function renderNav(){
+  const counts={movies:LIB.movies.length,shows:LIB.shows.length,games:LIB.games.length,music:(LIB.music||[]).length,musicvid:(LIB.music_videos||[]).length,audiobooks:(LIB.audiobooks||[]).length,podcasts:(LIB.podcasts||[]).length,books:(LIB.books||[]).length,gallery:(LIB.gallery||[]).length,verticals:(LIB.verticals||[]).length,watchlist:watchlist.length};
+  let html="",top="",libHead=false,listHead=false;
+  NAV.forEach(([k,label])=>{
+    if(k==="settings"||!sectionOn(k))return;
+    if(["tv","movies","shows","games","archive","music","musicvid","audiobooks","podcasts","books","gallery","verticals"].includes(k)&&!libHead){top+=`<h4 style="margin-top:10px">Libraries</h4>`;libHead=true}
+    if(k==="watchlist"&&!listHead){html+=`<h4 style="margin-top:10px">Your lists</h4>`;listHead=true}
+    const row=`<button data-view="${k}" data-name="${label}" class="${view===k?"active":""}">${ICONS[k]}${label}`+
+      (counts[k]?`<span class="count">${counts[k].toLocaleString()}</span>`:"")+`</button>`;
+    if(k==="home")top+=row;else html+=row;
+  });
+  const nv=$("nav");
+  if(!$("navScroll"))nv.innerHTML=`<div id="navTop"></div><div id="navScroll"></div>`;
+  $("navTop").innerHTML=top;$("navScroll").innerHTML=html;
+  document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>goSoft(b.dataset.view,()=>openSection(b.dataset.view)));
+  const ss=$("sideSettings");
+  if(ss){ss.innerHTML=ICONS.settings+"Settings";ss.classList.toggle("active",view==="settings");ss.onclick=()=>goSoft("settings");ss.dataset.name="Settings";}
+  const sf=$("sideFold");if(sf)sf.onclick=()=>sideFold(!document.documentElement.classList.contains("side-mini"));
+  sideFold(localStorage.getItem("tf-side")==="mini",true);
+  requestAnimationFrame(updateNavFade);
+  navPill();
+}
+function updateNavFade(){
+  const navEl=$("navScroll");if(!navEl)return;
+  if(!navEl._fadeBound){navEl._fadeBound=1;
+    navEl.addEventListener("scroll",()=>{navPill(true);requestAnimationFrame(updateNavFade)});
+    window.addEventListener("resize",()=>requestAnimationFrame(()=>{navPill(true);updateNavFade()}));}
+  const t=$("navFadeT"),b=$("navFadeB");if(!t||!b)return;
+  t.style.top=navEl.offsetTop+"px";
+  const more=navEl.scrollHeight-navEl.clientHeight>4;
+  t.classList.toggle("on",more&&navEl.scrollTop>4);
+  b.classList.toggle("on",more&&navEl.scrollTop<navEl.scrollHeight-navEl.clientHeight-4);
+}
+/* ---- remember your place ----
+   Every page keeps its scroll spot (and side-scrolling rows, "show more" and
+   letter) while the app is open. leavePlace() runs before a page changes,
+   landPlace() after the new one is drawn. */
+const PLACES=new Map(),LASTIN={};
+let placeNow=null,placeBack=null,placeTurn=0,detailFrom=null;
+function placeState(){return {view,vidAll:vidAll&&isVid(view),libFilter,gamesFlat,groupSel,ia:iaItem?iaItem.id||iaItem.title:""}}
+function placeKey(p){
+  if(["detail","tv","settings"].includes(p.view))return null;
+  if(p.view==="search")return "search|"+$("search").value.trim().toLowerCase();
+  if(p.view==="archive")return "archive|"+p.ia;
+  const g=p.groupSel&&p.groupSel.view===p.view?p.groupSel.name||p.groupSel.id:"";
+  return [p.vidAll?"allvideos":p.view,p.libFilter?p.libFilter.type+":"+p.libFilter.value:"",p.view==="games"&&p.gamesFlat?"flat":"",g].join("|");
+}
+function placeRows(){return [...document.querySelectorAll(".view.on .row")]}
+function leavePlace(item){
+  if(!placeNow)return;
+  // the words in the search box may have changed since the page was opened
+  const key=placeNow.state.view==="search"?placeKey(placeNow.state):placeNow.key;
+  PLACES.set(key,{y:window.scrollY,rows:placeRows().map(r=>r.scrollLeft),shown,letter,
+    gameSearch:placeNow.state.view==="games"?gameSearch:"",sort,item:item||null});
+  LASTIN[placeNow.state.view]=placeNow.state;
+  placeNow=null;
+}
+function placeScroll(s){
+  const same=s&&(s.sort===sort||view==="home"||view==="archive");
+  window.scrollTo({top:same?s.y:0,behavior:"instant"});
+  if(s)placeRows().forEach((r,i)=>{if(s.rows[i])r.scrollTo({left:s.rows[i],behavior:"instant"})});
+}
+function landPlace(){
+  const st=placeState(),key=placeKey(st);
+  placeTurn++;
+  if(!key){placeNow=null;window.scrollTo({top:0,behavior:"instant"});return null}
+  placeNow={key,state:st};
+  let s=PLACES.get(key);
+  // picked fresh rather than gone back to: a search or letter is not put back
+  if(s&&(s.letter!==letter||view==="games"&&s.gameSearch!==gameSearch))s=null;
+  placeScroll(s);
+  if(s&&s.item){
+    // the tile you opened, wherever it is after a change of window or tile size
+    const all=[...document.querySelectorAll(".view.on .card")].filter(c=>c.dataset.id===s.item);
+    const seen=c=>{const r=c.getBoundingClientRect();return r.width&&r.bottom>90&&r.top<innerHeight-60};
+    const c=all.find(seen)||all[0];
+    if(c){
+      if(!seen(c))c.scrollIntoView({block:"center",behavior:"instant"});
+      c.classList.add("washere");setTimeout(()=>c.classList.remove("washere"),1800);
+    }
+  }
+  return s;
+}
+// Go back to a page exactly as it was left.
+function backTo(p){
+  leavePlace();
+  if(!sectionOn(p.view)&&p.view!=="search"){go("home");return}
+  libFilter=p.libFilter;groupSel=p.groupSel;gamesFlat=p.gamesFlat;vidAll=!!p.vidAll;
+  const s=PLACES.get(placeKey(p));
+  placeBack=s||{};
+  go(p.view,true);
+}
+// The menu: back to where you were in that library, or, when you are already
+// there, up to its first page.
+function openSection(next){
+  const p=LASTIN[next];
+  if(view!==next&&p&&(p.libFilter||p.gamesFlat||p.groupSel||PLACES.get(placeKey(p)))){backTo(p);return}
+  if(view===next){leavePlace();groupSel=null;gameSearch="";libFilter=null;vidAll=false;
+    if(next==="archive")iaItem=null;
+    PLACES.delete(placeKey({view:next,libFilter:null,gamesFlat:false,groupSel:null,ia:""}))}
+  else vidAll=false;
+  go(next);
+}
+function openGroup(sel){leavePlace();groupSel=sel;renderLibrary();landPlace()}
+function leaveDetail(item){
+  if(detailFrom){backTo(detailFrom);return}
+  if(item.kind==="game"&&item.system)setFilter("system",item.system,"games");
+  else go(item.kind==="movie"?"movies":item.kind==="show"?"shows":"games");
+}
+let winFull=false;   // the app window itself is full screen
+function leaveFull(){
+  if(dawnTimer)dawnStop();
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  if(winFull){winFull=false;post("/api/window/fullscreen",{on:false}).catch(()=>{})}
+}
+// Pages slide the way you are going in the menu; opening a title moves in,
+// going back moves out. The first covers ease in one after another.
+let motionTimer=null;
+function pageMotion(from,to){
+  const at=k=>NAV.findIndex(([n])=>n===k),r=document.documentElement;
+  const way=to==="detail"?"in":from==="detail"?"out":at(to)===at(from)?"same":at(to)>at(from)?"down":"up";
+  r.dataset.way=way;r.classList.add("moving");
+  clearTimeout(motionTimer);motionTimer=setTimeout(()=>r.classList.remove("moving"),1100);
+}
+// One highlight that glides between the menu's items.
+function navPill(jump){
+  const nav=$("nav");if(!nav||!$("navScroll"))return;
+  let p=$("navPill");if(!p){p=document.createElement("i");p.id="navPill";nav.prepend(p);jump=true}
+  const b=nav.querySelector("button.active");
+  if(!b){p.style.opacity=0;return}
+  if(!b.classList.contains("pilled")){
+    const c=getComputedStyle(b);p.style.background=c.background;p.style.borderColor=c.borderTopColor;p.style.boxShadow=c.boxShadow;b.classList.add("pilled")}
+  const n=nav.getBoundingClientRect(),r=b.getBoundingClientRect();
+  if(jump||p.style.opacity==="0")p.style.transition="none";
+  p.style.opacity=1;p.style.width=r.width+"px";p.style.height=r.height+"px";p.style.transform=`translate(${r.left-n.left}px,${r.top-n.top}px)`;
+  // under the edge of the scrolling part it is cut off like the row itself
+  const s=$("navScroll").getBoundingClientRect(),inS=$("navScroll").contains(b);
+  p.style.clipPath=inS?`inset(${Math.max(0,s.top-r.top)}px 0 ${Math.max(0,r.bottom-s.bottom)}px 0)`:"none";
+  if(p.style.transition==="none"){void p.offsetWidth;p.style.transition=""}
+}
+function go(next,keepFilter){
+  leaveFull();
+  leavePlace();
+  if(next!=="settings"&&next!=="detail"&&next!=="search"&&!sectionOn(next)){
+    next=NAV.map(([k])=>k).find(k=>k!=="settings"&&sectionOn(k))||"settings";
+  }
+  if(view==="tv"&&next!=="tv")stopTV();
+  if(next!=="detail")stopDetailPreview();
+  stopPreview();
+  pageMotion(view,next);
+  if((view==="music")!==(next==="music")&&next!=="search")$("search").value="";
+  $("search").placeholder=next==="music"&&MUSIC_HERE&&musicTab==="dawn"?"Search songs, artists and albums":"Search your library";
+  setTimeout(drawMusicNow,0);if(abAt)artBackHide(250);
+  if(next!==view||next==="detail")reelStop();
+  view=next; letter=""; shown=PAGE;
+  if(next!=="games")gamesFlat=false;
+  if(!keepFilter&&(next==="movies"||next==="shows"||next==="games"))libFilter=null;
+  if(placeBack){letter=placeBack.letter||"";shown=placeBack.shown||shown;gameSearch=placeBack.gameSearch||"";placeBack=null}
+  document.querySelectorAll(".view").forEach(v=>v.classList.remove("on"));
+  const section={home:"view-home",movies:"view-library",shows:"view-library",games:"view-library",
+    music:"view-library",musicvid:"view-library",audiobooks:"view-library",podcasts:"view-library",
+    books:"view-library",gallery:"view-library",verticals:"view-library",
+    watchlist:"view-library",search:"view-library",detail:"view-detail",archive:"view-archive",tv:"view-tv",settings:"view-settings"}[next];
+  const sec=$(section);sec.classList.remove("on");
+  if(section==="view-library"){$("sections").innerHTML="";$("grid").innerHTML=""}
+  void sec.offsetWidth;sec.classList.add("on");
+  renderNav();
+  if(next==="home"){
+    // drawn once the TV guide has answered; until then the old page is still there
+    const s=landPlace(),turn=placeTurn;
+    renderHome().then(()=>{if(turn===placeTurn&&s&&(Math.abs(window.scrollY-s.y)<4||window.scrollY===0))placeScroll(s)});
+    return;
+  }
+  if(next==="settings")renderSettings();
+  else if(next==="tv")enterTV();
+  else if(next==="archive")renderArchive();
+  else if(next!=="detail")renderLibrary();
+  landPlace();
+}
+// The title's own lettering. own: it already says the whole title; otherwise the rest is written under it.
+const LOGOS=[[/star wars.*(phantom menace|episode i\b)/,"sw1",1],[/star wars.*(attack of the clones|episode ii\b)/,"sw2",1],[/star wars.*(revenge of the sith|episode iii\b)/,"sw3",1],[/^star wars$|star wars.*(new hope|episode iv\b)/,"sw4",1],[/empire strikes back/,"sw5",1],[/return of the jedi/,"sw6",1],
+ [/my hero academia.*two heroes/,"mha-two",1],[/my hero academia.*heroes rising/,"mha-rising",1],[/my hero academia.*world heroes/,"mha-world",1],[/^my hero academia/,"mha"],
+ [/pokemon.*(the first movie|mewtwo strikes back)/,"pk1",1],[/pokemon.*(the movie$|movie 2000|power of one)/,"pk2",1],[/pokemon 3\b|spell of the unown/,"pk3",1],[/pokemon.*i choose you/,"pk20",1],[/pokemon generations/,"pkgen",1],[/pokemon chronicles/,"pkchr",1],[/^pokemon/,"pokemon"],
+ [/^super dragon ball heroes/,"heroes",1],[/dragon ball.*super hero\b/,"superhero",1],[/dragon ball super.*beerus/,"beerus",1],[/dragon ball.*daima/,"daima",1],[/dragon ball z kai|dragon ball kai/,"kai",1],[/dragon ball gt/,"dbgt"],[/dragon ball super(?! saiyan)|dragon ball z - movie 16/,"dbs"],[/dragon ball z/,"dbz"],[/^dragon ball/,"db"],
+ [/invincible/,"invincible",1],[/edgerunners/,"edgerunners",1],[/^rick and morty/,"rickmorty",1],[/^hajime no ippo/,"ippo"],[/animatrix/,"animatrix",1],[/boondocks/,"boondocks",1],[/^lean on me/,"leanonme",1],[/^final fantasy vii/,"ff7"]];
+function logoOf(title){
+  const t=String(title||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/:/g," -").replace(/\s*\(?\b(19|20)\d\d\)?$/,"").replace(/\s+/g," ").trim();
+  const L=LOGOS.find(l=>l[0].test(t));if(!L)return null;
+  return {src:"/logo/"+L[1],rest:L[2]?"":String(title).replace(/^(dragon ball( gt| super(?! saiyan)| z)?|pok[eé]mon|my hero academia|hajime no ippo|final fantasy vii)\s*[-:,]?\s*(movie \d+ - |special \d+\w? - )?/i,"").trim()};
+}
+function logoHTML(title){
+  const l=logoOf(title);if(!l)return `<span class="lt">${esc(title)}</span>`;
+  return `<img class="ll" src="${l.src}" alt="${esc(title)}" onerror="const p=this.parentNode;p.innerHTML='';const s=document.createElement('span');s.className='lt';s.textContent=this.alt;p.appendChild(s)">`+(l.rest?`<small class="lr">${esc(l.rest)}</small>`:"");
+}

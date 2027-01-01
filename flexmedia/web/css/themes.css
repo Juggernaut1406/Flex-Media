@@ -1,0 +1,225 @@
+/* ===== Themes: each one's own color, all the way through ===== */
+html[data-theme=dreamcast]{--bg:#eceae6;--bg2:#f6f5f2;--panel:#ffffff;--card:#ffffff;--line:#d9d4cc;--text:#1c1a18;--muted:#625c55;--accent:#b03f06;--accent2:#8f9aa8;--onaccent:#fff;--guide:#f3f0eb;--guide-now:#f6dccb;--glow1:rgba(240,130,60,.30);--glow2:rgba(130,170,214,.28)}
+html[data-theme=playstation]{--bg:#0f1218;--bg2:#161b25;--panel:#1d2431;--card:#242c3b;--line:#3a4560;--text:#eef1f7;--muted:#a9b3c6;--accent:#6f95d8;--accent2:#5a6478;--onaccent:#08101f;--guide:#242c3b;--guide-now:#374668}
+html[data-theme=gamecube]{--bg:#110d22;--bg2:#1a1433;--panel:#241c46;--card:#2c2355;--line:#453a7c;--text:#f3f0ff;--muted:#b9aee0;--accent:#8f7df0;--accent2:#5a48b8;--onaccent:#0f0a22;--guide:#2c2355;--guide-now:#453a7c}
+:root{--tint:var(--accent);--tintfg:var(--text);--navhi:linear-gradient(90deg,color-mix(in srgb,var(--tint) 34%,transparent),color-mix(in srgb,var(--tint) 13%,transparent));--tintline:color-mix(in srgb,var(--tint) 62%,transparent)}
+html[data-theme=nes]{--stripe:linear-gradient(90deg,#1b1a1c 0.00% 25.00%,#1b1a1c 25.00% 50.00%,#b5121b 50.00% 75.00%,#1b1a1c 75.00% 100.00%);--bg:#dcdad5;--bg2:#e9e7e2;--panel:#f7f6f3;--card:#ffffff;--line:#bcb8b0;--text:#1b1a1c;--muted:#55524e;--accent:#b5121b;--accent2:#3a383b;--onaccent:#ffffff;--guide-now:#f0cfcf;--guide:#e9e7e2;--glow1:rgba(181,18,27,0.24);--glow2:rgba(58,56,59,0.26)}
+html[data-theme=snes]{--stripe:linear-gradient(90deg,#a59dcb 0.00% 33.33%,#5b4bab 33.33% 66.67%,#a59dcb 66.67% 100.00%);--bg:#dddbe6;--bg2:#e9e8f0;--panel:#f8f7fc;--card:#ffffff;--line:#c2bed6;--text:#23203a;--muted:#5a5578;--accent:#5b4bab;--accent2:#a59dcb;--onaccent:#ffffff;--guide-now:#dcd6f5;--guide:#e9e8f0;--glow1:rgba(91,75,171,0.24);--glow2:rgba(165,157,203,0.26)}
+html[data-theme=n64]{--stripe:linear-gradient(90deg,#e4002b 0.00% 25.00%,#009e49 25.00% 50.00%,#2a50c8 50.00% 75.00%,#ffc20e 75.00% 100.00%);--bg:#17181c;--bg2:#1f2126;--panel:#282a31;--card:#30333b;--line:#484c57;--text:#f4f5f7;--muted:#b0b5c0;--accent:#f2b705;--accent2:#2f9e4f;--onaccent:#1a1400;--guide-now:#3c4150;--guide:#30333b;--glow1:rgba(242,183,5,0.3);--glow2:rgba(47,158,79,0.26)}
+html[data-theme=gamecube]{--stripe:linear-gradient(90deg,#6549c9 0.00% 33.33%,#a7a4b6 33.33% 66.67%,#6549c9 66.67% 100.00%)}
+html[data-theme=wii]{--stripe:linear-gradient(90deg,#34beed 0.00% 33.33%,#c9d6dc 33.33% 66.67%,#34beed 66.67% 100.00%);--bg:#eceff1;--bg2:#f7f9fa;--panel:#ffffff;--card:#ffffff;--line:#cdd7dc;--text:#2a3338;--muted:#566269;--accent:#0a7198;--accent2:#9fb4be;--onaccent:#ffffff;--guide-now:#c8edfb;--guide:#f7f9fa;--glow1:rgba(10,113,152,0.24);--glow2:rgba(159,180,190,0.26)}
+html[data-theme=switch]{--stripe:linear-gradient(90deg,#0ab9e6 0.00% 20.00%,#0ab9e6 20.00% 40.00%,#55555e 40.00% 60.00%,#ff3c4b 60.00% 80.00%,#ff3c4b 80.00% 100.00%);--bg:#1f1f22;--bg2:#28282c;--panel:#323237;--card:#3a3a40;--line:#55555e;--text:#f7f7f8;--muted:#bcbcc6;--accent:#ff6b75;--accent2:#0ab9e6;--onaccent:#2a0006;--guide-now:#4a4a55;--guide:#3a3a40;--glow1:rgba(255,107,117,0.3);--glow2:rgba(10,185,230,0.26)}
+html[data-theme=switch2]{--stripe:linear-gradient(90deg,#35b6dd 0.00% 25.00%,#1a1c21 25.00% 50.00%,#1a1c21 50.00% 75.00%,#ff7a5c 75.00% 100.00%);--bg:#121317;--bg2:#1a1c21;--panel:#23262d;--card:#2b2f37;--line:#444a57;--text:#f5f6f8;--muted:#aab1bf;--accent:#ff7a5c;--accent2:#35b6dd;--onaccent:#2a0c04;--guide-now:#3d4350;--guide:#2b2f37;--glow1:rgba(255,122,92,0.3);--glow2:rgba(53,182,221,0.26)}
+html[data-theme=gb]{--stripe:linear-gradient(90deg,#8f1f54 0.00% 50.00%,#2b3a8c 50.00% 100.00%);--bg:#c3cc9c;--bg2:#cdd6a8;--panel:#d9e1b8;--card:#e1e8c4;--line:#97a46c;--text:#1c2415;--muted:#424e2b;--accent:#7d1849;--accent2:#2b3a8c;--onaccent:#ffffff;--guide-now:#b4c088;--guide:#cdd6a8;--glow1:rgba(125,24,73,0.24);--glow2:rgba(43,58,140,0.26)}
+html[data-theme=gbc]{--stripe:linear-gradient(90deg,#e0305f 0.00% 20.00%,#8a4fd0 20.00% 40.00%,#79c829 40.00% 60.00%,#f7c600 60.00% 80.00%,#1f9bd7 80.00% 100.00%);--bg:#1c1330;--bg2:#261a40;--panel:#31224f;--card:#3b2a5e;--line:#5b4590;--text:#f6f0ff;--muted:#c6b5e6;--accent:#c78bff;--accent2:#79d64a;--onaccent:#1c0b33;--guide-now:#533a86;--guide:#3b2a5e;--glow1:rgba(199,139,255,0.3);--glow2:rgba(121,214,74,0.26)}
+html[data-theme=gba]{--stripe:linear-gradient(90deg,#5546a8 0.00% 33.33%,#9d93ff 33.33% 66.67%,#5fd0e6 66.67% 100.00%);--bg:#14123a;--bg2:#1c1950;--panel:#262264;--card:#2f2a78;--line:#4c46a8;--text:#f3f2ff;--muted:#b8b4ea;--accent:#9d93ff;--accent2:#5fd0e6;--onaccent:#100c33;--guide-now:#453f9c;--guide:#2f2a78;--glow1:rgba(157,147,255,0.3);--glow2:rgba(95,208,230,0.26)}
+html[data-theme=ds]{--stripe:linear-gradient(90deg,#9aa1ab 0.00% 50.00%,#1766b8 50.00% 100.00%);--bg:#e6e9ee;--bg2:#f1f3f6;--panel:#ffffff;--card:#ffffff;--line:#c9ced8;--text:#1c2230;--muted:#545d70;--accent:#1766b8;--accent2:#8a94a6;--onaccent:#ffffff;--guide-now:#cfe2f6;--guide:#f1f3f6;--glow1:rgba(23,102,184,0.24);--glow2:rgba(138,148,166,0.26)}
+html[data-theme=n3ds]{--stripe:linear-gradient(90deg,#0f8f9c 0.00% 33.33%,#c4161c 33.33% 66.67%,#0f8f9c 66.67% 100.00%);--bg:#e9eef0;--bg2:#f4f7f8;--panel:#ffffff;--card:#ffffff;--line:#c8d3d6;--text:#152326;--muted:#4c6064;--accent:#c4161c;--accent2:#0f8f9c;--onaccent:#ffffff;--guide-now:#c9eaee;--guide:#f4f7f8;--glow1:rgba(196,22,28,0.24);--glow2:rgba(15,143,156,0.26)}
+html[data-theme=genesis]{--stripe:linear-gradient(90deg,#26262b 0.00% 33.33%,#d8212a 33.33% 66.67%,#e0b04a 66.67% 100.00%);--bg:#0d0d0f;--bg2:#151518;--panel:#1e1e22;--card:#26262b;--line:#43434b;--text:#f6f3ee;--muted:#b5b0a8;--accent:#ff5a52;--accent2:#e0b04a;--onaccent:#250302;--guide-now:#47292a;--guide:#26262b;--glow1:rgba(255,90,82,0.3);--glow2:rgba(224,176,74,0.26)}
+html[data-theme=gamegear]{--stripe:linear-gradient(90deg,#e2231a 0.00% 33.33%,#19a15f 33.33% 66.67%,#1e6fd0 66.67% 100.00%);--bg:#101115;--bg2:#181a20;--panel:#21242c;--card:#292d37;--line:#434a5a;--text:#f4f6fa;--muted:#aeb6c6;--accent:#4d9bff;--accent2:#ff5046;--onaccent:#04122a;--guide-now:#31415e;--guide:#292d37;--glow1:rgba(77,155,255,0.3);--glow2:rgba(255,80,70,0.26)}
+html[data-theme=saturn]{--stripe:linear-gradient(90deg,#2d5fb4 0.00% 33.33%,#b9c2d4 33.33% 66.67%,#2d5fb4 66.67% 100.00%);--bg:#0b1020;--bg2:#121a30;--panel:#1a2442;--card:#212d52;--line:#3b4c80;--text:#eef3ff;--muted:#a9b8de;--accent:#6c9dff;--accent2:#b9c2d4;--onaccent:#04102c;--guide-now:#33488a;--guide:#212d52;--glow1:rgba(108,157,255,0.3);--glow2:rgba(185,194,212,0.26)}
+html[data-theme=dreamcast]{--stripe:linear-gradient(90deg,#f26522 0.00% 33.33%,#d9d6d0 33.33% 66.67%,#d9d6d0 66.67% 100.00%)}
+html[data-theme=playstation]{--stripe:linear-gradient(90deg,#00a68c 0.00% 25.00%,#e4414f 25.00% 50.00%,#8aa4dc 50.00% 75.00%,#d885b0 75.00% 100.00%)}
+html[data-theme=ps2]{--stripe:linear-gradient(90deg,#101830 0.00% 20.00%,#2a62d8 20.00% 40.00%,#8a6bff 40.00% 60.00%,#2a62d8 60.00% 80.00%,#101830 80.00% 100.00%);--bg:#05070f;--bg2:#0a0f1e;--panel:#101830;--card:#16203e;--line:#2b3c70;--text:#eaf1ff;--muted:#9fb2dc;--accent:#5aa0ff;--accent2:#8a6bff;--onaccent:#02102a;--guide-now:#223a7c;--guide:#16203e;--glow1:rgba(90,160,255,0.3);--glow2:rgba(138,107,255,0.26)}
+html[data-theme=psp]{--stripe:linear-gradient(90deg,#0f1013 0.00% 33.33%,#c7d3dd 33.33% 66.67%,#0f1013 66.67% 100.00%);--bg:#061a34;--bg2:#0a2749;--panel:#10355f;--card:#164272;--line:#2c669f;--text:#f1f8ff;--muted:#b1d0ea;--accent:#6cc6ff;--accent2:#c7d3dd;--onaccent:#03182e;--guide-now:#1f5a94;--guide:#164272;--glow1:rgba(108,198,255,0.3);--glow2:rgba(199,211,221,0.26)}
+html[data-theme=vita]{--stripe:linear-gradient(90deg,#2f5bb5 0.00% 33.33%,#8fe0e6 33.33% 66.67%,#2f5bb5 66.67% 100.00%);--bg:#07153a;--bg2:#0c2152;--panel:#122d6a;--card:#183980;--line:#2f5bb5;--text:#f2f7ff;--muted:#b3c8f0;--accent:#6bbcff;--accent2:#8fe0e6;--onaccent:#03143a;--guide-now:#2450a0;--guide:#183980;--glow1:rgba(107,188,255,0.3);--glow2:rgba(143,224,230,0.26)}
+html[data-theme=xbox]{--stripe:linear-gradient(90deg,#141d11 0.00% 33.33%,#7fc31c 33.33% 66.67%,#141d11 66.67% 100.00%);--bg:#060a05;--bg2:#0c130a;--panel:#141d11;--card:#1a2616;--line:#33482a;--text:#f0f8ea;--muted:#a9bf9f;--accent:#8fdd3a;--accent2:#3f8f1f;--onaccent:#0d1f02;--guide-now:#2c4a1f;--guide:#1a2616;--glow1:rgba(143,221,58,0.3);--glow2:rgba(63,143,31,0.26)}
+html[data-theme=xbox360]{--stripe:linear-gradient(90deg,#c6cec6 0.00% 33.33%,#7fba1c 33.33% 66.67%,#c6cec6 66.67% 100.00%);--bg:#e8ebe8;--bg2:#f3f5f3;--panel:#ffffff;--card:#ffffff;--line:#c6cec6;--text:#20261f;--muted:#55604f;--accent:#3a7009;--accent2:#8c968a;--onaccent:#ffffff;--guide-now:#d6ecbb;--guide:#f3f5f3;--glow1:rgba(58,112,9,0.24);--glow2:rgba(140,150,138,0.26)}
+html[data-theme=arcade]{--stripe:linear-gradient(90deg,#ff2d95 0.00% 33.33%,#7b2dff 33.33% 66.67%,#19d3ff 66.67% 100.00%);--bg:#0a0518;--bg2:#120a28;--panel:#1a0f38;--card:#22144a;--line:#43267e;--text:#fdf3ff;--muted:#c3abe6;--accent:#ff57ac;--accent2:#19d3ff;--onaccent:#1a0010;--guide-now:#4a1d6e;--guide:#22144a;--glow1:rgba(255,87,172,0.3);--glow2:rgba(25,211,255,0.26)}
+html[data-theme=graphite]{--tint:#7f9fd0}
+html[data-theme=light]{--tint:#4f74b8}
+aside nav button.active:not(.pilled),#sideSettings.active{border-color:color-mix(in srgb,var(--tint) 42%,transparent);box-shadow:inset 0 1px 0 var(--g-hi),0 6px 20px color-mix(in srgb,var(--tint) 22%,transparent)}
+nav button.active .count{background:color-mix(in srgb,var(--tint) 24%,transparent);border-color:transparent;color:var(--text)}
+nav button:hover .navicon{border-color:var(--tintline)}
+.card:hover .poster:not(.cartpak){border-color:var(--tintline)}
+.card::after{content:"";position:absolute;z-index:-1;left:-5%;right:-5%;top:-3%;height:80%;border-radius:40px;background:var(--tint);opacity:0;filter:blur(34px);transition:opacity .35s ease;pointer-events:none}
+.card{position:relative;isolation:isolate}
+.card:hover::after,.card:focus-visible::after{opacity:.5}
+html:is([data-theme=light],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .card:hover::after{opacity:.34}
+.systile:hover{border-color:var(--tintline)!important;box-shadow:0 14px 40px color-mix(in srgb,var(--tint) 26%,transparent)!important}
+.searchwrap:focus-within{border-color:var(--tintline);box-shadow:0 0 0 3px color-mix(in srgb,var(--tint) 20%,transparent)}
+::selection{background:color-mix(in srgb,var(--tint) 46%,transparent)}
+.setcard label.setcheck{text-transform:none;letter-spacing:0;font-weight:500;color:var(--text);display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14.5px;cursor:pointer}.setcheck input{width:18px;height:18px;accent-color:var(--tint)}
+.themes button{font-size:14px;padding:10px 12px;gap:10px}
+.themes h3{grid-column:1/-1;margin:12px 0 2px;font-size:14.5px}
+html{accent-color:var(--tint);scrollbar-color:color-mix(in srgb,var(--tint) 46%,transparent) transparent}
+/* the moving background */
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;transition:opacity .45s ease;animation:pgSame .9s ease}
+html.scene-on body::before,html.dawn-on #scene{opacity:0}
+/* Settings: no text showing through between the search bar and the tabs */
+.settabs::before{content:"";position:absolute;left:-26px;width:100vw;bottom:100%;height:90px;z-index:-1;pointer-events:none;background:var(--bg);animation:pgSame linear both;animation-timeline:scroll(root);animation-range:0 90px}
+/* the art of what you point at, behind the page */
+#artback{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .7s ease}
+#artback.on{opacity:1}
+#artback i{position:absolute;inset:-4%;background:center/100% 100% no-repeat;opacity:0;transition:opacity .6s ease}
+#artback i.on{opacity:.46}
+#artback::after{content:"";position:absolute;inset:0;background:radial-gradient(90% 80% at 62% 40%,transparent,color-mix(in srgb,var(--bg) 78%,transparent))}
+html:is([data-theme=light],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) #artback i.on{opacity:.34}
+html.art-on #scene{opacity:.35}
+html.dawn-on #artback{opacity:0}
+/* who's playing */
+html:is([data-theme=midnight],[data-theme=crimson]) #whoPlays .on{background:color-mix(in srgb,var(--accent) 72%,#000)}
+#whoPlays{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6);backdrop-filter:blur(8px);animation:wpIn .2s ease}
+body:has(#whoPlays) #toast{z-index:401}
+@keyframes wpIn{from{opacity:0}}
+.wp{width:min(620px,100%);max-height:calc(100vh - 40px);overflow:auto;background:var(--panel);color:var(--text);border:1px solid color-mix(in srgb,var(--text) 16%,transparent);border-radius:22px;padding:26px 28px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.wp h2{margin:0;font-size:25px}.wp-g{margin:4px 0 18px;opacity:.75}
+.wp-n{display:flex;align-items:center;gap:8px;margin-bottom:16px}.wp-n span{margin-left:6px;opacity:.75}
+.wp button{font:inherit}
+.wp-n button{width:52px;height:46px;font-size:18px;font-weight:750}
+.wp-n button,.wp-p button{border-radius:13px;border:1px solid color-mix(in srgb,var(--text) 22%,transparent);background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text);cursor:pointer}
+.wp-n button.on,.wp-p button.on{background:var(--accent);color:var(--onaccent);border-color:transparent}
+.wp-p{display:flex;gap:14px;align-items:center;padding:11px 0;border-top:1px solid color-mix(in srgb,var(--text) 12%,transparent)}
+.wp-p>b{flex:0 0 76px}.wp-p>div{display:flex;flex-wrap:wrap;gap:8px}.wp-p em{opacity:.65}
+.wp-p button{padding:9px 14px;display:inline-flex;align-items:center;gap:8px;font-weight:650}.wp-p small{font-weight:500;opacity:.8}
+.wp-p i{width:9px;height:9px;border-radius:50%;background:currentColor;opacity:.3}
+.wp-p button.lit i{opacity:1;background:#4be37a;box-shadow:0 0 0 4px rgba(75,227,122,.35)}
+.wp-p button.lit{outline:2px solid #4be37a;outline-offset:2px}
+.wp-h{min-height:2.7em;margin:12px 0 14px;opacity:.8;font-size:14.5px}
+.wp-b{display:flex;flex-wrap:wrap;gap:10px}.wp-b button:disabled{opacity:.4;cursor:default}.wp-p button:disabled{cursor:default}.wp [hidden]{display:none}
+/* the game goes in, the console starts up */
+#goIn{position:fixed;inset:0;z-index:420;background:#000;overflow:hidden;outline:0;cursor:pointer;transition:opacity .3s}
+#goIn.bye{opacity:0}
+body:has(#goIn) #toast{z-index:430}
+.go-room{position:absolute;inset:0;opacity:0;transition:opacity .25s,transform .48s cubic-bezier(.6,0,.9,.4);background:radial-gradient(70% 60% at 50% 56%,color-mix(in srgb,var(--ac) 34%,#23252c),#0b0c10 78%)}
+.go-room.on{opacity:1}.go-room.dive{transform:scale(2.1);opacity:0}
+.go-stage,.go-photo,.go-hold,.go-lidbox{position:absolute;left:0;top:0;transform-origin:0 0}
+.go-stage{width:1000px;height:1px}
+.go-photo{width:1000px;pointer-events:none}.go-photo img{display:block;width:1000px;height:auto}
+.go-photo.base{filter:drop-shadow(0 26px 30px rgba(0,0,0,.55))}
+.go-fill{position:absolute;left:-1000px;top:-1000px;width:2100px;height:2400px}
+.go-lidbox{width:0;height:0}
+.go-hold{width:0;height:0}
+.go-hold>.go-cart,.go-hold>.go-disc,.go-hold>.go-coin{position:absolute;left:0;top:0;transform-origin:0 0}
+
+.go-disc .jw-disc{position:absolute;inset:0;display:block;rotate:var(--spin,0deg)}
+.go-cart .jw-cart.cp-genesis{inset:0;left:0;top:0;width:100%;aspect-ratio:auto;transform:none}
+.go-cart .jw-cart .cp-shell{filter:none!important}
+.go-cart.over .cp-label{background:linear-gradient(100deg,color-mix(in srgb,var(--shell,#93949b) 92%,#fff),var(--shell,#8b8c93));box-shadow:none}.go-cart.over .cp-label>*{visibility:hidden}
+.go-cart.over .cp-ds .cp-label{background:#222327}.go-cart.over .cp-n3ds .cp-label{background:#dfe3ea}.go-cart.over .cp-gg .cp-label{background:#1b1c1f}
+.go-disc.k-psp.over .jw-disc{border-radius:46% 46% 18% 18%!important;background:radial-gradient(circle at 50% 50%,#b9bdc8 0 9%,#4c4e55 10% 13%,#dfe3ea 14% 34%,#a9afbd 60%,#e9ecf1 61% 100%)!important}.go-cart.over .cp-body{filter:brightness(.8)}
+.go-disc.over .jw-disc img{visibility:hidden}
+.go-hub{position:absolute;left:0;top:0;width:0;height:0}
+.go-hub::before{content:"";position:absolute;left:-85px;top:-85px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,#c8cad0 0 28%,#5a5c63 32% 60%,#8b8d95 64%,#3a3b40)}
+.go-coin{border-radius:50%;background:radial-gradient(circle at 36% 30%,#ffe9a6,#e0a93a 55%,#9a6a14);box-shadow:inset 0 0 0 26px #c98f22,inset 0 0 0 34px #ffe08a}
+.go-coin i{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;font:900 250px/1 Georgia,serif;color:#8a5a0c;text-shadow:0 6px 0 #ffe9a6}.go-coin small{font:800 62px/1 system-ui;letter-spacing:.1em}
+.go-skip,.go-wait{position:absolute;z-index:9;left:0;right:0;bottom:22px;margin:0;text-align:center;color:#fff;font-size:14px;opacity:.55;pointer-events:none;mix-blend-mode:difference}
+.go-wait{bottom:48%;font-size:22px;opacity:.75;animation:wpIn .6s}
+@keyframes goTv{0%{clip-path:inset(49.8% 30% 49.8% 30%);filter:brightness(4)}45%{clip-path:inset(49.4% 0 49.4% 0);filter:brightness(3)}100%{clip-path:inset(0);filter:none}}
+.go-patch{position:absolute;left:600px;top:11px;width:262px;height:180px;background:linear-gradient(197deg,#5a5758,#545152 45%,#494748 72%,#403e3f)}
+/* each console's own feel: corners, lettering, the chosen row, a stripe on top */
+#conStripe{position:fixed;left:0;right:0;top:0;height:4px;z-index:60;background:var(--stripe,none);pointer-events:none}
+html:is([data-theme=nes],[data-theme=gb],[data-theme=gbc],[data-theme=arcade],[data-theme=gamegear]) :is(h1,h2,.libhead h1,.rowhead h2,.hero h1,.detail-hero h1,aside .brand b){font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;letter-spacing:-.045em;font-weight:800}
+html:is([data-theme=genesis],[data-theme=gba],[data-theme=saturn],[data-theme=n64]) :is(h1,h2,.libhead h1,.rowhead h2,.hero h1,.detail-hero h1,aside .brand b){font-style:italic;font-weight:850}
+html:is([data-theme=ps2],[data-theme=psp],[data-theme=vita],[data-theme=xbox]) :is(h1,h2,.libhead h1,.rowhead h2,.hero h1,.detail-hero h1,aside .brand b){font-weight:450;letter-spacing:.012em}
+html:is([data-theme=nes],[data-theme=gb],[data-theme=arcade],[data-theme=genesis]) :is(.pillbtn,.ghostbtn,#navPill,.themes button,.systile,.setcard,.searchwrap){border-radius:5px}
+html:is([data-theme=ps2],[data-theme=saturn],[data-theme=xbox],[data-theme=snes],[data-theme=n64]) :is(.pillbtn,.ghostbtn,#navPill){border-radius:9px}
+html:is([data-theme=wii],[data-theme=ds],[data-theme=n3ds],[data-theme=vita],[data-theme=xbox360]) :is(#navPill,.searchwrap){border-radius:99px}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]){--navhi:var(--accent)}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) aside nav button.active,html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) aside nav button.active .count{color:#fff}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) nav button.active .count{background:rgba(255,255,255,.2)}
+html[data-theme=nes] .pillbtn{box-shadow:0 4px 0 #6d0a11,0 6px 0 rgba(0,0,0,.25)}
+html[data-theme=gb] .pillbtn{box-shadow:0 4px 0 #4a0c2a}
+html[data-theme=arcade] .pillbtn{box-shadow:0 0 0 1px #ff9bd0,0 0 26px rgba(255,63,160,.55)}
+html[data-theme=arcade] :is(h1,h2){text-shadow:0 0 18px rgba(255,63,160,.55)}
+html[data-theme=n64]{--navhi:linear-gradient(90deg,rgba(228,0,43,.34),rgba(255,194,14,.20) 45%,rgba(0,158,73,.18))}
+html[data-theme=gbc]{--navhi:linear-gradient(90deg,rgba(224,48,95,.36),rgba(138,79,208,.30) 50%,rgba(31,155,215,.22))}
+html[data-theme=wii]{--navhi:linear-gradient(#fff,#e9f7fc);--tintline:#34beed}
+html[data-theme=wii] #navPill{box-shadow:0 0 0 2px #34beed,0 6px 18px rgba(52,190,237,.35)!important}
+html[data-theme=switch]{--navhi:linear-gradient(90deg,rgba(10,185,230,.34),rgba(10,185,230,.06) 48%,rgba(255,60,75,.10) 52%,rgba(255,60,75,.32))}
+html[data-theme=switch2]{--navhi:linear-gradient(90deg,rgba(53,182,221,.32),rgba(53,182,221,.05) 48%,rgba(255,122,92,.08) 52%,rgba(255,122,92,.30))}
+html[data-theme=genesis]{--navhi:linear-gradient(90deg,rgba(216,33,42,.55),rgba(224,176,74,.16))}
+html[data-theme=gamegear]{--navhi:linear-gradient(90deg,rgba(226,35,26,.30),rgba(25,161,95,.26) 50%,rgba(30,111,208,.34))}
+html[data-theme=ps2]{--navhi:linear-gradient(90deg,rgba(90,160,255,.30),rgba(138,107,255,.10))}
+html[data-theme=ps2] #navPill{box-shadow:0 0 26px rgba(90,160,255,.34)!important}
+html:is([data-theme=psp],[data-theme=vita]){--navhi:linear-gradient(90deg,rgba(255,255,255,.24),rgba(255,255,255,.05))}
+html[data-theme=xbox] #navPill{box-shadow:0 0 0 1px rgba(143,221,58,.55),0 0 24px rgba(143,221,58,.30)!important}
+html[data-theme=xbox360]{--navhi:linear-gradient(#e6f5d0,#cdeaa6)}
+/* the picker: every console on its own colors */
+.themes.con{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;margin-top:4px}
+.themes.con h3{margin-top:18px}
+.themes.con button{position:relative;display:block;height:122px;padding:0;overflow:hidden;border-radius:14px!important;background:radial-gradient(90% 100% at 78% 20%,color-mix(in srgb,var(--ca) 42%,var(--cb)),var(--cb) 72%)!important;color:var(--ct);border:1px solid color-mix(in srgb,var(--ct) 22%,transparent);transition:transform .25s var(--ease),box-shadow .25s}
+.themes.con button:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(0,0,0,.34)}
+.themes.con button.active{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--accent)}
+.themes.con button img{position:absolute;right:6px;top:9px;width:72%;height:72px;object-fit:contain;object-position:100% 50%;filter:drop-shadow(0 6px 9px rgba(0,0,0,.4));transition:transform .3s var(--ease)}
+.themes.con button:hover img{transform:scale(1.07)}
+.themes.con button b{position:absolute;left:12px;right:12px;bottom:13px;font-size:14px;font-weight:750;text-align:left;color:var(--ct)!important}
+.themes.con button i{position:absolute;left:0;right:0;bottom:0;height:5px}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) aside nav button.active{--iconfg:#fff}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) aside nav button.active .navicon{background:rgba(255,255,255,.16);border-color:transparent}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) #sideSettings.active{--iconfg:#fff;color:#fff}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) #sideSettings.active .navicon{background:rgba(255,255,255,.16);border-color:transparent}
+html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) :is(#sideSettings.active,aside nav button.active) .navicon svg{color:#fff!important}
+#langLike{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit;font-size:14px}
+/* pictures, as big as the screen */
+.shot{border:0;background:none;padding:0;font:inherit;cursor:zoom-in}.shot img{transition:transform .25s var(--ease),border-color .2s}.shot:hover img{transform:scale(1.03);border-color:var(--tintline)}
+.detail-poster{cursor:zoom-in}
+#bigPic{position:fixed;inset:0;z-index:410;background:rgba(4,5,8,.94);backdrop-filter:blur(14px);color:#fff;animation:wpIn .18s ease;transition:opacity .18s;user-select:none}
+#bigPic.bye{opacity:0;pointer-events:none}
+.bp-stage{position:absolute;inset:22px 84px 128px;display:grid;place-items:center;cursor:zoom-out}
+#bigPic.one .bp-stage{bottom:64px}
+.bp-stage img{max-width:none;border-radius:6px;box-shadow:0 26px 80px rgba(0,0,0,.65);cursor:zoom-in;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.bp-stage img.dots{image-rendering:pixelated;border-radius:0}
+#bigPic.near .bp-stage{z-index:2;inset:0}#bigPic.near .bp-stage img{cursor:zoom-out;transition-duration:.08s}
+#bigPic.near :is(.bp-a,.bp-foot){opacity:0;pointer-events:none}
+.bp-x,.bp-a{position:absolute;z-index:3;display:grid;place-items:center;border:1px solid rgba(255,255,255,.22);border-radius:50%;background:rgba(30,32,40,.72);color:#fff;cursor:pointer;font:400 30px/1 system-ui;transition:background .2s,opacity .2s}
+.bp-x:hover,.bp-a:hover{background:rgba(90,96,112,.85)}
+.bp-x{right:18px;top:18px;width:46px;height:46px;font-size:19px}.bp-a{top:calc(50% - 72px);width:54px;height:54px;padding-bottom:5px}.bp-a.l{left:16px}.bp-a.r{right:16px}
+#bigPic.one .bp-a{display:none}
+.bp-foot{position:absolute;left:16px;right:16px;bottom:12px;text-align:center;transition:opacity .2s}.bp-foot p{margin:0 0 9px;font-size:15px}.bp-foot span{opacity:.65;margin-left:6px}
+.bp-row{display:flex;gap:9px;overflow-x:auto;justify-content:safe center;scrollbar-width:none;padding:3px}
+.bp-row button{flex:none;width:74px;height:62px;padding:3px;border-radius:9px;border:2px solid transparent;background:rgba(255,255,255,.08);cursor:pointer;opacity:.6}.bp-row button.on,.bp-row button:hover{opacity:1}.bp-row button.on{border-color:var(--tint)}
+.bp-row img{width:100%;height:100%;object-fit:contain;border-radius:5px}
+@media(max-width:760px){.bp-stage{inset:70px 10px 132px}.bp-a{top:auto;bottom:44px;width:44px;height:44px;z-index:4}}
+/* the start-up on its own screen: right shape, picture tube look */
+.go-tv{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(60% 60% at 50% 46%,color-mix(in srgb,var(--ac) 20%,#15171c),#050608 75%);animation:none}
+.go-set{position:relative;--u:min(76vh / var(--sh),82vw / var(--sw));width:calc(var(--u)*var(--sw));height:calc(var(--u)*var(--sh));animation:wpIn .2s ease}
+.go-scr{position:absolute;inset:0;overflow:hidden;background:#050506;animation:goTv .42s cubic-bezier(.2,.8,.2,1)}
+.go-scr :is(video,.go-art){position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+.go-tv.tv .go-set{border-radius:3.2vh/4.2vh;box-shadow:0 0 0 .5vh #060607,0 0 0 2.6vh #26282d,0 0 0 2.75vh #4a4d55,0 0 0 3.4vh #15161a,0 5vh 9vh 2vh rgba(0,0,0,.75),0 0 16vh color-mix(in srgb,var(--ac) 30%,transparent)}
+.go-tv.tv :is(.go-scr,.go-lines,.go-glass){border-radius:3vh/4vh}
+.go-tv.tv .go-scr video{filter:contrast(1.08) saturate(1.16) brightness(1.06)}
+.go-lines,.go-glass{position:absolute;inset:0;pointer-events:none}
+.go-tv.tv .go-lines{background:repeating-linear-gradient(rgba(0,0,0,.30) 0 1px,rgba(0,0,0,.02) 1px 2px,transparent 2px 3px),repeating-linear-gradient(90deg,rgba(255,40,40,.055) 0 1px,rgba(40,255,40,.04) 1px 2px,rgba(60,60,255,.06) 2px 3px);animation:goFlick .11s steps(2) infinite}
+@keyframes goFlick{50%{opacity:.86}}
+.go-tv.tv .go-glass{background:linear-gradient(155deg,rgba(255,255,255,.13),rgba(255,255,255,.03) 24%,transparent 38%),radial-gradient(120% 120% at 50% 50%,transparent 56%,rgba(0,0,0,.5));box-shadow:inset 0 0 7vh rgba(0,0,0,.55),inset 0 0 1vh rgba(0,0,0,.7)}
+.go-tv.tv .go-scr::after{content:"";position:absolute;left:0;right:0;height:24%;top:-30%;background:linear-gradient(transparent,rgba(255,255,255,.045),transparent);animation:goRoll 4.5s linear infinite}
+@keyframes goRoll{to{top:120%}}
+.go-tv.lcd .go-set{--u:min(66vh / var(--sh),70vw / var(--sw));border-radius:1.4vh;box-shadow:0 0 0 2.4vh #0d0e11,0 0 0 2.6vh #3b3e46,0 5vh 9vh 1vh rgba(0,0,0,.7)}
+.go-tv.lcd .go-lines{background:repeating-linear-gradient(rgba(0,0,0,.10) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,rgba(0,0,0,.10) 0 1px,transparent 1px 4px)}
+.go-snow{position:absolute;inset:0;opacity:0;background:repeating-radial-gradient(circle at 17% 32%,#fff 0 1px,#111 1px 2px,#888 2px 3px) 0 0/7px 5px,repeating-linear-gradient(97deg,#000 0 1px,#bbb 1px 3px,#333 3px 4px);background-blend-mode:difference}
+.go-tv.tv.bare .go-snow{animation:goSnow 1.1s steps(9) both}
+@keyframes goSnow{0%{opacity:.75;background-position:0 0,0 0}42%{opacity:.75;background-position:43px 91px,17px 3px}50%,100%{opacity:0;background-position:9px 31px,40px 3px}}
+/* the 3D loading scene */
+.go-3d{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 26px 24px rgba(0,0,0,.42))}
+/* the Games page: the logo on a TV, the real console under it, nothing else */
+.sysgrid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:24px}
+.systile{padding:14px 14px 0;border-radius:26px;background:radial-gradient(78% 52% at 50% 78%,color-mix(in srgb,var(--ac) 40%,transparent),transparent 72%),linear-gradient(#262830,#121317 62%,#0c0d10);outline-offset:4px}
+.systile:hover{transform:translateY(-6px)}
+.con3{position:relative;height:236px;margin:2px -14px 0;isolation:isolate}
+.con3::before{content:"";position:absolute;z-index:-1;left:14%;right:14%;bottom:22px;height:26px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.72),transparent);transition:transform .3s,opacity .3s}
+.con3 canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .35s,transform .35s var(--ease)}
+.con3.ok canvas{opacity:1}.con3 img{position:absolute;inset:16px 24px 26px;width:calc(100% - 48px);height:calc(100% - 42px);object-fit:contain;filter:drop-shadow(0 12px 10px rgba(0,0,0,.5));opacity:0;transition:opacity .3s,transform .35s var(--ease)}
+.con3.flat canvas{display:none}.con3.flat img{opacity:1}
+.systile:hover .con3 canvas,.systile:hover .con3 img{transform:scale(1.05) translateY(-3px)}
+/* NES: the whole box is drawn in 3D over the plain one */
+.n6b-nes>canvas.n3{position:absolute;left:-22%;top:-36%;width:144%;height:146%;pointer-events:none;opacity:0;z-index:1}
+.n6b-nes.n3ok>canvas.n3{opacity:1}.n6b-nes.n3ok>.n6{visibility:hidden!important}.n6b-nes.n3ok>.n6 *{visibility:hidden!important}
+.n6b-nes.n3ok{overflow:visible;contain:none}.n6b-nes>.playov{z-index:2}
+.card:has(.n3ok):hover{z-index:6}
+/* the real boxes: nothing of the drawn one moves while the solid one is there */
+canvas.e3{position:absolute;pointer-events:none;z-index:4;max-width:none}
+.poster.cartpak.e3ok{overflow:visible!important;contain:none}
+.poster.cartpak.e3ok>*:not(canvas.e3):not(.playov),.poster.cartpak.e3ok>*:not(canvas.e3):not(.playov) *{visibility:hidden!important}
+.poster.cartpak.e3ok>.playov{z-index:6;translate:none!important}
+.card:has(.e3ok),.card:has(.e3ok):hover{z-index:30;transform:none}
+.poster.cartpak.e3box,.card:hover .poster.cartpak.e3box{background:none;border:0;box-shadow:none;overflow:visible;border-radius:0}
+.e3box>.e3f,.card:hover .poster.cartpak.e3box>.e3f{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;transform:none;border-radius:2px}
+canvas.e3r{position:absolute;pointer-events:none;max-width:none}.e3rest>.e3f{visibility:hidden}
+.card,.poster.e3box{transition:translate .45s cubic-bezier(.3,.7,.2,1),transform .28s cubic-bezier(.22,.8,.28,1)}
+.e3mv>.e3f,.card:hover .poster.cartpak.e3mv>.e3f{object-fit:contain;object-position:50% 100%}
+.card::after{background:var(--hue,var(--tint))}.card:hover::after,.card:focus-visible::after{opacity:.68}
+.grid.gamesgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--gtile,176px)),var(--gtile,176px)));justify-content:space-between}
+.tilesize input[type=range]{width:190px}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.32s;animation-timing-function:cubic-bezier(.3,.6,.3,1)}
+aside{z-index:45}

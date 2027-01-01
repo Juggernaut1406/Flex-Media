@@ -1,0 +1,266 @@
+/* ===== cartridges in their own plastic. The photo keeps its light and
+   shade; --shell is the colour it is moulded in. ===== */
+.cp-nes{--ph:url(/cartshell/nes) center/100% 100% no-repeat}.cp-snes{--ph:url(/cartshell/snes) 52.5% 30.1%/108.7% 115.74% no-repeat}
+.cp-genesis{--ph:url(/cartshell/genesis) center/100% 100% no-repeat}.cp-gb,.cp-gbc{--ph:url(/cartshell/gb) 50% 52.5%/139.66% 146.6% no-repeat}
+.cp-gba{--ph:url(/cartshell/gba) 50% 28.2%/108.7% 118.5% no-repeat}.cp-n64{--ph:url(/cartshell/n64) 57.6% 51.6%/103.04% 153.6% no-repeat}
+.cc .cp-body{isolation:isolate}
+.cc .cp-body::before{content:"";position:absolute;inset:0;background:var(--ph),#bbb;filter:grayscale(1) brightness(1.42) contrast(1.06)}
+.cc .cp-body::after{content:"";position:absolute;inset:0;background:var(--shell);mix-blend-mode:multiply}
+.cp-genesis.cc .cp-body::before{filter:grayscale(1) brightness(4.2) contrast(.9)}
+/* Color-only games: smoky see-through plastic with the board behind it */
+.cc-clear{--tint:150,160,174}
+.cc-clear .cp-body{isolation:isolate;background:linear-gradient(180deg,rgba(var(--tint),.42),rgba(var(--tint),.2) 22%,rgba(var(--tint),.26)),linear-gradient(90deg,transparent 8%,rgba(214,178,74,.55) 8%,rgba(214,178,74,.55) 10%,transparent 10%) 50% 96%/84% 5% repeat-x,linear-gradient(#2e6a4c,#1f4c38) 50% 84%/86% 72% no-repeat,linear-gradient(180deg,#3a4048,#2b3037)}
+.cc-clear .cp-body::before{content:"";position:absolute;inset:0;background:var(--ph);filter:grayscale(1) contrast(2.1) brightness(.98);mix-blend-mode:hard-light;opacity:.42}
+.cc-clear .cp-body::after{content:"";position:absolute;inset:0;background:linear-gradient(112deg,rgba(255,255,255,.34),rgba(255,255,255,.06) 24%,transparent 42%,transparent 78%,rgba(255,255,255,.16));box-shadow:inset 0 0 0 .9cqw rgba(255,255,255,.24)}
+:is(.cc,.cc-clear) .cp-shell{filter:drop-shadow(0 0 .6px rgba(255,255,255,.5)) drop-shadow(0 6px 10px rgba(0,0,0,.42))}
+/* ===== boxes that open like the real ones: flap, dust flaps, tray ===== */
+.n6b{--W:100cqw;--H:calc(100cqw/var(--car));--T:15cqw;--card:#efede6;--card2:#cfcbc0;--cw:46cqw;--cr:.84;--up:-52cqw;--dn:15cqw;--sc:.66}
+.poster.cartpak.n6b,.card:hover .poster.cartpak.n6b{perspective:1400px}
+.n6b .n6{top:calc(100cqw/var(--car) - var(--H))}
+.n6b-nes{--car:.706;--T:12cqw;--cw:58cqw;--cr:.8944;--card:#e9e7e1;--up:-62cqw;--dn:19cqw;--sc:.68}
+.n6b-snes{--car:1.407;--cw:66cqw;--cr:1.5406}
+.n6b-gb,.n6b-gbc,.n6b-gba{--car:1}.n6b-gba{--cw:58cqw;--cr:1.8164;--up:-46cqw}
+.n6b .n6-cart{left:calc(50% - var(--cw)/2);width:var(--cw);aspect-ratio:var(--cr)}
+.n6b.tall .n6-cart{left:calc(50% - var(--cw)/2);width:var(--cw);bottom:auto;top:5cqw}
+.n6b .cp-shell,.card:hover .n6b .cp-shell{position:absolute;inset:0;transform:none}
+.n6b.tall .n6-tray>.f::before,.n6b.tall .n6-tray>.f::after{display:none}
+.n6b-snes .n6-tray>.f{background:linear-gradient(180deg,rgba(0,0,0,.05),transparent 8%,transparent 92%,rgba(0,0,0,.14)),linear-gradient(115deg,#d9d6cf,#bfbbb2)}
+.n6b-snes .n6-tray>.f::after{width:72cqw;left:calc(50% - 36cqw);height:50cqw;border-radius:2cqw;background:linear-gradient(180deg,#77736a,#a5a196)}
+.n6b-snes .n6-cart{bottom:auto;top:calc(50% - 21.4cqw)}
+/* Game Boy: a clear plastic tray */
+:is(.n6b-gb,.n6b-gbc) .n6-tray>.f{background:linear-gradient(115deg,rgba(255,255,255,.82),rgba(214,221,230,.62) 40%,rgba(238,242,247,.74));box-shadow:inset 0 0 0 .5cqw rgba(255,255,255,.9),inset 0 0 0 1.1cqw rgba(96,108,126,.28),inset 0 1cqw 5cqw rgba(80,92,112,.3)}
+:is(.n6b-gb,.n6b-gbc) .n6-tray>.f::before{display:block!important;top:3cqw;left:calc(50% - var(--cw)/2 - 2.4cqw);right:auto;width:calc(var(--cw) + 4.8cqw);height:calc(var(--cw)/var(--cr) + 4cqw);border-radius:2cqw;background:rgba(120,132,150,.22);box-shadow:inset 0 .6cqw 1.6cqw rgba(50,60,78,.42),0 0 0 .4cqw rgba(255,255,255,.85)}
+/* NES: a black dust sleeve, the cartridge standing out of it */
+.n6b-nes .n6-tray>.f{inset:26cqw calc(50% - var(--cw)/2 - 1.6cqw) 0;background:linear-gradient(100deg,#2b2c30,#17181b 45%,#222327);box-shadow:inset 0 0 0 .4cqw rgba(255,255,255,.12)}
+.n6b-nes .n6-tray>.f::before{display:flex!important;content:"Nintendo";inset:auto 0 12cqw;height:auto;justify-content:center;background:none;box-shadow:none;color:#c9ccd2;font-weight:800;font-size:8cqw;font-style:italic}
+.n6b-nes .n6-tray>.t,.n6b-nes .n6-tray>.r{display:none}
+.card:hover .n6b.tall .n6{transform:translateX(var(--sh,0px)) translateY(var(--dn)) rotateX(-18deg) rotateY(-20deg) scale(var(--sc))}
+.card:hover .n6b.tall .n6>.n6-tray{transform:translateY(var(--up))}
+.card:hover .n6b.tall .n6-tray>.n6-cart{transform:translate3d(2cqw,-4cqw,8cqw) rotateY(10deg) rotateZ(-3deg)}
+.card:hover .n6b-nes.tall .n6-tray>.n6-cart{transform:translate3d(2cqw,-7cqw,1cqw)}
+.n6b>.playov{transition:translate .5s}.card:hover .n6b:not(.tall)>.playov{translate:calc(var(--sh,0px) + 44cqw) 5cqw}
+
+/* ===== cartridges in book-style cases: Genesis, DS, 3DS ===== */
+.k-gen{--car:.7;--p1:#303136;--p2:#111214;--dw:62;--dy:54;--ra:.6557;--tk:.16;--cx:47}
+.k-ds{--car:1.1;--p1:#34353a;--p2:#131416;--dw:30;--dy:62;--ra:.94;--tk:.1;--cx:50}
+.k-3ds{--car:1.125;--p1:#f6f8fa;--p2:#cfd6de;--dw:30;--dy:42;--ra:.94;--tk:.1;--cx:50}
+.jw-cart{position:absolute;inset:0;display:block;container-type:inline-size}.k3{position:absolute;left:-14%;top:-14%;width:128%;height:128%;opacity:0;pointer-events:none;z-index:3}.k3ok>.k3{opacity:1}.jw-disc.k3ok{overflow:visible!important;clip-path:none!important;-webkit-mask:none!important;mask:none!important;background:none!important;box-shadow:none!important;border-color:transparent!important;filter:none!important}.jw-disc.k3ok>img{visibility:hidden!important}.jw-disc.k3ok::before,.jw-disc.k3ok::after{display:none!important}.k3ok>.cp-shell,.k3ok>.cp-body,.k3ok>.cp-label{visibility:hidden!important}.k3ok .cp-shell *{visibility:hidden!important}
+.jw-cart .cp-shell,.card:hover .jw-cart .cp-shell{display:block;position:absolute;inset:0;transform:none;filter:drop-shadow(0 1cqw 2cqw rgba(0,0,0,.5))}
+.jw-cart .cp-body,.jw-cart .cp-label{position:absolute;display:flex}.jw-cart .cp-body{inset:0}
+.jw-cart.cp-genesis{inset:auto;left:50%;top:50%;width:calc(100%/var(--ra));aspect-ratio:1.525;transform:translate(-50%,-50%) rotate(-90deg)}
+:is(.k-gen,.k-ds,.k-3ds) :is(.jd,.jv-disc){border-radius:4%}
+.jc:is(.k-gen,.k-ds,.k-3ds) .jd{height:calc(var(--dw)/var(--ra)*1cqw);left:calc(var(--cx)*1cqw - var(--dw)*.5cqw);top:calc(var(--dy)/var(--car)*1cqw - var(--dw)/var(--ra)*.5cqw)}
+.jv.k-dvd:is(.k-gen,.k-ds,.k-3ds) .jv-disc{aspect-ratio:var(--ra);left:calc(var(--cx)*1% - var(--dw)*.5%);top:calc(var(--dy)*1% - var(--dw)/var(--ra)*var(--car)*.5%)}
+.card:hover .jc.k-gen:not(.multi) .jd,.row .card:hover .jc.k-gen:not(.multi) .jd{transform:translate3d(3cqw,-7cqw,20cqw) rotateY(-14deg) rotateZ(8deg)!important}
+.card:hover .jc:is(.k-ds,.k-3ds):not(.multi) .jd,.row .card:hover .jc:is(.k-ds,.k-3ds):not(.multi) .jd{transform:translate3d(0,-8cqw,24cqw) scale(1.5) rotateY(-14deg) rotateZ(-7deg)!important}
+.jv:is(.k-ds,.k-3ds) .jv-book{--w:min(760px,92cqw);width:var(--w)}
+.k-dvd:is(.k-ds,.k-3ds,.k-gen) .jw-lid.inner .jw-ins{left:7%;right:7%;top:5%;bottom:6%;filter:none}
+.k-dvd.k-gen .jw-lid.inner .jw-ins{left:9%;right:15%;top:6%;bottom:9%}
+.k-dvd.k-3ds .jw-lid:not(.inner){background:linear-gradient(90deg,#c3cad3,#f4f6f8 1.6%,#d3d9e1 3.4%,#e8ecf0)}
+/* Game Gear: cardboard box, the cartridge in its own clear snap case */
+.n6b-gg{--car:.69;--T:14cqw;--cw:52cqw;--cr:1.014;--card:#efede6;--up:-60cqw;--dn:19cqw;--sc:.68}
+.n6b-gg .n6-tray>.f{inset:3cqw calc(50% - var(--cw)/2 - 4cqw) auto;height:calc(var(--cw)/var(--cr) + 8cqw);border-radius:4cqw;background:linear-gradient(115deg,rgba(255,255,255,.72),rgba(214,221,230,.4) 45%,rgba(240,244,248,.62));box-shadow:inset 0 0 0 .7cqw rgba(255,255,255,.85),inset 0 0 0 1.4cqw rgba(90,102,120,.28),0 .8cqw 2cqw rgba(0,0,0,.3)}
+.n6b-gg .n6-tray>.t,.n6b-gg .n6-tray>.r{display:none}.n6b-gg.tall .n6-cart{top:7cqw}
+
+/* ===== Dreamcast: a clear case. The inlay shows through the tray and, when
+   the case is shut, as the strip beside the manual. ===== */
+.k-dc:not(.k-dvd){--p1:#f4f7fa!important;--p2:#dfe5ec!important}
+.k-dc .jw-tray{background:#f7f8fa;box-shadow:inset 0 0 0 1px rgba(255,255,255,.6),0 8px 18px rgba(0,0,0,.4)}
+.k-dc .jw-tray>img,.card:hover .poster.cartpak.k-dc .jw-tray>img{object-fit:cover;object-position:36% 50%}
+.k-dc .jw-lid .jw-ins img,.card:hover .poster.cartpak.k-dc .jw-ins img{object-fit:fill}
+.k-dc .jw-lid .jw-ins img.odd,.card:hover .poster.cartpak.k-dc .jw-ins img.odd{object-fit:contain;background:#0d0e10}
+.k-dc .cs-wall,.k-dc .cs-spin{opacity:.86}
+/* European games: the blue case */
+.k-dceu:not(.k-dvd){--p1:#2f7fd6!important;--p2:#1a56a8!important}
+.k-dceu .jw-tray{background:linear-gradient(135deg,#3b8be0,#1b5cb0)}
+
+/* ===== N64 boxes, tidied: the whole cover shows, the little flaps lie back
+   neatly, and nothing sits on the cartridge ===== */
+.cp-n64:not(.tall) .n6-front img,.card:hover .poster.cartpak.cp-n64:not(.tall) .n6-front img{object-fit:fill}
+.cp-n64 .n6-front{border-radius:.35cqw;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.cp-n64 .n6-front::after{background:linear-gradient(105deg,rgba(255,255,255,.09),transparent 26%,transparent 88%,rgba(0,0,0,.1));box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.cp-n64 .n6-dust{width:6.5cqw}
+.cp-n64 .n6-dust>i{border-radius:0 1.2cqw 1.2cqw 0;background:linear-gradient(90deg,#c9c5b9,var(--card) 30%,#e2dfd6)}
+.card:hover .cp-n64 .n6>.n6-dust.a{transform:rotateZ(-7deg)}
+.card:hover .cp-n64 .n6>.n6-dust.b{transform:rotateZ(7deg)}
+.card:hover .cp-n64:not(.tall) .n6-tray>.n6-cart{transform:translate3d(8cqw,-3cqw,6cqw) rotateY(10deg) rotateZ(-2deg)}
+.card:hover .cp-n64:not(.tall)>.playov{translate:calc(var(--sh,0px) + 55cqw) 13cqw}
+/* ===== Live TV guide: slimmer channel rows ===== */
+.guide .grow{min-height:76px}
+.guide .gchan,.guide .gchan:active{padding:5px 16px}
+.guide .gchan .num{height:30px;min-width:42px;font-size:15px}
+.guide .gprog{top:4px;bottom:4px;padding:5px 12px}
+.guide .gprog b{font-size:15px;line-height:1.2}
+.guide .gprog span{font-size:13px;margin-top:2px}
+.guide .gprog.tight{padding:4px 8px}
+.guide .gprog.tight b{font-size:13px;line-height:1.2;-webkit-line-clamp:3}
+
+/* ===== disc cases matched to photos of the real ones ===== */
+.k-ps2{--dy:62}
+.k-gc{--dy:47}
+.k-xb{--p1:#83c936;--p2:#4f9a1c}
+.k-x360{--p1:#97cf48;--p2:#5f9c22}
+.k-vita{--p1:#2f78e4;--p2:#1546ab;--dy:43.5;--sp:#1b4fb4}
+.k-vita .jw-disc.made::before{content:"PS VITA";display:flex;align-items:center;justify-content:center;inset:auto;left:7%;top:6%;width:86%;height:14%;transform:none;border-radius:3px 3px 0 0;background:#1763c9;color:#fff;font:700 calc(var(--cu,22cqw)*.062)/1 "Segoe UI",sans-serif;letter-spacing:.04em;white-space:nowrap;overflow:hidden}
+.k-vita .jw-disc.made img.cov,.card:hover .poster.cartpak.k-vita .jw-disc.made img.cov{inset:20% 7% 15%;width:86%;height:65%;border-radius:0 0 4% 4%}
+/* Saturn: a clear lid on a black tray, like a tall CD case */
+.k-sat .jw-lid.inner{background:linear-gradient(115deg,rgba(226,232,240,.3),rgba(180,190,204,.13) 45%,rgba(230,236,243,.26));box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45),0 10px 24px rgba(0,0,0,.3)}
+.k-sat .jw-lid.inner .jw-ins{left:2%;right:8%;top:1.6%;bottom:1.6%}
+/* ===== side menu: uses the whole height, so nothing hides behind a blank gap ===== */
+aside{gap:10px;padding:16px 12px 12px}
+aside .navwrap{flex:1 1 auto;min-height:0;max-height:none;height:auto;display:flex;flex-direction:column}
+aside nav{flex:1 1 auto;min-height:0;max-height:none;height:auto;display:flex;flex-direction:column;overflow:hidden;padding-right:0}
+#navTop{flex:none;display:flex;flex-direction:column;gap:2px;padding-bottom:2px}
+#navScroll{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-right:2px}
+#navScroll>*{flex:none}
+#navScroll button{white-space:nowrap;gap:10px}
+aside nav button{padding:6px 10px}
+
+/* ===== jewel case, one to one. Measured from photos (142 x 125 mm): hinge
+   strip 0-9.6% on the tray, the lid from there to the edge, two small arms to
+   a pivot at 4%. Open, the lid lands right beside the tray. ===== */
+:is(.jc,.jv):not(.k-dvd){--hb:9.6%}
+.jc:not(.k-dvd) .jc-lid,.jv:not(.k-dvd) .jv-lid{transform-origin:4% 50%}
+.jc:not(.k-dvd) .jc-lid .jw-lid,.jv:not(.k-dvd) .jv-lid .jw-lid{border-radius:.8%;box-shadow:none}
+.jc:not(.k-dvd) .jc-lid .jw-lid:not(.inner),.jv:not(.k-dvd) .jv-lid .jw-lid:not(.inner){left:var(--hb);right:0;background:linear-gradient(90deg,rgba(255,255,255,.5),rgba(255,255,255,.1) .7%,rgba(20,21,24,.9) 1.1%,#17181b 98.6%,rgba(255,255,255,.35))}
+.jc:not(.k-dvd) .jc-lid .jw-lid.inner{left:0;right:var(--hb)}
+.jv:not(.k-dvd) .jv-lid .jw-lid.inner{left:0;right:var(--hb)}
+.jc:not(.k-dvd) .jc-lid .jw-lid.inner,.jv:not(.k-dvd) .jv-lid .jw-lid.inner{background:linear-gradient(115deg,rgba(255,255,255,.17),rgba(255,255,255,.05) 40%,rgba(255,255,255,.12))}
+.jc:not(.k-dvd) .jc-lid .jw-lid:not(.inner) .jw-ins,.jv:not(.k-dvd) .jv-lid .jw-lid:not(.inner) .jw-ins{left:1.7%;right:1.2%;top:1.3%;bottom:1.3%;box-shadow:none}
+.jc:not(.k-dvd) .jc-lid .jw-lid.inner .jw-ins,.jv:not(.k-dvd) .jv-lid .jw-lid.inner .jw-ins{left:1.2%;right:1.7%;top:1.3%;bottom:1.3%;box-shadow:0 0 2px rgba(0,0,0,.5)}
+.jc:not(.k-dvd) .jc-lid .jw-lid::after,.jv:not(.k-dvd) .jv-lid .jw-lid::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.5),inset 0 0 0 2px rgba(0,0,0,.16)}
+/* the two arms of the lid */
+.jc:not(.k-dvd) .jc-lid::before,.jv:not(.k-dvd) .jv-lid::before{content:"";position:absolute;z-index:4;left:2.4%;width:7.4%;top:0;bottom:0;pointer-events:none;background:linear-gradient(rgba(255,255,255,.62),rgba(255,255,255,.2)) 0 0/100% 2% no-repeat,linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,.62)) 0 100%/100% 2% no-repeat}
+/* the strip on the tray, seen open and shut */
+.jw-bar{position:absolute;left:0;top:.5%;bottom:.5%;width:calc(var(--hb) + .2%);z-index:1;overflow:hidden;border-radius:2px 0 0 2px;backface-visibility:hidden;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,.32),rgba(255,255,255,.05) 9%,transparent 24%,rgba(0,0,0,.35) 90%,rgba(255,255,255,.2) 96%,rgba(0,0,0,.5)),repeating-linear-gradient(180deg,#2c2e33 0 1.1%,#0f1012 1.1% 2.2%)}
+.jv .jw-bar{transform:translateZ(calc(var(--t) - 2px))}
+.jw-bar.dc{background:#fff}
+.jw-bar.dc img,.card:hover .poster.cartpak .jw-bar.dc img{position:absolute;left:-44.6%;top:0;width:1144%;height:100%;max-width:none;object-fit:fill;transform:none;border-radius:0}
+.jw-bar span{display:none}
+.jw-bar.plain span{display:flex;align-items:center;gap:.25em;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font:500 5cqw/1 "Segoe UI",sans-serif;color:#1d1e22}
+.jv .jw-bar.plain span{font-size:24px}
+.jw-bar i{width:.95em;height:.95em;border-radius:50%;background:repeating-radial-gradient(circle at 50% 50%,#ea5b1c 0 12%,#fff 12% 21%,#ea5b1c 21% 33%)}
+.jw-bar.dc::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(255,255,255,.7),rgba(255,255,255,.06) 10%,transparent 60%,rgba(255,255,255,.4) 93%,rgba(30,38,52,.35));box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.k-dc.jc .jc-lid .jw-lid:not(.inner),.k-dc.jv .jv-lid .jw-lid:not(.inner){background:#f3f5f8}
+.k-dceu .jw-bar.dc{background:linear-gradient(90deg,#1c5cb2,#3d8ee4 40%,#1f62ba)}
+.k-dceu .jw-bar.plain span{display:none}
+.k-dceu.jc .jc-lid .jw-lid:not(.inner),.k-dceu.jv .jv-lid .jw-lid:not(.inner){background:#2468bd}
+
+/* ===== moving between pages ===== */
+:root{--ease:cubic-bezier(.2,.8,.2,1)}
+.view.on{animation:pgDown .46s var(--ease)}
+[data-way="up"] .view.on{animation-name:pgUp}
+[data-way="in"] .view.on{animation-name:pgIn}
+[data-way="out"] .view.on{animation-name:pgOut}
+[data-way="same"] .view.on{animation-name:pgSame;animation-duration:.3s}
+@keyframes pgDown{from{opacity:0;transform:translateY(34px)}}
+@keyframes pgUp{from{opacity:0;transform:translateY(-34px)}}
+@keyframes pgIn{from{opacity:0;transform:scale(.965)}}
+#view-detail{transform-origin:50% 40vh}
+@keyframes pgOut{from{opacity:0}}
+@keyframes pgSame{from{opacity:0}}
+.moving .hero,.moving .detail-hero{animation:none}
+@keyframes cardUp{from{opacity:0;translate:0 22px}}
+.moving:not([data-way="out"]) .view.on .grid>.card:nth-child(-n+18),.moving:not([data-way="out"]) .view.on .row .card:nth-child(-n+7),.moving:not([data-way="out"]) .view.on .systile:nth-child(-n+18){animation:cardUp .5s var(--ease) backwards;animation-delay:calc(90ms + var(--ci,0)*26ms)}
+:is(.grid>.card,.row .card,.systile):nth-child(2){--ci:1}:is(.grid>.card,.row .card,.systile):nth-child(3){--ci:2}:is(.grid>.card,.row .card,.systile):nth-child(4){--ci:3}:is(.grid>.card,.row .card,.systile):nth-child(5){--ci:4}:is(.grid>.card,.row .card,.systile):nth-child(6){--ci:5}:is(.grid>.card,.row .card,.systile):nth-child(7){--ci:6}:is(.grid>.card,.row .card,.systile):nth-child(8){--ci:7}:is(.grid>.card,.row .card,.systile):nth-child(9){--ci:8}:is(.grid>.card,.row .card,.systile):nth-child(10){--ci:9}:is(.grid>.card,.row .card,.systile):nth-child(11){--ci:10}:is(.grid>.card,.row .card,.systile):nth-child(12){--ci:11}:is(.grid>.card,.row .card,.systile):nth-child(13){--ci:12}:is(.grid>.card,.row .card,.systile):nth-child(14){--ci:13}:is(.grid>.card,.row .card,.systile):nth-child(15){--ci:14}:is(.grid>.card,.row .card,.systile):nth-child(16){--ci:15}:is(.grid>.card,.row .card,.systile):nth-child(17){--ci:16}:is(.grid>.card,.row .card,.systile):nth-child(18){--ci:17}
+/* the gliding highlight */
+#nav{position:relative}
+#navPill{position:absolute;left:0;top:0;z-index:0;border:1px solid transparent;border-radius:14px;pointer-events:none;transition:transform .42s var(--ease),width .3s var(--ease),height .3s var(--ease),background .3s ease,opacity .2s ease}
+#navTop,#navScroll{position:relative;z-index:1}
+aside nav button.active.pilled,aside nav button.active.pilled:hover{background:transparent;border-color:transparent;box-shadow:none}
+aside nav button .navicon{transition:color .25s ease,background .25s ease,border-color .25s ease}
+@media(prefers-reduced-motion:reduce){.view.on,.moving .view.on .card,.moving .view.on .systile{animation:none!important}#navPill{transition:none}}
+
+/* ===== DVD and Blu-ray cases drawn from photos: two clips on the lid, the
+   disc in the middle of its ring ===== */
+.mvx-dvd .mx-in{background:var(--dvl) center/100% 100% no-repeat,repeating-radial-gradient(circle at 30% 20%,rgba(255,255,255,.012) 0 1px,transparent 1px 3px),linear-gradient(225deg,#303237,#17181b 75%)}
+.mvx-dvd .mx-tray{background:var(--dvt) center/100% 100% no-repeat,linear-gradient(135deg,#2b2d31,#141518)}
+.mvx-bd .mx-in{background:var(--dvl) center/100% 100% no-repeat,linear-gradient(225deg,#4a9fe8,#1160b8 75%)}
+.mvx-bd .mx-tray{background:var(--dvt) center/100% 100% no-repeat,linear-gradient(135deg,#3f94e0,#1259ab)}
+.mvx-bd .mx-tray::after{display:none}
+.mx-disc{left:6cqw;top:31cqw}
+/* ===== the cassette ===== */
+.mx-tape{background:var(--tape) center/100% 100% no-repeat;border-radius:1.6cqw}
+.tp-label{position:absolute;left:28.4%;top:30.2%;width:43.6%;height:39.6%;overflow:hidden;border-radius:.6cqw;background:#e9e7e0;box-shadow:0 0 0 .2cqw rgba(0,0,0,.5)}
+.mvx .tp-label img,.card:hover .mvx .tp-label img{position:absolute;inset:0;width:100%;height:62%;object-fit:cover;object-position:50% 25%;transform:none;border-radius:0}
+.tp-label b{position:absolute;left:4%;right:4%;top:64%;bottom:12%;display:grid;place-items:center;text-align:center;color:#17181b;font-weight:800;font-size:3.6cqw;line-height:1.1;overflow:hidden}
+.tp-label i{position:absolute;left:0;right:0;bottom:2.5%;text-align:center;font:italic 800 3cqw/1 Arial,sans-serif;color:#5b5e66}
+/* ===== the cardboard sleeve: open at the side, the tape slides out ===== */
+.mvx-sl{--T:19cqw;--H:150cqw}
+.sl,.sl>*,.sl-tape>*{position:absolute;box-sizing:border-box}
+.sl{inset:0;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+.sl-front{inset:0;overflow:hidden;border-radius:.8cqw;background:#17181c;box-shadow:0 3cqw 7cqw rgba(0,0,0,.42)}
+.sl-front .mx-ins{inset:0}
+.sl-front::before{content:"";position:absolute;z-index:2;right:-6.5cqw;top:50%;width:13cqw;height:15cqw;margin-top:-7.5cqw;border-radius:50%;background:radial-gradient(circle at 30% 50%,#26272b,#0c0d0f 70%);box-shadow:inset .7cqw 0 1cqw rgba(0,0,0,.9),0 0 0 .35cqw rgba(244,240,230,.75)}
+.sl-front::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 .3cqw rgba(255,255,255,.2),inset 1cqw 0 1.2cqw -.6cqw rgba(255,255,255,.28)}
+.sl-back{inset:0;transform:translateZ(calc(var(--T)*-1));background:#cfcabd}
+.sl-in{inset:1cqw 0 1cqw 1cqw;transform:translateZ(calc(var(--T)*-1 + .6cqw));background:linear-gradient(90deg,#1a1917,#6d685c)}
+.sl-top,.sl-bot{left:0;width:100%;height:var(--T);overflow:hidden;background:#26272c}
+.sl-top{top:0;transform-origin:0 0;transform:rotateX(-90deg)}
+.sl-bot{bottom:0;transform-origin:0 100%;transform:rotateX(90deg)}
+.sl-ink{position:absolute;inset:0;overflow:hidden}
+.sl-ink img,.card:hover .poster .sl-ink img{position:absolute;inset:-30%;width:160%;height:160%;object-fit:cover;filter:blur(6px) brightness(.72) saturate(1.15);transform:none}
+.sl-tape{left:18cqw;top:2.4cqw;width:80cqw;height:145.2cqw;transform-style:preserve-3d;transform:translateZ(calc(var(--T)*-.06));transition:transform .75s cubic-bezier(.3,.7,.2,1)}
+.tp-face{inset:0;border-radius:1.2cqw;background:var(--tape) center/100% 100% no-repeat}
+.tp-side{left:100%;top:0;width:calc(var(--T)*.86);height:100%;transform-origin:0 0;transform:rotateY(90deg);background:linear-gradient(90deg,rgba(255,255,255,.12),transparent 10%,transparent 88%,rgba(0,0,0,.5)),linear-gradient(transparent 0 24%,rgba(0,0,0,.55) 24% 24.6%,rgba(238,236,228,.92) 24.6% 75.4%,rgba(0,0,0,.55) 75.4% 76%,transparent 76%) 50% 0/56% 100% no-repeat,repeating-linear-gradient(180deg,#26272a 0 .5cqw,#17181a .5cqw 1cqw)}
+.tp-top{left:0;top:0;width:100%;height:calc(var(--T)*.86);transform-origin:0 0;transform:rotateX(-90deg);background:linear-gradient(#35373c,#1b1c1f)}
+/* shut: only the printed front is drawn */
+.sl>:not(.sl-front),.sl-tape>*{visibility:hidden;transition:visibility 0s .75s,transform .6s cubic-bezier(.35,.1,.2,1)}
+:is(.card,.detail-poster):hover .sl>*,:is(.card,.detail-poster):hover .sl-tape>*{visibility:visible;transition-delay:0s}
+:is(.card,.detail-poster):hover .mvx-sl .sl{transform:translateX(calc(var(--sh,0px) - 8cqw)) rotateX(-8deg) rotateY(-27deg) scale(.92)}
+:is(.card,.detail-poster):hover .mvx-sl .sl-tape{transform:translate3d(58cqw,0,calc(var(--T)*-.06));transition-delay:.22s}
+.card:hover .mvx-sl>.playov{translate:var(--sh,0px)}
+@media(prefers-reduced-motion:reduce){.sl,.sl *{transition:none!important}}
+
+/* ===== NES Game Pak from photos ===== */
+.poster .cp-nes .cp-body,.cp-nes .cp-body{background:var(--nes) center/100% 100% no-repeat}
+.cp-nes:is(.cc,.cc-clear) .cp-body{background-blend-mode:normal}
+/* ===== cartridges have a real thickness ===== */
+.n6-tray>.n6-cart{transform-style:preserve-3d;--dp:14%;--sd:#5f5f63;--sd2:#3c3c40}
+.n6-cart .cp-shell,.card:hover .n6-cart .cp-shell{filter:none}
+.n6-cart::before{content:"";position:absolute;left:calc(100% - .5cqw);top:1.2%;height:97.6%;width:calc(var(--cw,60cqw)*.14);width:var(--dp);transform-origin:0 0;transform:rotateY(90deg);border-radius:1px;background:linear-gradient(90deg,rgba(255,255,255,.22),transparent 12%,transparent 46%,rgba(0,0,0,.5) 48%,rgba(255,255,255,.14) 52%,transparent 56%,rgba(0,0,0,.35)),linear-gradient(var(--sd),var(--sd2))}
+.n6-cart::after{content:"";position:absolute;left:1%;top:.4%;width:98%;height:calc(100cqw*.14);transform-origin:0 0;transform:rotateX(-90deg);background:linear-gradient(rgba(255,255,255,.2),transparent 14%,rgba(0,0,0,.35) 48%,rgba(255,255,255,.12) 52%,transparent),linear-gradient(90deg,var(--sd2),var(--sd))}
+.n6-cart.cp-nes{--sd:#8a8a8e;--sd2:#66666a}.n6-cart.cp-nes::before{height:80.2%}
+.n6-cart.cp-snes{--sd:#b3b2ba;--sd2:#8d8c95;--dp:14.6%}.n6-cart.cp-snes::before{top:4%;height:95%}.n6-cart.cp-snes::after{left:16.5%;width:67%}
+.n6-cart:is(.cp-gb,.cp-gbc){--sd:#9a99a1;--sd2:#77767e;--dp:12%}.n6-cart:is(.cp-gb,.cp-gbc)::before{top:4.2%;height:94.6%}
+.n6-cart:is(.cp-gb,.cp-gbc).cc{--sd:#2c2d31;--sd2:#17181a}.n6-cart:is(.cp-gb,.cp-gbc).cc-clear{--sd:rgba(170,182,200,.5);--sd2:rgba(110,122,142,.5)}
+.n6-cart.cp-gba{--sd:#55566a;--sd2:#36374a;--dp:10%}
+.n6-cart.cp-gg{--sd:#2a2b2f;--sd2:#111214}
+.cp-n64 .n6-cart{--sd:#a7a9ae;--sd2:#7b7d83;--dp:15%}.cp-n64 .n6-cart::before{top:17%;height:82%}.cp-n64 .n6-cart::after{display:none}
+.cp-n64.cc .n6-cart,.n6-cart.cc:not(.cp-gb):not(.cp-gbc){--sd:color-mix(in srgb,var(--shell,#777) 82%,#fff);--sd2:color-mix(in srgb,var(--shell,#555) 70%,#000)}
+/* ===== closing, one thing after another: the cartridge settles in its tray,
+   the tray goes in, and only then does the box shut ===== */
+.n6{transition:transform .42s cubic-bezier(.4,.1,.3,1) .56s}
+.n6>.n6-tray{transition:transform .4s cubic-bezier(.5,0,.5,1) .22s,visibility 0s 1.06s}
+.n6-tray>.n6-cart{transition:transform .26s cubic-bezier(.4,0,.3,1),visibility 0s 1.06s}
+.n6>.n6-end,.n6>.n6-dust,.n6-end>b{transition:transform .32s ease .56s,visibility 0s 1.06s}
+.n6>:is(.n6-back,.n6-bot,.n6-top,.n6-left,.n6-side),.n6-end .n6-ink,.n6-end .n6-ink *,.n6-tray>i,.n6-dust>i,.n6-cart::before,.n6-cart::after{transition:visibility 0s 1.06s}
+.n6-tray :is(.cp-shell,.cp-body,.cp-label),.n6-tray .cp-label *,.n6>:is(.n6-top,.n6-left,.n6-side) *{transition:visibility 0s 1.06s!important}
+.card:hover .n6-tray :is(.cp-shell,.cp-body,.cp-label),.card:hover .n6-tray .cp-label *,.card:hover .n6>:is(.n6-top,.n6-left,.n6-side) *{transition:visibility 0s!important}
+.n6-cart::before,.n6-cart::after{visibility:hidden}
+.card:hover .n6-cart::before,.card:hover .n6-cart::after{visibility:visible;transition-delay:0s}
+.card:hover .n6{transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+.card:hover .n6>.n6-tray{transition:transform .6s cubic-bezier(.35,.1,.2,1) .52s,visibility 0s}
+.card:hover .n6-tray>.n6-cart{transition:transform .45s cubic-bezier(.3,1.35,.45,1) 1s,visibility 0s}
+.card:hover .n6>.n6-end,.card:hover .n6-end>b{transition:transform .35s ease .18s,visibility 0s}
+.card:hover .n6>.n6-dust{transition:transform .35s ease .34s,visibility 0s}
+/* flat boxes: down into the box first, then the box grows back */
+.n64-flap,.n64-front{transition:transform .34s cubic-bezier(.4,.1,.3,1) .3s}
+.n64-cart{transition:transform .32s cubic-bezier(.5,0,.6,1),opacity .04s linear .3s}
+.card:hover .n64-flap,.card:hover .n64-front{transition:transform .45s cubic-bezier(.22,.8,.28,1)}
+/* cases: the disc is back on its hub before the lid comes over */
+.jc .jd,.mvx .cs-case>.mx-disc{transition:visibility 0s .95s,transform .3s cubic-bezier(.4,0,.3,1)}
+.jc .jc-lid,.jc .cs-sp,.jc .cs-sp>.jc-lid,.jc .jc-case,.mvx .cs-case,.mvx .cs-sp,.mvx .cs-sp>.mx-lid{transition:transform .6s cubic-bezier(.4,.1,.3,1) .2s}
+.card:hover .jc :is(.jc-lid,.cs-sp,.jc-case),:is(.card,.detail-poster):hover .mvx :is(.cs-case,.cs-sp),:is(.card,.detail-poster):hover .mvx .cs-sp>.mx-lid{transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+.jc .cs-side,.card:hover .jc .cs-side{transition:none}
+.jc .jw-tray,.jc .cs-spine,.jc .cs-spin,.jc .cs-wall,.jc .jw-lid.inner,.mvx .cs-case>.mx-base,.mvx .cs-spine,.mvx .cs-spin,.mvx .cs-wall,.mvx .cs-case .mx-in{transition:visibility 0s .95s}
+/* tape: back into the sleeve, then the sleeve turns to the front */
+.sl{transition:transform .42s cubic-bezier(.4,.1,.3,1) .46s}
+.sl>.sl-tape{transition:transform .48s cubic-bezier(.5,0,.4,1),visibility 0s .96s}
+.sl>:not(.sl-front):not(.sl-tape),.sl-tape>*{transition:visibility 0s .96s}
+:is(.card,.detail-poster):hover .sl{transition:transform .7s cubic-bezier(.35,.1,.2,1)}
+:is(.card,.detail-poster):hover .sl>.sl-tape{transition:transform .75s cubic-bezier(.3,.7,.2,1) .22s,visibility 0s}
+.mvx-vhs .mx-lid{transition:transform .6s cubic-bezier(.4,.1,.3,1) .2s}:is(.card,.detail-poster):hover .mvx-vhs .mx-lid{transition:transform .6s cubic-bezier(.3,.7,.3,1)}
+.mvx-vhs .mx-tape{transition:transform .28s ease}
+@media(prefers-reduced-motion:reduce){.n6,.n6 *,.n64-flap,.n64-front,.n64-cart,.sl,.sl *,.jc *,.mvx *{transition:none!important}}
+
