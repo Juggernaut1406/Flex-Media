@@ -94,3 +94,4 @@ html.dawn-on body::before{opacity:0}
 #musicNow span{min-width:0;display:grid}#musicNow b,#musicNow i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-style:normal}#musicNow i{color:var(--muted);font-size:12.5px}
 @media(max-width:1000px){#musicNow span{display:none}}
 
+.mxboom .go-room{--ac:#8a5a34}

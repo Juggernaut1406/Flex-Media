@@ -10,10 +10,10 @@ const EBOX={"Nintendo 64":{c:"n64",k:.634,art:1.192},"Super Nintendo":{c:"snes",
  "Nintendo Switch":{c:"switch",k:.190,at:[-.019,-.276],z:-.0185,art:1.5},"Nintendo Switch 2":{c:"switch",k:.190,at:[-.019,-.276],z:-.0185,art:1.5,tint:[.90,.07,.08,.62]}};
 // movies and shows: the tape in its sleeve, in a plastic case, or in the video store's own case; discs in theirs
 const TAPE_UV={front:{r:[.3656,0,.7312,.6703],rt:[1,0]},back:{r:[0,0,.3656,.6703],rt:[1,0]},left:{r:[.7312,0,.8208,.6703],rt:[1,0]},right:{r:[.8208,0,.9104,.6703],rt:[1,0]}};
-const VBOX={vhs:{c:"vhs",tape:1,k:1.72,out:.80,art:1,uv:TAPE_UV},clam:{c:"clamshell",tape:1,k:1.42,z:0,pad:[1.05,.40,.80,.42],at:[-.013,-.005],art:1,uv:TAPE_UV},dvd:{c:"dvd",disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},bd:{c:"bd",disc:1,k:.428,at:[-.0119,-.033],z:-.030,art:1.577,tint:[.03,.14,.42,1]},cass:{c:"cass",alt:"own-cass",mc:1,k:1.40,at:[-.02,0],art:1.39,pad:[.60,.10,.30,.14]}};
+const VBOX={vhs:{c:"vhs",tape:1,k:1.72,out:.80,art:1,uv:TAPE_UV},clam:{c:"clamshell",tape:1,k:1.42,z:0,pad:[1.05,.40,.80,.42],at:[-.013,-.005],art:1,uv:TAPE_UV},dvd:{c:"dvd",disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},bd:{c:"bd",disc:1,k:.428,at:[-.0119,-.033],z:-.030,art:1.577,tint:[.03,.14,.42,1]},mcd:{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},cass:{c:"cass",alt:"own-cass",mc:1,k:1.40,at:[-.02,0],art:1.39,pad:[.60,.10,.30,.14]}};
 const ebFile=(E,h)=>h.has("case-"+E.c)?"case-"+E.c:E.alt&&h.has(E.alt)?E.alt:"";
 let rentals=localStorage.getItem("tf-rentals")==="1";
-function ebOf(item){if(!item)return null;if(item.kind==="music")return VBOX.cass;if(item.kind==="game")return EBOX[item.system];if(item.kind!=="movie"&&item.kind!=="show")return null;if(item.plain)return VBOX.clam;const f=mvFormat(item);return f==="vhs"?VBOX[!rentals&&tapeSleeve(item)?"vhs":"clam"]:VBOX[f]}
+function ebOf(item){if(!item)return null;if(item.kind==="music")return item.cd?VBOX.mcd:VBOX.cass;if(item.kind==="game")return EBOX[item.system];if(item.kind!=="movie"&&item.kind!=="show")return null;if(item.plain)return VBOX.clam;const f=mvFormat(item);return f==="vhs"?VBOX[!rentals&&tapeSleeve(item)?"vhs":"clam"]:VBOX[f]}
 const ebItem=p=>(p.dataset.eb||"").startsWith("mx:")?mxTapes.get(p.dataset.eb):findItem(p.dataset.eb||((p.closest("[data-id]")||{dataset:{}}).dataset.id));
 // the tape's own label, with the title on it
 async function emuTape(item){
@@ -30,7 +30,7 @@ async function boxSheet(item,E,M){
   const W=E.art>1.3?1700:1400,H=Math.round(W/E.art),game=item.kind==="game",shop=E.tape&&(rentals||item.plain),real=!E.own&&(game||E.tape)&&await picOf("/boxsheet/"+(shop?"rental":item.id));
   if(real)return vCan(W,H,x=>{x.imageSmoothingQuality="high";x.drawImage(real,0,0,W,H);if(shop){const X=.388*W,Y=.338*H,w=.305*W,h=.068*H;x.fillStyle="#fdfcf7";x.fillRect(X,Y,w,h);x.strokeStyle="rgba(0,0,0,.25)";x.lineWidth=2;x.strokeRect(X,Y,w,h);const n=item.title.replace(/Special Features,\s*/,""),c=n.indexOf(" - ");if(c>0){vText(x,n.slice(0,c),X+w/2,Y+h*.27,w*.94,h*.34,"#15161a");vText(x,n.slice(c+3),X+w/2,Y+h*.68,w*.94,h*.46,"#15161a")}else vText(x,n,X+w/2,Y+h*.52,w*.94,h*.5,"#15161a");
 }});
-  const art=game?(E.disc?await picOf("/jewel/front/"+item.id):await picOf("/n64front/"+item.id))||await picOf("/poster/"+item.id):await picOf("/cover/"+item.id);if(!art)return null;
+  const art=game?(E.disc?await picOf("/jewel/front/"+item.id):await picOf("/n64front/"+item.id))||await picOf("/poster/"+item.id):item.kind==="music"?await mxPicOf(item.im):await picOf("/cover/"+item.id);if(!art)return null;
   const s=document.createElement("canvas");s.width=s.height=24;const sx=s.getContext("2d",{willReadFrequently:true});sx.drawImage(art,0,0,24,24);const d=sx.getImageData(0,0,24,24).data,c=[0,0,0];let n=0;for(let i=0;i<24;i++)for(const [a,b] of [[i,0],[i,23],[0,i],[23,i]]){const o=(b*24+a)*4;c[0]+=d[o];c[1]+=d[o+1];c[2]+=d[o+2];n++}
   const col=c.map(v=>Math.round(v/n*.82)),ink=col[0]*.3+col[1]*.59+col[2]*.11>140?"#16171b":"#fff",U=E.uv||M.fit.uv;
   return vCan(W,H,x=>{x.fillStyle=`rgb(${col})`;x.fillRect(0,0,W,H);if(E.tape){x.fillStyle=/disney|goofy|mickey|pixar/i.test([item.title,item.studio,item.network,item.collection].join(" "))?"#f1efe8":"#1a1b1f";x.fillRect(0,0,W*.16,H*.16)}x.imageSmoothingQuality="high";
@@ -58,6 +58,7 @@ async function eboxMake(item,closed){
   const sheet=E.mc?await mxCardSheet(item,M):await boxSheet(item,E,M);let media=null;
   if(closed){}else if(E.mc){const t=await mxCassette(item);if(!t)return null;media=[t]}
   else if(E.tape){const t=await emuTape(item);if(!t)return null;media=[t]}
+  else if(item.kind==="music")media=[await mxDisc(item)];
   else if(item.kind!=="game"){const art=await picOf("/cover/"+item.id),lg=await logoPic(item.title),t=vCan(1024,1024,x=>{discArt(x,1024,art,lg);x.fillStyle="#e4e7ed";x.beginPath();x.arc(512,512,185,0,7);x.fill()});media=[triDisc(t,discKind(item))]}
   else if(E.disc){media=[];for(const d of jewelDiscs(item).slice(0,4)){const img=await picOf(item.label?"/labelart/"+d.id:"/jewel/front/"+item.id),t=vCan(1024,1024,x=>{x.fillStyle="#d5d8df";x.fillRect(0,0,1024,1024);if(img){const k=Math.max(1024/img.width,1024/img.height);x.drawImage(img,(1024-img.width*k)/2,(1024-img.height*k)/2,img.width*k,img.height*k)}if(!item.label){x.fillStyle="#e9ecf2";x.beginPath();x.arc(512,512,185,0,7);x.fill()}});
     media.push(triDisc(t,discKind(item),!!item.label&&!!img))}}
