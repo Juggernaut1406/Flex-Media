@@ -17,11 +17,6 @@ from urllib.parse import urlparse, parse_qs, unquote, urlencode
 from .core import CONFIG, POSTER_DIR, _state, log, save_config
 from .library import do_scan, item_id, normalize_library_path
 
-# parts that load after this one; flexmedia/__init__.py hands these over
-LATER = {
-    "desktop": ("main"),
-}
-
 # ------------------------------------------------------- comics and books
 # Pages come out of the archive with Windows' own tar, which reads CBR (rar),
 # CBZ, CB7 and CBT alike. Dates and credits come from the Grand Comics

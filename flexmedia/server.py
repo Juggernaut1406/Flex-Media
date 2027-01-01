@@ -15,11 +15,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
-from . import core, posters
+from . import core
 from .core import (
     APP_DIR, APP_NAME, CONFIG, DEFAULT_PORT, GITHUB_URL, NEW_LIB_KEYS,
-    POSTER_DIR, PROGRAM, REAL_POSTER_DIR, REAL_POSTER_INDEX, SETTINGS_TABS,
-    THEMES, VERSION, _state, log, save_config,
+    POSTER_DIR, PROGRAM, SETTINGS_TABS, THEMES, VERSION, _state, log,
+    save_config,
 )
 from .library import (
     do_scan, find_item, normalize_library_path, pick_file, pick_folder,
@@ -61,7 +61,8 @@ from .posters import (
     real_poster_path, title_logo, update_poster_counts,
 )
 from .artfinder import (
-    _art_job, art_missing, art_search, art_use, start_missing_art,
+    _art_job, art_missing, art_search, art_use, clear_posters,
+    start_missing_art,
 )
 from .icons import ICON_PACKS, icon_pack_add, icon_pack_remove, icon_packs
 from .tv import better_copies, lang_code, pick_audio, tv_find, tv_guide
@@ -76,8 +77,8 @@ LATER = {
     "archive": ("first_to_play ia_find ia_item ia_save ia_saved_list "
                "ia_search ia_stream_url"),
     "phone": ("PHONE_COOKIE WATCHLIST_PATH add_phone ensure_install_token "
-              "ensure_pin forget_phones lan_ip load_watchlist phone_known "
-              "pin_page pin_wait try_pin"),
+             "ensure_pin forget_phones lan_ip load_watchlist phone_known "
+             "pin_page pin_wait try_pin"),
     "popout": ("POPOUT_PAGE open_popout"),
 }
 
@@ -1320,24 +1321,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(dict(start_generate_subtitles(target),
                                 ok=True))
         elif path == "/api/posters/clear":
-            # App cache only (posters/real + posters/games); libraries untouched.
-            removed = 0
-            for folder in (REAL_POSTER_DIR, GAME_POSTER_DIR):
-                try:
-                    for entry in os.scandir(folder):
-                        if entry.is_file():
-                            os.unlink(entry.path)
-                            removed += 1
-                except Exception:
-                    pass
-            try:
-                REAL_POSTER_INDEX.unlink()
-            except Exception:
-                pass
-            posters._real_poster_index = {}
+            removed, kept = clear_posters()
             update_poster_counts()
             write_status()
-            self.send_json({"ok": True, "removed": removed})
+            self.send_json({"ok": True, "removed": removed, "kept": kept})
         elif path == "/api/art/get":
             if body.get("stop"):
                 _art_job["stop"] = True

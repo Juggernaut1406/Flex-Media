@@ -16,10 +16,10 @@ from html import unescape as _html_unescape
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
-from .core import CONFIG, POSTER_DIR, _state, log
+from .core import APP_DIR, CONFIG, POSTER_DIR, _state, log, write_whole
 from .library import write_status
 from .games import (
-    ARCADE_VIDEOS, _s, fetch_arcade, known_system, normalize_system,
+    ARCADE_VIDEOS, fetch_arcade, known_system, normalize_system,
     note_gb_kinds, system_info,
 )
 
@@ -595,6 +595,25 @@ def save_case_cover(data, out):
                 pass
 
 
+PICKS_PATH = APP_DIR / "picked-art.json"
+_picks_lock = threading.Lock()
+
+
+def picked_covers():
+    """The games whose cover was chosen by hand: {id: when}."""
+    try:
+        return dict(json.loads(PICKS_PATH.read_text(encoding="utf-8")))
+    except Exception:
+        return {}
+
+
+def note_pick(gid):
+    with _picks_lock:
+        picks = picked_covers()
+        picks[gid] = int(time.time())
+        write_whole(PICKS_PATH, json.dumps(picks))
+
+
 def _switch_cover_cut(g):
     """A saved Switch cover that is not the shape of a Switch case. Pictures
     someone picked themselves are left alone, and it is asked once a month."""
@@ -602,6 +621,7 @@ def _switch_cover_cut(g):
     tried = GAME_POSTER_DIR / (g["id"] + ".swtry")
     if g.get("system") != "Nintendo Switch" or not p.is_file() \
             or (GAME_POSTER_DIR / (g["id"] + ".png.old")).exists() \
+            or g["id"] in picked_covers() \
             or tried.exists() and time.time() - tried.stat().st_mtime < 30 * 86400:
         return False
     size = _image_size(p)

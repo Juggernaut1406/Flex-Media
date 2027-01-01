@@ -1,5 +1,6 @@
 """Finds the pictures that are missing."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -11,13 +12,14 @@ import urllib.parse
 from html import unescape as _html_unescape
 from pathlib import Path
 
-from .core import POSTER_DIR, _state, log
+from . import posters
+from .core import POSTER_DIR, REAL_POSTER_DIR, _state, log
 from .games import system_info
 from .gamepictures import (
     GAME_POSTER_DIR, _ALT_REPOS, _norm_title, _plain_title, _region_score,
     _switch_cover_cut, _switch_titles, _thumb_index, _thumb_index_cache,
     _thumb_index_lock, auto_art_pipeline, ensure_art_templates, game_boxart,
-    switch_cover, switch_sleeve,
+    note_pick, picked_covers, switch_cover, switch_sleeve,
 )
 from .video import find_ffmpeg
 
@@ -606,6 +608,47 @@ def art_search(item, query):
     return {"ok": True, "found": found, "trouble": trouble}
 
 
+def clear_posters():
+    """Throw away the posters and covers that can be downloaded again:
+    (removed, covers kept). Kept are the ones chosen by hand, and the ones the
+    usual search does not find, since nothing would bring those back."""
+    removed = 0
+    index = posters.load_real_poster_index()
+    left = {}
+    picks = picked_covers()
+    names = {}
+    for folder in (REAL_POSTER_DIR, GAME_POSTER_DIR):
+        try:
+            names[folder] = [e.name for e in os.scandir(folder) if e.is_file()]
+        except OSError:
+            names[folder] = []
+    here = set(names[GAME_POSTER_DIR])
+    keep = {n[:-4] for n in here if n.endswith(".png") and (
+        n[:-4] in picks or n + ".old" in here
+        or n[:-4] + ".miss4" in here or n[:-4] + ".misswiki" in here)}
+    for folder, files in names.items():
+        for name in files:
+            stem = name.split(".")[0]
+            if folder == GAME_POSTER_DIR:
+                stay = stem in keep
+            else:
+                row = index.get(stem) or {}
+                stay = not row.get("url")
+                if stay and row:
+                    left[stem] = row
+            if stay:
+                continue
+            try:
+                (folder / name).unlink()
+                removed += 1
+            except OSError:
+                pass
+    with posters._real_poster_lock:
+        posters._real_poster_index = left
+    posters.save_real_poster_index()
+    return removed, len(keep)
+
+
 def art_use(item, kind, src, name, url):
     """Save a picture picked from art_search. The old one is kept beside
     it as <file>.old."""
@@ -646,7 +689,10 @@ def art_use(item, kind, src, name, url):
                 old.unlink()
             else:
                 old.rename(keep)
-    _save_picture(data, out)
+    if not _save_picture(data, out):
+        return {"ok": False, "error": "Could not save that picture"}
     if kind == "label":
         item["label"] = 1
+    else:
+        note_pick(gid)
     return {"ok": True}

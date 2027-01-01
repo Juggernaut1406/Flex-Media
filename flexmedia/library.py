@@ -28,7 +28,6 @@ LATER = {
     "video": ("probe_library"),
     "posters": ("META_DIR enrich_metadata fetch_real_posters "
                "pregenerate_posters real_poster_path sharpen_real_posters"),
-    "desktop": ("main"),
 }
 
 # ---------------------------------------------------------------- scanning

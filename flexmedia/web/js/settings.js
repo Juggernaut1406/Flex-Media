@@ -126,7 +126,7 @@ async function renderSettings(){
       <div id="artState" aria-live="polite"></div>
     </div>
     <div class="setcard"><h2>Posters &amp; box art</h2>
-      <p>Real posters from Kitsu, AniList, Jikan, iTunes, TVMaze and Wikipedia, cached in the app folder and reused. Frame grabs are only the fallback for Dragon Ball Extras with no poster anywhere.</p>
+      <p>Real posters from Kitsu, AniList, Jikan, iTunes, TVMaze and Wikipedia, cached in the app folder and reused. Frame grabs are only used when there is no poster anywhere.</p><p>Clearing the cache keeps every cover you picked yourself, and only removes what can be downloaded again.</p>
       <div class="maprow"><b>Real posters</b><span>${st.real_posters??"–"} / ${st.poster_total??"–"}</span></div>
       <div class="maprow"><b>Fallback frame grabs</b><span>${st.poster_fallback??"–"}</span></div>
       <div class="maprow"><b>Game box art</b><span>${st.game_boxart?st.game_boxart.boxart_covered.toLocaleString()+" / "+st.game_boxart.games_total.toLocaleString()+(st.game_boxart.boxart_fetching?" · fetching…":""):"–"}</span></div>
@@ -303,7 +303,7 @@ async function renderSettings(){
     if($("clearPosters").dataset.arm!=="1"){$("clearPosters").dataset.arm="1";
       $("clearPosters").textContent="Tap again to clear cache";return}
     const j=await post("/api/posters/clear");
-    toast(j.ok?`Poster cache cleared (${j.removed} files)`:"Could not clear cache");
+    toast(j.ok?`Cleared ${j.removed.toLocaleString()} files${j.kept?`, kept ${j.kept.toLocaleString()} covers that are yours or hard to find`:""}`:"Could not clear cache");
     renderSettings()};
   $("tvMuted").onclick=()=>$("tvMuted").classList.toggle("on");
   $("tvStaticTgl").onclick=()=>$("tvStaticTgl").classList.toggle("on");

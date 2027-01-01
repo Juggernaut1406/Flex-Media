@@ -18,7 +18,6 @@ from .core import APP_DIR, CONFIG, write_whole
 # parts that load after this one; flexmedia/__init__.py hands these over
 LATER = {
     "emulators": ("detect_emulators emulator_for_game"),
-    "desktop": ("main"),
 }
 
 # ---------------------------------------------------------------- who's playing
