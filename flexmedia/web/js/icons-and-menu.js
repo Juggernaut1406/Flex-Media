@@ -1,27 +1,33 @@
 // ---- icon packs for the menu: the ones here (Lucide, Phosphor, Pixelarticons and Fluent Emoji, all free to use)
 // and packs people add themselves. An icon a pack does not have keeps the classic one.
-const IP_CLASSIC={...ICONS},IP_LIST=[["classic","Classic"],["lines","Clean lines","lines"],["solid","Solid","solid"],["duo","Two-tone","duo"],["tiles","Color tiles","solid"],["neon","Neon","lines"],["emoji","3D","emoji"],["pixel","Pixel","pixel"]];
+const IP_CLASSIC={...ICONS},IP_LIST=[["classic","Classic"],["lines","Clean lines","lines"],["solid","Solid","solid"],["duo","Two-tone","duo"],["tiles","Color tiles","solid"],["neon","Neon","lines"],["emoji","3D","emoji"],["pixel","Pixel","pixel"],
+  ["tickets","Movie tickets","ming"],["gold","Gold","boot"],["chrome","Chrome","ion"],["glass","Glass","material"],["bubbles","Bubbles","solar"],["sticker","Stickers","emojif"],
+  ["handc","Hand drawn color","handc"],["hand","Hand drawn","hand"],["plump","Plump","plump"],["sharpc","Sharp color","sharpc"],["quest","Quest","quest"],["ink","Ink","emojib"],["emojit","Twitter emoji","emojit"],["emojin","Google emoji","emojin"],["emojif","Flat emoji","emojif"],
+  ["ming","Soft solid","ming"],["material","Material","material"],["sharp","Sharp","sharp"],["fluent","Windows","fluent"],["boot","Bootstrap","boot"],["ion","Smooth","ion"],["solar","Solar","solar"],["solarl","Solar lines","solarl"],["broken","Broken lines","broken"],["bold","Bold lines","bold"],["round","Rounded lines","round"],["huge","Modern lines","huge"],["fine","Fine lines","fine"],["hair","Hairline","hair"]];
+// most of them wait in a file of their own, asked for when one is in use or the list of packs is open
+let ipMore=null;const ipGet=()=>ipMore||(ipMore=fetch("/icons.json").then(r=>r.ok?r.json():Promise.reject()).then(j=>{Object.assign(IP_ART,j);return true}).catch(()=>{ipMore=null;return false})),ipHere=id=>{const p=IP_LIST.find(p=>p[0]===id);return !p||!p[2]||!!IP_ART[p[2]]};
 let ipOwn=[];
 const ipNow=()=>localStorage.getItem("tf-icons")||"classic";
 function ipIcon(pack,k){
   const own=ipOwn.find(p=>"own:"+p.id===pack),b=IP_LIST.find(p=>p[0]===pack);
-  const src=own?own.icons[k]:b&&b[2]?IP_ART[b[2]][k]:"";
+  const src=own?own.icons[k]:b&&b[2]?(IP_ART[b[2]]||{})[k]:"";
   if(!src)return IP_CLASSIC[k];
   return `<span class="navicon ${k} ip">${src[0]==="<"?src:`<img src="${esc(src)}" alt="">`}</span>`;
 }
 function ipUse(pack,quiet){
   if(!IP_LIST.some(p=>p[0]===pack)&&!ipOwn.some(p=>"own:"+p.id===pack))pack="classic";
+  if(!ipHere(pack)){if(!quiet)localStorage.setItem("tf-icons",pack);ipGet().then(ok=>{if(ok&&ipNow()===pack)ipUse(pack,true)});return}
   Object.keys(IP_CLASSIC).forEach(k=>ICONS[k]=ipIcon(pack,k));document.documentElement.dataset.ip=pack.startsWith("own:")?"own":pack;
   if(!quiet){localStorage.setItem("tf-icons",pack)}
   if($("navScroll"))renderNav();
 }
 async function ipLoad(){try{const j=await (await fetch("/api/iconpacks")).json();if(j.ok)ipOwn=j.packs}catch(e){}}
 function ipDraw(){
-  const h=$("iconPacks");if(!h)return;const now=ipNow(),show=["home","movies","games","music","settings"];
+  const h=$("iconPacks");if(!h)return;const now=ipNow(),show=["home","movies","vstore","games","music","settings"];if(!IP_ART.hair)ipGet().then(ok=>{if(ok&&$("iconPacks"))ipDraw()});
   const all=IP_LIST.map(p=>[p[0],p[1]]).concat(ipOwn.map(p=>["own:"+p.id,p.name]));
   h.innerHTML=`<div class="ipgrid">${all.map(([id,n])=>`<div class="ipk" data-ip="${id.startsWith("own:")?"own":id}"><button data-pack="${esc(id)}" class="${id===now?"on":""}" aria-pressed="${id===now}"><span class="iprow">${show.map(k=>ipIcon(id,k)).join("")}</span><b>${esc(n)}</b></button>${id.startsWith("own:")?`<button class="ipx" data-ipdel="${esc(id.slice(4))}" aria-label="Remove ${esc(n)}" title="Remove">\u2715</button>`:""}</div>`).join("")}</div>
     <div class="setbtns"><button id="ipAdd">Add an icon pack</button><input type="file" id="ipFile" multiple accept=".zip,.svg,.png,.webp,.jpg,.jpeg" hidden></div>
-    <p>Pick a .zip or a handful of pictures (SVG, PNG, WebP or JPG). Name them after the menu: home, live tv, movies, tv shows, games, archive, music, music videos, audiobooks, podcasts, books, gallery, verticals, watchlist, settings.</p>`;
+    <p>Pick a .zip or a handful of pictures (SVG, PNG, WebP or JPG). Name them after the menu: home, live tv, movies, tv shows, video store, games, archive, music, music videos, audiobooks, podcasts, books, gallery, verticals, watchlist, settings.</p>`;
   h.querySelectorAll("[data-pack]").forEach(b=>b.onclick=()=>{ipUse(b.dataset.pack);ipDraw()});
   h.querySelectorAll("[data-ipdel]").forEach(b=>b.onclick=async()=>{const p=ipOwn.find(x=>x.id===b.dataset.ipdel);if(!confirm(`Move the icon pack \u201c${p.name}\u201d to the Recycle Bin?`))return;const j=await post("/api/iconpacks",{remove:p.id}).catch(()=>null);if(!j||!j.ok){toast("Could not remove that pack");return}ipOwn=j.packs;if(ipNow()==="own:"+p.id)ipUse("classic");ipDraw()});
   $("ipAdd").onclick=()=>$("ipFile").click();
@@ -31,7 +37,7 @@ function ipDraw(){
     const zip=fs.find(f=>/\.zip$/i.test(f.name)),name=(zip?zip.name.replace(/\.zip$/i,""):prompt("Name this icon pack","My icons"))||"My icons";
     let j=null;try{j=await post("/api/iconpacks",{name,files:await Promise.all((zip?[zip]:fs).map(read))})}catch(e){}
     if(!j||!j.ok){toast((j&&j.error)||"Could not add that pack.");if($("ipAdd"))$("ipAdd").disabled=false;return}
-    ipOwn=j.packs;ipUse("own:"+j.added);ipDraw();toast(`Added \u201c${name}\u201d: ${j.count} of 15 icons`)};
+    ipOwn=j.packs;ipUse("own:"+j.added);ipDraw();toast(`Added \u201c${name}\u201d: ${j.count} of 16 icons`)};
 }
 function renderNav(){
   const counts={movies:LIB.movies.length,shows:LIB.shows.length,games:LIB.games.length,music:(LIB.music||[]).length,musicvid:(LIB.music_videos||[]).length,audiobooks:(LIB.audiobooks||[]).length,podcasts:(LIB.podcasts||[]).length,books:(LIB.books||[]).length,gallery:(LIB.gallery||[]).length,verticals:(LIB.verticals||[]).length,watchlist:watchlist.length};

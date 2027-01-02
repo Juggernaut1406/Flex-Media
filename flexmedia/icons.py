@@ -9,7 +9,7 @@ from .core import APP_DIR, log
 ICON_PACKS = APP_DIR / "icon-packs"
 ICON_KEYS = [  # the first that fits a file's name wins, so the longer names come first
     ("musicvid", r"music ?vid"), ("audiobooks", r"audio ?book|headphone"), ("podcasts", r"podcast|\bmic"),
-    ("home", r"home|house"), ("tv", r"live|^tv$|television|channel"), ("shows", r"show|series"),
+    ("vstore", r"store|shop|rental"), ("home", r"home|house"), ("tv", r"live|^tv$|television|channel"), ("shows", r"show|series"),
     ("movies", r"movie|film|clapper|cinema"), ("games", r"game|controller"), ("archive", r"archive"),
     ("music", r"music|song|note"), ("books", r"book|comic|read"), ("gallery", r"gallery|photo|image|picture"),
     ("verticals", r"vertical|phone|short"), ("watchlist", r"watch|bookmark|star|list"), ("settings", r"setting|gear|cog")]

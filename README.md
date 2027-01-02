@@ -240,7 +240,18 @@ Flex Media is built with, and grateful to, these projects and services:
 - **Menu icon packs** - [Lucide](https://lucide.dev/) (ISC License),
   [Pixelarticons](https://pixelarticons.com/) (MIT License) and Microsoft's
   [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT License),
-  along with Phosphor.
+  along with Phosphor; [Tabler](https://tabler.io/icons),
+  [Bootstrap Icons](https://icons.getbootstrap.com/),
+  [Ionicons](https://ionic.io/ionicons), [Iconoir](https://iconoir.com/),
+  [Huge Icons](https://hugeicons.com/) and Microsoft's
+  [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+  (MIT License); [Material Symbols](https://fonts.google.com/icons),
+  [Noto Emoji](https://github.com/googlefonts/noto-emoji) and
+  [MingCute](https://www.mingcute.com/) (Apache License 2.0); Solar by 480 Design,
+  [Streamline](https://www.streamlinehq.com/) and
+  [Twemoji](https://github.com/jdecked/twemoji) (CC BY 4.0); and icons by Lorc,
+  Delapouite and others from [game-icons.net](https://game-icons.net/) (CC BY 3.0).
+  Some were recolored or given effects.
 - **[FFmpeg](https://ffmpeg.org/)** — playback helpers, transcoding,
   thumbnails, and subtitle extraction. FFmpeg is licensed under the
   LGPL/GPL; the bundled Windows build (from Gyan.dev) includes GPL

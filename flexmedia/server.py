@@ -915,6 +915,8 @@ class Handler(BaseHTTPRequestHandler):
                            for f in d.glob("*.json")
                            if f.with_suffix(".bin").is_file()})
             self.send_json({"models": have})
+        elif path == "/icons.json":
+            self.send_kept(WEB / "icons.json", "application/json")
         elif path == "/licenses":
             self.send_kept(WEB / "licenses.txt", "text/plain; charset=utf-8")
         elif path == "/lib/babylon.js":
