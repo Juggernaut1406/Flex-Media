@@ -72,7 +72,7 @@ from .artfinder import (
 )
 from .icons import ICON_PACKS, icon_pack_add, icon_pack_remove, icon_packs
 from .tv import better_copies, lang_code, pick_audio, tv_find, tv_guide
-from .page import PAGE
+from .page import PAGE, WEB
 
 # parts that load after this one; flexmedia/__init__.py hands these over
 LATER = {
@@ -897,6 +897,9 @@ class Handler(BaseHTTPRequestHandler):
                            for f in d.glob("*.json")
                            if f.with_suffix(".bin").is_file()})
             self.send_json({"models": have})
+        elif path == "/lib/babylon.js":
+            self.send_bytes((WEB / "lib" / "babylon.js").read_bytes(),
+                            "text/javascript; charset=utf-8")
         elif path.startswith("/model/"):
             name = re.fullmatch(r"([a-z0-9-]+)\.(json|bin)",
                                 unquote(path[7:]).lower())

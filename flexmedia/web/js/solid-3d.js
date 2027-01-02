@@ -105,7 +105,7 @@ const Tri={gl:null,bad:false,models:{},tex:new Map(),
   // where a point of the scene lands in the picture
   spot(cam,p,w,h){const at=cam.at||[0,0,0],cy=Math.cos(cam.yaw||0),sy=Math.sin(cam.yaw||0),cp=Math.cos(cam.pitch||0),sp=Math.sin(cam.pitch||0),d=cam.dist,e=[p[0]-at[0]-d*sy*cp,p[1]-at[1]-d*sp,p[2]-at[2]-d*cy*cp],f=[-sy*cp,-sp,-cy*cp],r=[cy,0,-sy],u=[r[1]*f[2]-r[2]*f[1],r[2]*f[0]-r[0]*f[2],r[0]*f[1]-r[1]*f[0]],dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],z=dt(e,f),q=h/2/Math.tan((cam.fov||24)*Math.PI/360);return [w/2+dt(e,r)/z*q,h/2-dt(e,u)/z*q,q/z]},
   // draws straight into a page canvas
-  paint(cv,things,cam,boost,ss){const w=cv.width,h=cv.height;const t0=performance.now();ss=Math.min((ss||(w*h<2.4e6?2:w*h<4.2e6?1.6:1.25))*(Tri.q||1),8192/Math.max(w,h,1),Math.sqrt(2.2e7/Math.max(1,w*h)));const W=Math.round(w*ss),H=Math.round(h*ss),c=Tri.render(W,H,things,cam,boost);if(!c)return false;const x=cv.getContext("2d");x.clearRect(0,0,w,h);x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(c,0,0,W,H,0,0,w,h);Tri.slow=performance.now()-t0>22?(Tri.slow||0)+1:Math.max(0,(Tri.slow||0)-1);if(Tri.slow>14){Tri.q=Math.max(.5,(Tri.q||1)*.8);Tri.slow=0}return true}
+  paint(cv,things,cam,boost,ss){const w=cv.width,h=cv.height;const t0=performance.now();ss=Math.min((Tri.ss?Tri.ss(w*h,ss):ss||(w*h<2.4e6?2:w*h<4.2e6?1.6:1.25))*(Tri.q||1),8192/Math.max(w,h,1),Math.sqrt(2.2e7/Math.max(1,w*h)));const W=Math.round(w*ss),H=Math.round(h*ss),c=Tri.render(W,H,things,cam,boost);if(!c)return false;const x=cv.getContext("2d");x.clearRect(0,0,w,h);x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(c,0,0,W,H,0,0,w,h);Tri.slow=performance.now()-t0>22?(Tri.slow||0)+1:Math.max(0,(Tri.slow||0)-1);if(Tri.slow>14){Tri.q=Math.max(.5,(Tri.q||1)*.8);Tri.slow=0}return true}
 };
 // turning things: small rotation helpers, so nothing ever bends on the way
 const Q={ax:(a,t)=>{const s=Math.sin(t/2);return a==="x"?[s,0,0,Math.cos(t/2)]:a==="y"?[0,s,0,Math.cos(t/2)]:[0,0,s,Math.cos(t/2)]},
@@ -246,7 +246,9 @@ const TRI_ON={
  "Nintendo Switch 2":{s:[-.655,.655,-.355,.352,.058],l:[],v:[-.05,.1]}
 };
 let triHave=null;
-const triList=()=>triHave||(triHave=fetch("/api/models").then(r=>r.json()).then(j=>new Set(j.models||[])).catch(()=>new Set()));
+// the names of the models; who wants to draw waits for the engine too
+const triList=()=>babReady().then(triNames);
+const triNames=()=>triHave||(triHave=fetch("/api/models").then(r=>r.json()).then(j=>new Set(j.models||[])).catch(()=>new Set()));
 async function triSystem(name){const s=name in TRI_IN?TRI_IN[name].m:sysSlug(name);if(!(await triList()).has(s))return null;const m=await Tri.load(s);if(m&&m.fit&&!m.fitted){m.fitted=true;if(TRI_IN[name])Object.assign(TRI_IN[name],m.fit.i||{});if(TRI_ON[name])Object.assign(TRI_ON[name],m.fit.on||{});if(TRI_PAD[name])Object.assign(TRI_PAD[name],m.fit.pad||{})}return m}
 // ---- the controllers are plugged in first. k: console units for one millimetre, at: where the ports are,
 // c: the cable's colour, x: where the cable leaves the controller (mm), one for each player
