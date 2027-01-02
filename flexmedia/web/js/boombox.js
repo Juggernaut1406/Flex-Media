@@ -1,10 +1,8 @@
 // ---- the boombox: a tape or a CD is put in first, and only then does it play
 let mxIn="",mxBoomBusy=false;
-// the disc, printed with its cover
-async function mxDisc(item){const art=await mxPicOf(item.im);return triDisc(vCan(1024,1024,x=>{x.fillStyle="#e9ebef";x.fillRect(0,0,1024,1024);if(art)vFit(x,art,0,0,1024,1024);else vText(x,item.title,512,230,760,84,"#1f2c6b")}),"cd")}
 // item: {key,title,by,im,mk}; the scene draws itself at any moment t, in seconds
 // the big black one plays tapes, the round silver one CDs
-const mxBoomOf=()=>mxFmt==="cd"?"own-boombox-cd":"own-boombox-tapes";
+const mxBoomOf=()=>({cd:"own-boombox-cd",vinyl:"own-turntable","8track":"own-weltron"})[mxFmt]||"own-boombox-tapes";
 // figures as an LCD shows them: seven strokes each, a little slanted
 const LCD7={0:119,1:36,2:93,3:109,4:46,5:107,6:123,7:37,8:127,9:111,A:63,B:122,C:83,D:124,E:91,F:27,G:115,H:62,I:36,L:82,N:55,O:119,P:31,R:24,S:107,T:90,U:118,"-":8," ":0};
 function lcdText(x,s,l,t,h,w,ink){
@@ -44,9 +42,43 @@ async function mxPutIn(item,act){
   const el=document.createElement("div"),back=document.activeElement;el.id="goIn";el.className="mxboom";el.tabIndex=-1;el.setAttribute("role","status");el.innerHTML=`<div class="go-room"></div><p class="go-skip">Press anything to skip</p>`;document.body.appendChild(el);el.focus({preventScroll:true});
   let skip=false,done=false,stop=null;const jump=e=>{if(e&&e.type==="keydown"&&(/^(Shift|Control|Alt|Meta|Audio|Media)/.test(e.key)||e.repeat))return;if(e){e.preventDefault();e.stopPropagation()}skip=true;goHush();if(stop)stop()},start=()=>{if(done)return;done=true;mxIn=item.key;act()};
   document.addEventListener("keydown",jump,true);el.addEventListener("pointerdown",jump);let s=null;
-  try{s=await mxBoomScene(el.firstChild,item,item.cd);
+  try{s=await ({vinyl:mxRecordScene,"8track":mxTrackScene}[item.fmt]||mxBoomScene)(el.firstChild,item,item.fmt==="cd");
     if(s&&!skip){el.firstChild.classList.add("on");addEventListener("resize",s.fit);const t0=performance.now(),snd=[...s.sounds],heard={};
-      await new Promise(r=>{stop=r;setTimeout(r,(s.len+3)*1000);const f=()=>{const t=(performance.now()-t0)/1000;if(skip||!el.isConnected||t>=s.len)return r();while(snd.length&&t>=snd[0][0])goSay(item.cd?"PlayStation":"Boombox",snd.shift()[1],heard);if(t>=s.go)start();s.draw(t);requestAnimationFrame(f)};f()});removeEventListener("resize",s.fit)}
+      await new Promise(r=>{stop=r;setTimeout(r,(s.len+3)*1000);const f=()=>{const t=(performance.now()-t0)/1000;if(skip||!el.isConnected||t>=s.len)return r();while(snd.length&&t>=snd[0][0])mxSay(item,snd.shift()[1],heard);if(t>=s.go)start();s.draw(t);requestAnimationFrame(f)};f()});removeEventListener("resize",s.fit)}
   }catch(e){console.warn("boombox",e)}
   start();document.removeEventListener("keydown",jump,true);el.classList.add("bye");setTimeout(()=>{el.remove();if(s)s.free()},360);mxBoomBusy=false;if(back&&back.isConnected)back.focus({preventScroll:true});
 }
+// ---- records and 8-tracks
+// the common part: a canvas as big as the window, sharp but not wasteful
+function mxStage(host){const cv=document.createElement("canvas");cv.className="go-3d";host.appendChild(cv);const fit=()=>{const d=Math.min(devicePixelRatio||1,1.5);cv.width=Math.round(host.clientWidth*d);cv.height=Math.round(host.clientHeight*d)};fit();return {cv,fit}}
+const mxAround=(p,...r)=>Tri.all(Tri.move(...p),...r,Tri.move(-p[0],-p[1],-p[2]));
+// The record leaves its sleeve, lands on the platter, and the arm comes over and lets the needle down.
+async function mxRecordScene(host,item){
+  const M=await Tri.load("own-turntable"),L=await Tri.load("own-lp");if(!M||!L||!Tri.gl)return null;const F=M.fit,mm=F.k;Tri.table();await Tri.wood;const rec=await mxRecord(item),sheet=await mxSheet(item,VBOX.lp,L);if(!rec||!Tri.gl)return null;
+  const am=sheet?triMat({T:[sheet,null,null,null],s:.58}):null,slv=L.parts.map(p=>({...p,keep:true,own:false,lab:p.mat.n==="art",mat:p.mat.n==="art"&&am?am:p.mat})),{cv,fit}=mxStage(host),PI=Math.PI,RK=302*mm,SK=315*mm,go=5.3,len=7.1,X=a=>Q.ax("x",a),Y=a=>Q.ax("y",a);let last=0;
+  const draw=t=>{last=t;const N={},up=goSpan(t,0,.5),hov=Math.sin(t*2)*.010,out=goSpan(t,.75,1.55),away=goSpan(t,1.5,2.25),on=t>3.05,run=Math.max(0,t-3.05),turnA=run<1?run*run*1.745:1.745+(run-1)*3.49,press=goSpan(t,2.9,3.05)-goSpan(t,3.15,3.35)*.6;
+    N.platter=mxAround([F.rec[0],0,F.rec[2]],Tri.turn("y",-turnA));N.start=Tri.move(0,-3.4*mm*press,0);
+    // the arm: up a little, over, and down
+    const sw=F.swing[0]*goSpan(t,3.35,4.45)+(F.swing[1]-F.swing[0])*Math.max(0,t-go)*.0022,lift=F.lift*(.55+.45*goSpan(t,3.1,3.4))*(1-goSpan(t,4.55,5.15));N.arm=mxAround(F.post,Tri.turn("y",sw+F.rest),Tri.turn("x",-lift),Tri.turn("y",-F.rest));
+    // sleeve and record: first held together before you, then apart
+    const h=[-.34*up*out,.66+hov,1.62],face=Q.mul(X(-.20),Y(Math.sin(t*1.3)*.10+.16*out)),sl=Q.mat(face,[h[0]-away*1.5,h[1]+away*.10,h[2]-away*.5],SK),c=F.rec,hold=[h[0]+.02+out*.98,h[1],h[2]-.004],over=[c[0],c[1]+.50,c[2]+.02],k1=goSpan(t,1.55,2.3),k2=Math.pow(goSpan(t,2.3,2.88),1.35),p=k2>0?goMix(over,[c[0],c[1]+1.2*mm,c[2]],k2):goMix(hold,over,k1),q=Q.mix(Q.mul(face,X(PI/2)),Q.id?Q.id():X(0),k1),P=Tri.mul(Q.mat(Q.mul(q,Y(-.5*out*(1-k1)-turnA*(k2>=1?1:0))),p,RK),Tri.id());
+    const near=goSpan(t,1.7,2.6),needle=goSpan(t,3.3,4.9),asp=cv.width/cv.height,cam={yaw:.02+.30*needle,pitch:.34+.20*near-.10*needle,dist:F.dist*(1-.10*near-.34*needle)*(asp<1.4?1.4/asp:1),at:goMix(goMix([0,.26,.2],F.at,near),[.30,.05,.20],needle),fov:24,floor:-105*mm,real:1};
+    const T=[{parts:M.parts,nodes:N,glow:on?1:.15},{parts:rec,M:P}];if(away<1)T.push({parts:slv,M:sl,fade:1-away});Tri.paint(cv,T,cam)};
+  draw(0);return {draw,len,go,sounds:[[.72,"slide"],[2.84,"land"],[2.98,"press"],[3.08,"spin"],[5.12,"needle"]],fit:()=>{fit();draw(last)},free(){nFree(rec);nFree(slv)}}}
+// The cartridge is turned with its tape end to the slot, and pushed in until it clicks.
+async function mxTrackScene(host,item){
+  const M=await Tri.load("own-weltron"),C=await Tri.load("own-8track");if(!M||!C||!Tri.gl)return null;const F=M.fit,mm=F.k;Tri.table();await Tri.wood;const sheet=await mxSheet(item,VBOX.t8,C);if(!Tri.gl)return null;
+  const am=sheet?triMat({T:[sheet,null,null,null],s:.52}):null,cart=C.parts.map(p=>({...p,keep:true,own:false,lab:p.mat.n==="art",mat:p.mat.n==="art"&&am?am:p.mat})),{cv,fit}=mxStage(host),PI=Math.PI,CK=101.6*mm,go=3.55,len=5.1,X=a=>Q.ax("x",a),Y=a=>Q.ax("y",a),n=[0,Math.sin(F.tilt),Math.cos(F.tilt)],at=d=>[0,1,2].map(i=>F.slot[i]+n[i]*d*mm);let last=0;
+  const draw=t=>{last=t;const N={},hov=Math.sin(t*2)*.010,k1=goSpan(t,1.15,2.15),k2=goSpan(t,2.25,3.05),k3=goSpan(t,3.28,3.44),on=t>=go-.06,h=[0,.52+hov,1.95],q0=Q.mul(X(-.12),Y(Math.sin(t*1.4)*.20)),q1=Q.mul(X(-F.tilt),X(-PI/2)),d=goMix([92,0,0],[2,0,0],k2)[0]-20*k3,p=k2>0?at(d):goMix(h,at(92),k1),P=Q.mat(Q.mix(q0,q1,k1),p,CK);
+    N.flap=mxAround(F.flap,Tri.turn("x",-F.tilt),Tri.turn("x",1.42*goSpan(d<68?(68-d)/18:0,0,1)),Tri.turn("x",F.tilt));
+    const near=goSpan(t,1.3,2.5),asp=cv.width/cv.height,beat=on?1+.05*Math.sin((t-go)*9):0,cam={yaw:.34-.52*goSpan(t,.2,len),pitch:.15+.10*near,dist:F.dist*(1-.30*near+.05*goSpan(t,3.5,len))*(asp<1.3?1.3/asp:1),at:goMix([0,.24,0],[0,.10,.20],near),fov:24,floor:-105*mm,real:1};
+    Tri.paint(cv,[{parts:M.parts,nodes:N,glow:beat},{parts:cart,M:P}],cam)};
+  draw(0);return {draw,len,go,sounds:[[2.30,"slide"],[3.36,"clunk"],[3.50,"press"]],fit:()=>{fit();draw(last)},free(){nFree(cart)}}}
+// what it sounds like: the boomboxes have their recordings; paper, felt and needle are made here
+function mxSay(item,what,heard){
+  if(!/^(vinyl|8track)$/.test(item.fmt))return goSay(item.fmt==="cd"?"PlayStation":"Boombox",what,heard);if(what==="press"||what==="clunk")return goSay("Boombox",what==="clunk"?"shut":"press",heard);
+  if(!sndOn())return;try{const A=goCtx||(goCtx=new AudioContext());if(A.state==="suspended")A.resume();const t=A.currentTime+.01,out=A.createGain();out.gain.value=.55;out.connect(A.destination);const noise=(len,f)=>{const b=A.createBuffer(1,Math.ceil(A.sampleRate*len),A.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=f(i/A.sampleRate,Math.random()*2-1);const s=A.createBufferSource();s.buffer=b;return s},pass=(ty,fr,q=.7)=>{const f=A.createBiquadFilter();f.type=ty;f.frequency.value=fr;f.Q.value=q;f.connect(out);return f};
+    if(what==="slide"){const s=noise(.62,(x,r)=>r*Math.sin(Math.PI*Math.min(1,x/.62))**1.4*.10*(.7+.3*Math.sin(x*70)));s.connect(pass("bandpass",2600,.6));s.start(t)}
+    else if(what==="land"){const s=noise(.16,(x,r)=>r*Math.exp(-x*34)*.5);s.connect(pass("lowpass",420));s.start(t)}
+    else if(what==="spin"){const s=noise(1.6,(x,r)=>r*.035*Math.min(1,x/.5)*Math.max(0,1-x/1.6));s.connect(pass("lowpass",190));s.start(t)}
+    else if(what==="needle"){const a=noise(.10,(x,r)=>(Math.sin(x*520)*Math.exp(-x*46)+r*.25*Math.exp(-x*80))*.55);a.connect(pass("lowpass",900));a.start(t);let k=0;const c=noise(1.9,(x,r)=>{if(Math.random()<.00055)k=(.25+Math.random()*.75)*(Math.random()<.5?-1:1);k*=.72;return (k*.30+r*.012)*Math.min(1,x/.08)*Math.max(0,1-Math.max(0,x-1.2)/.7)});c.connect(pass("highpass",700));c.start(t+.05)}}catch(e){}}

@@ -244,6 +244,9 @@ Flex Media is built with, and grateful to, these projects and services:
   Media. It stays a separate program under the GPL-3.0; the changes are in
   [music-player](music-player), and its full source is attached to each
   release.
+- **[MusicBrainz](https://musicbrainz.org/)** (CC0) and the
+  **[Cover Art Archive](https://coverartarchive.org/)** - the covers, discs and
+  labels of albums on the Music page. The scans belong to their owners.
 - **[Grand Comics Database](https://www.comics.org/)** (data under CC BY-SA
   4.0) - dates and credits for comics.
 - **Player counts** - from [libretro-database](https://github.com/libretro/libretro-database)

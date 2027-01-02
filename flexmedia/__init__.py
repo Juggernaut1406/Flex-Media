@@ -6,6 +6,7 @@ from . import core  # noqa: E402,F401
 from . import library  # noqa: E402,F401
 from . import games  # noqa: E402,F401
 from . import music  # noqa: E402,F401
+from . import musiccovers  # noqa: E402,F401
 from . import controllers  # noqa: E402,F401
 from . import emulators  # noqa: E402,F401
 from . import emusettings  # noqa: E402,F401

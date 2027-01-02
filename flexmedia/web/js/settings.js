@@ -4,7 +4,7 @@ async function emuGetDraw(sys){
   const box=$("emuGet");if(!box)return;if(!emuGet)try{emuGet=(await (await fetch("/api/emulators/get")).json()).systems||[]}catch(e){emuGet=[]}
   if(!$("emuGet"))return;const have=new Set(gameSystems().map(s=>s.name||s)),list=[...emuGet].sort((a,b)=>have.has(b.system)-have.has(a.system));if(!list.length){box.innerHTML="<p>The list could not be loaded.</p>";return}
   emuAt=sys||emuAt||list[0].system;const r=list.find(x=>x.system===emuAt)||list[0];emuAt=r.system;
-  box.innerHTML=`<label class="eg-pick"><span>System</span><select id="emuGetSys">${list.map(x=>`<option ${x.system===r.system?"selected":""}>${esc(x.system)}</option>`).join("")}</select></label><div class="eg-list">${r.list.map((e,i)=>`<div class="eg-row" data-ei="${esc(e.name)}"><div><b><button type="button" aria-haspopup="dialog">${esc(e.name)}</button></b>${i===0&&r.list.length>1?'<em class="eg-top">Best to start with</em>':""}${e.have?'<em class="eg-have">You have this</em>':""}<small>${esc(e.about)}</small><small class="eg-site">${esc(e.site)}</small></div>${e.can?`<button type="button" class="glassbtn" data-ein="1" aria-haspopup="dialog">${e.have?"Update or install":"Install"}</button>`:""}<button type="button" class="glassbtn" data-eg="${esc(e.name)}" aria-label="Open the official ${esc(e.name)} website">Official site</button></div>`).join("")||"<p>There isn\u2019t one good enough to recommend for this system yet.</p>"}</div>`;
+  box.innerHTML=`<label class="eg-pick"><span>System</span><select id="emuGetSys">${list.map(x=>`<option ${x.system===r.system?"selected":""}>${esc(x.system)}</option>`).join("")}</select></label><div class="eg-list">${r.list.map((e,i)=>`<div class="eg-row" data-ei="${esc(e.name)}"><div><b><button type="button" aria-haspopup="dialog">${esc(e.name)}</button></b>${i===0&&r.list.length>1?'<em class="eg-top">Best to start with</em>':""}${e.have?'<em class="eg-have">You have this</em>':""}<small>${esc(e.about)}</small><small class="eg-site">${esc(e.site)}</small></div>${e.can?`<button type="button" class="glassbtn" data-ein="1" aria-haspopup="dialog">${e.have?"Check for an update":"Install"}</button>`:""}<button type="button" class="glassbtn" data-eg="${esc(e.name)}" aria-label="Open the official ${esc(e.name)} website">Official site</button></div>`).join("")||"<p>There isn\u2019t one good enough to recommend for this system yet.</p>"}</div>`;
   $("emuGetSys").onchange=e=>emuGetDraw(e.target.value);
   box.querySelectorAll("[data-ei]").forEach(b=>b.onclick=ev=>emuInfo(emuAt,b.dataset.ei,!!ev.target.closest("[data-ein]")));
   box.querySelectorAll("[data-eg]").forEach(b=>b.onclick=async ev=>{ev.stopPropagation();const j=await post("/api/emulators/site",{system:emuAt,name:b.dataset.eg}).catch(()=>null);toast(j&&j.ok?b.dataset.eg+"\u2019s website is open in your browser":"That website could not be opened")});
@@ -53,6 +53,24 @@ async function emuInfo(system,name="",install=false){
     const j=await post(k==="site"?"/api/emulators/site":"/api/emulators/open",k==="site"?{system:r.plays[0],name:r.name}:{system,name,what:k}).catch(()=>null);b.disabled=false;
     toast(j&&j.ok?(k==="site"?r.name+"\u2019s website is open in your browser":k==="run"?"Opening "+r.name:"Its folder is open"):k==="site"?"That website could not be opened":"That could not be opened")});
 }
+// ---- an emulator that is on this PC already: pick its program, then the systems it should play
+function emuAdd(mapping){
+  $("emuInfo")?.remove();const d=document.createElement("dialog");d.id="emuInfo";d.setAttribute("aria-label","Add an emulator you have");document.body.appendChild(d);d.onclose=()=>d.remove();d.onclick=e=>{if(e.target===d)d.close()};
+  const rows=[...mapping].sort((a,b)=>(b.count>0)-(a.count>0)||a.system.localeCompare(b.system));let got=null;
+  d.innerHTML=`<div class="ei ea"><button type="button" class="ei-x" aria-label="Close">\u2715</button><h2>Add an emulator you have</h2><p class="ei-text">Pick the emulator\u2019s program. That is the file you open it with, and its name ends in .exe.</p>
+   <div class="ea-pick"><input type="text" id="eaExe" placeholder="No program picked yet" aria-label="The emulator\u2019s program" spellcheck="false"><button type="button" class="primary" id="eaBrowse">Browse\u2026</button></div>
+   <div id="eaRest" hidden><label for="eaName">Name</label><input type="text" id="eaName" maxlength="60"><h3>Which systems should it play?</h3><p class="ei-note" id="eaSay"></p><div class="ea-list" role="group" aria-label="Systems">${rows.map(r=>`<label><input type="checkbox" value="${esc(r.system)}"><span><b>${esc(r.system)}</b><small>${r.count?r.count.toLocaleString()+(r.count===1?" game":" games"):"No games yet"}${r.name?" \u00b7 now "+esc(r.name):""}</small></span></label>`).join("")}</div>
+   <details class="ea-more"><summary>How games are handed to it</summary><p class="ei-note">Leave this alone unless games don\u2019t start. {rom} stands for the game.</p><input type="text" id="eaArgs" spellcheck="false" aria-label="Launch options"></details></div>
+   <div class="setbtns"><button type="button" class="primary" id="eaSave" disabled>Add it</button></div></div>`;d.showModal();
+  const q=s=>d.querySelector(s),ok=()=>{q("#eaSave").disabled=!(got&&q("#eaExe").value.trim()&&d.querySelector(".ea-list input:checked"))};
+  const look=async()=>{const exe=q("#eaExe").value.trim().replace(/^"|"$/g,"");q("#eaExe").value=exe;if(!exe)return;if(!/\.exe$/i.test(exe)){toast("That is not a program. Its name should end in .exe");return}
+    got=await fetch("/api/emulators/guess?exe="+encodeURIComponent(exe)).then(r=>r.json()).catch(()=>null);if(!got||!got.ok){toast("That program could not be read");return}
+    q("#eaRest").hidden=false;q("#eaName").value=got.name;q("#eaArgs").value=got.args.join(" ");q("#eaSay").textContent=got.systems.length?`${got.name} is good for the ones that are ticked. Change them if you like.`:"Flex Media doesn\u2019t know this one. Tick what it plays.";
+    d.querySelectorAll(".ea-list input").forEach(c=>{const r=rows.find(x=>x.system===c.value);c.checked=got.systems.includes(c.value)&&(!r.name||got.systems.length===1)});ok()};
+  q(".ei-x").onclick=()=>d.close();q("#eaBrowse").onclick=async e=>{e.target.disabled=true;const j=await post("/api/pick-file",{}).catch(()=>null);e.target.disabled=false;if(j&&j.path){q("#eaExe").value=j.path;look()}};q("#eaExe").onchange=look;q(".ea-list").onchange=ok;
+  q("#eaSave").onclick=async()=>{const emulators={},args=q("#eaArgs").value.trim().split(/\s+/).filter(Boolean);for(const c of d.querySelectorAll(".ea-list input:checked"))emulators[c.value]={name:q("#eaName").value.trim()||got.name,exe:q("#eaExe").value.trim(),args:args.length?args:["{rom}"]};
+    q("#eaSave").disabled=true;const j=await post("/api/config",{emulators}).catch(()=>null);if(j&&j.ok){const n=Object.keys(emulators);toast(`${q("#eaName").value.trim()||got.name} now plays ${n.length===1?n[0]:n.length+" systems"}`);d.close();await load();go("settings")}else{toast("That could not be saved");ok()}};
+}
 async function renderSettings(){
   let cfg=APP_CONFIG,st={};
   try{cfg=await (await fetch("/api/config")).json();APP_CONFIG=cfg}catch(e){}
@@ -62,7 +80,7 @@ async function renderSettings(){
   let mapping=[];
   try{mapping=(await (await fetch("/api/emulators")).json()).mapping||[]}catch(e){}
   const emuRows=mapping.map(r=>`
-    <div class="emurow" data-system="${esc(r.system)}">
+    <div class="emurow" data-system="${esc(r.system)}" data-source="${esc(r.source)}">
       <div><b>${esc(r.system)}</b><small>${r.count.toLocaleString()} games · ${r.source==="individual"?"your emulator":r.source==="custom"?"custom":"RetroArch fallback"}${r.exe?(r.exists?" · found":" · NOT FOUND"):""}${r.note?"<br>"+esc(r.note):""}</small>${r.name||r.exe?`<button type="button" class="emumore" data-einfo="${esc(r.system)}">About this emulator</button>`:""}<button type="button" class="emumore" data-more="${esc(r.system)}">See good emulators for this</button></div>
       <input type="text" class="emu-name" value="${esc(r.name||"")}" placeholder="Emulator name" data-default="${esc(r.name||"")}">
       <input type="text" class="emu-exe" value="${esc(r.exe||"")}" placeholder="RetroArch core fallback (no individual emulator)" data-default="${esc(r.exe||"")}" data-args="${esc(JSON.stringify(r.args||["{rom}"]))}">
@@ -203,7 +221,7 @@ async function renderSettings(){
       <p>Your individual emulator per system is primary — RetroArch only fills in where you have none (Commodore 64 / Amiga). Edit a name or exe path and save; Play launches exactly that.</p>
       <details class="setfold"><summary>${mapping.length} systems — show the emulator list</summary>
       ${emuRows||"<p>No games scanned yet.</p>"}</details>
-      <div class="setbtns"><button class="primary" id="saveEmulators">Save emulator mapping</button></div>
+      <div class="setbtns"><button class="primary" id="saveEmulators">Save emulator mapping</button><button type="button" id="addEmulator" aria-haspopup="dialog">Add an emulator I have</button></div>
     </div></div>
    </div>`;
   document.querySelectorAll("[data-einfo]").forEach(b=>b.onclick=()=>emuInfo(b.dataset.einfo));
@@ -286,11 +304,13 @@ async function renderSettings(){
       btn.disabled=false;
     };
   });
+  $("addEmulator").onclick=()=>emuAdd(mapping);
   $("saveEmulators").onclick=async()=>{
     const emulators={};
     document.querySelectorAll(".emurow").forEach(row=>{
       const name=row.querySelector(".emu-name"),exe=row.querySelector(".emu-exe");
-      if(exe.value.trim()&&(exe.value.trim()!==exe.dataset.default||name.value.trim()!==name.dataset.default)){
+      if(!exe.value.trim()&&exe.dataset.default&&row.dataset.source==="custom")emulators[row.dataset.system]=null;
+      else if(exe.value.trim()&&(exe.value.trim()!==exe.dataset.default||name.value.trim()!==name.dataset.default)){
         let args=["{rom}"];try{args=JSON.parse(exe.dataset.args)}catch(e){}
         emulators[row.dataset.system]={name:name.value.trim()||"Custom",exe:exe.value.trim(),args:args};
       }

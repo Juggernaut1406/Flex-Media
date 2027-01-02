@@ -635,6 +635,22 @@ def emulator_use(name, channel, system):
     return {"ok": True, "used": [system] if name else []}
 
 
+def emulator_guess(exe):
+    """Which emulator a program is, by its file name: what to call it, how a
+    game is handed to it, and the systems it is good for."""
+    low = Path(str(exe or "")).name.lower()
+    if not low:
+        return {"ok": False}
+    for title, (_stable, _nightly, start, args) in EMU_SETUP.items():
+        if re.match(start, low):
+            return {"ok": True, "known": True, "name": title,
+                    "args": args or ["{rom}"],
+                    "systems": [s for s, rows in EMU_GET.items()
+                                if any(r[0] == title for r in rows)]}
+    return {"ok": True, "known": False, "name": Path(str(exe)).stem[:40],
+            "args": ["{rom}"], "systems": []}
+
+
 def emulator_mapping():
     """Effective per-system mapping rows for Settings/status."""
     lib = _state.get("library") or {}

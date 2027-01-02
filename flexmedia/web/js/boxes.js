@@ -3,17 +3,17 @@
 const EBOX={"Nintendo 64":{c:"n64",k:.634,art:1.192},"Super Nintendo":{c:"snes",k:.735,art:1.194},"Nintendo Entertainment System":{c:"nes",k:.90,art:1.238},
  "Game Boy":{c:"gb",k:.46,art:1.57},"Game Boy Color":{c:"gbc",k:.46,art:1.51},"Game Boy Advance":{c:"gbc",k:.47,art:1.51,own:1},
  "Sega Genesis":{c:"genesis",k:.80,roll:1,art:1.56},"Sega Game Gear":{c:"gg",k:.60,ch:1.16,art:1.12,own:1},
- "PlayStation":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143,pad:[.62,.86,1.02,.42]},"Sega Dreamcast":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},"NEC TurboGrafx-CD":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},"NEC PC-FX":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},
+ "PlayStation":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},"Sega Dreamcast":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},"NEC TurboGrafx-CD":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},"NEC PC-FX":{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143},
  "Sega Saturn":{c:"segacd",disc:1,k:.4225,at:[.0374,-.0703],z:.0135,art:.918},"Sega CD":{c:"segacd",disc:1,k:.4225,at:[.0374,-.0703],z:.0135,art:.918},
  "PlayStation 2":{c:"dvd",disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},"Nintendo GameCube":{c:"gc",disc:1,k:.280,at:[0,-.0782],z:-.0186,art:1.49},"Xbox":{c:"dvdgreen",tint:[.07,.42,.07,1],disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},"Xbox 360":{c:"dvdgreen",tint:[.07,.42,.07,1],disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},"Wii":{c:"dvdwhite",disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},
  "PlayStation Portable":{c:"psp",k:.60,at:[0,.008],mid:1,art:1.244},"Nintendo DS":{c:"ds",k:.272,at:[-.007,-.1675],z:-.032,art:2.38},"Nintendo 3DS":{c:"n3ds",k:.268,at:[-.007,-.202],z:-.016,art:2.36},
  "Nintendo Switch":{c:"switch",k:.190,at:[-.019,-.276],z:-.0185,art:1.5},"Nintendo Switch 2":{c:"switch",k:.190,at:[-.019,-.276],z:-.0185,art:1.5,tint:[.90,.07,.08,.62]}};
 // movies and shows: the tape in its sleeve, in a plastic case, or in the video store's own case; discs in theirs
 const TAPE_UV={front:{r:[.3656,0,.7312,.6703],rt:[1,0]},back:{r:[0,0,.3656,.6703],rt:[1,0]},left:{r:[.7312,0,.8208,.6703],rt:[1,0]},right:{r:[.8208,0,.9104,.6703],rt:[1,0]}};
-const VBOX={vhs:{c:"vhs",tape:1,k:1.72,out:.80,art:1,uv:TAPE_UV},clam:{c:"clamshell",tape:1,k:1.42,z:0,pad:[1.05,.40,.80,.42],at:[-.013,-.005],art:1,uv:TAPE_UV},dvd:{c:"dvd",disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},bd:{c:"bd",disc:1,k:.428,at:[-.0119,-.033],z:-.030,art:1.577,tint:[.03,.14,.42,1]},mcd:{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,art:1.143,pad:[.62,.86,1.02,.42]},cass:{c:"cass",alt:"own-cass",mc:1,k:1.40,at:[-.02,0],art:1.39,pad:[.60,.10,.30,.14]}};
-const ebFile=(E,h)=>h.has("case-"+E.c)?"case-"+E.c:E.alt&&h.has(E.alt)?E.alt:"";
+const VBOX={vhs:{c:"vhs",tape:1,k:1.72,out:.80,art:1,uv:TAPE_UV},clam:{c:"clamshell",tape:1,k:1.42,z:0,pad:[1.05,.40,.80,.42],at:[-.013,-.005],art:1,uv:TAPE_UV},dvd:{c:"dvd",disc:1,k:.420,at:[0,0],z:-.0186,art:1.49},bd:{c:"bd",disc:1,k:.428,at:[-.0119,-.033],z:-.030,art:1.577,tint:[.03,.14,.42,1]},mcd:{c:"jewel",disc:1,k:.4225,at:[.0345,0],z:.010,alt:"own-jewel",own1:1,art:1.194,pad:[.62,.86,1.02,.42]},lp:{c:"lp",alt:"own-lp",slip:1,k:.959,art:2.016,pad:[.10,.14,1.02,.30]},t8:{c:"t8",alt:"own-8track",slip:0,art:1.73,pad:[.34,.16,.34,.34]},cass:{c:"cass",alt:"own-cass",own1:1,mc:1,k:1.40,at:[-.02,0],art:1.39,pad:[.60,.10,.30,.14]}};
+const ebFile=(E,h)=>E.own1&&h.has(E.alt)?E.alt:h.has("case-"+E.c)?"case-"+E.c:E.alt&&h.has(E.alt)?E.alt:"";
 let rentals=localStorage.getItem("tf-rentals")==="1";
-function ebOf(item){if(!item)return null;if(item.kind==="music")return item.cd?VBOX.mcd:VBOX.cass;if(item.kind==="game")return EBOX[item.system];if(item.kind!=="movie"&&item.kind!=="show")return null;if(item.plain)return VBOX.clam;const f=mvFormat(item);return f==="vhs"?VBOX[!rentals&&tapeSleeve(item)?"vhs":"clam"]:VBOX[f]}
+function ebOf(item){if(!item)return null;if(item.kind==="music")return {cd:VBOX.mcd,vinyl:VBOX.lp,"8track":VBOX.t8}[item.fmt]||VBOX.cass;if(item.kind==="game")return EBOX[item.system];if(item.kind!=="movie"&&item.kind!=="show")return null;if(item.plain)return VBOX.clam;const f=mvFormat(item);return f==="vhs"?VBOX[!rentals&&tapeSleeve(item)?"vhs":"clam"]:VBOX[f]}
 const ebItem=p=>(p.dataset.eb||"").startsWith("mx:")?mxTapes.get(p.dataset.eb):findItem(p.dataset.eb||((p.closest("[data-id]")||{dataset:{}}).dataset.id));
 // the tape's own label, with the title on it
 async function emuTape(item){
@@ -44,7 +44,7 @@ async function boxInside(item,E,M,box){
   const flat=(t,x0,x1,y0,y1,z,o={},node="body",back)=>box.push(vQuads(triMat({T:[t,null,null,null],s:.42,...o}),[[(back?[[x1,y0],[x0,y0],[x0,y1],[x1,y1]]:[[x0,y0],[x1,y0],[x1,y1],[x0,y1]]).map(p=>[p[0]/VS,p[1]/VS,z/VS]),[0,0,back?-1:1]]],node));
   const press=(txt,w,h,f,up)=>vCan(w,h,x=>{x.translate(w/2,h/2);if(up)x.rotate(-Math.PI/2);x.textAlign="center";x.textBaseline="middle";x.font=f;x.fillStyle="rgba(0,0,0,.55)";x.fillText(txt,1.5,2.5);x.fillStyle="rgba(150,152,158,.34)";x.fillText(txt,0,0)});
   if(E.c==="gc")flat(press("NINTENDO GAMECUBE",900,110,"800 78px 'Segoe UI',Arial"),-.27,.27,-.575,-.509,-.0362,{a:3});
-  if(E.c==="jewel"){ // the ring of little teeth that holds the disc
+  if(E.c==="jewel"&&!E.own1){ // the ring of little teeth that holds the disc
     const [hx,hy]=E.at,r=.0505;flat(vCan(256,256,x=>{x.translate(128,128);const g=x.createRadialGradient(-20,-24,10,0,0,126);g.addColorStop(0,"#4a4c52");g.addColorStop(.6,"#24262a");g.addColorStop(1,"#101114");for(let i=0;i<12;i++){x.save();x.rotate(i*Math.PI/6);x.fillStyle=g;x.beginPath();x.moveTo(0,0);x.arc(0,0,122,-.215,.215);x.fill();x.restore()}x.fillStyle="#17181b";x.beginPath();x.arc(0,0,62,0,7);x.fill();x.strokeStyle="rgba(255,255,255,.14)";x.lineWidth=3;x.beginPath();x.arc(0,0,60,0,7);x.stroke()}),hx-r,hx+r,hy-r,hy+r,.0147,{a:1,cut:.5})}
   if(E.c==="ds")flat(press("NINTENDO DS",110,800,"700 86px 'Segoe UI',Arial",true),.355,.415,-.22,.22,-.0468,{a:3});
   if(E.c==="switch"){ // the back of the cover sheet carries a picture too, seen through the clear plastic
@@ -55,10 +55,10 @@ async function boxInside(item,E,M,box){
 async function eboxMake(item,closed){
   const E=ebOf(item),has=await triList();const file=E&&ebFile(E,has);if(!file||!Tri.start())return null;
   const M=await Tri.load(file);if(!M||!Tri.gl)return null;
-  const sheet=E.mc?await mxCardSheet(item,M):await boxSheet(item,E,M);let media=null;
+  const sheet=E.mc?await mxCardSheet(item,M):item.kind==="music"?await mxSheet(item,E,M):await boxSheet(item,E,M);let media=null;
   if(closed){}else if(E.mc){const t=await mxCassette(item);if(!t)return null;media=[t]}
   else if(E.tape){const t=await emuTape(item);if(!t)return null;media=[t]}
-  else if(item.kind==="music")media=[await mxDisc(item)];
+  else if(item.kind==="music")media=E.c==="t8"?[]:[await (E.c==="lp"?mxRecord:mxDisc)(item)];
   else if(item.kind!=="game"){const art=await picOf("/cover/"+item.id),lg=await logoPic(item.title),t=vCan(1024,1024,x=>{discArt(x,1024,art,lg);x.fillStyle="#e4e7ed";x.beginPath();x.arc(512,512,185,0,7);x.fill()});media=[triDisc(t,discKind(item))]}
   else if(E.disc){media=[];for(const d of jewelDiscs(item).slice(0,4)){const img=await picOf(item.label?"/labelart/"+d.id:"/jewel/front/"+item.id),t=vCan(1024,1024,x=>{x.fillStyle="#d5d8df";x.fillRect(0,0,1024,1024);if(img){const k=Math.max(1024/img.width,1024/img.height);x.drawImage(img,(1024-img.width*k)/2,(1024-img.height*k)/2,img.width*k,img.height*k)}if(!item.label){x.fillStyle="#e9ecf2";x.beginPath();x.arc(512,512,185,0,7);x.fill()}});
     media.push(triDisc(t,discKind(item),!!item.label&&!!img))}}
@@ -78,7 +78,10 @@ const eEase=x=>x<=0?0:x>=1?1:x*x*(3-2*x),eSpan=(t,a,b)=>eEase((t-a)/(b-a));
 // where everything is, t seconds after it began to open
 function eboxPose(B,t){
   const {E,M}=B,[w,h,d]=M.size,f=M.fit,l0=f.lid[0],l1=f.lid[1],T=Tri,N={},turn=eSpan(t,0,.42),about=(x,y,z,...r)=>T.all(T.move(x,y,z),...r,T.move(-x,-y,-z));let P,stand;
-  if(f.kind==="book"){const o=eSpan(t,.20,.95);N.lid=about(-w/2,0,E.mc?-d/2+.03:l1[2],T.turn("y",-o*(E.mc?2.35:2.02)));
+  if("slip" in E){ // a record comes out of the side of its sleeve; a cartridge has no case, it turns to show its edge
+    const o=eSpan(t,.16,1.30),s=E.slip;P=T.all(T.move(.018+o*.62,0,0),T.turn("z",-o*1.5),T.turn("x",Math.PI/2),T.size(E.k));
+    stand=s?T.all(T.move(-.05*o,0,0),T.turn("y",turn*.20),T.turn("x",turn*.03)):T.all(T.turn("y",-o*.62),T.turn("x",o*.16))}
+  else if(f.kind==="book"){const o=eSpan(t,.20,.95);N.lid=about(-w/2,0,E.mc?-d/2+.03:l1[2],T.turn("y",-o*(E.mc?2.35:2.02)));
     if(E.c==="clamshell"){const a=o*Math.PI/2,e=d/2-.007,x0=-w/2+.006,S=about(x0,0,-e,T.turn("y",-a));N.spine=S;N.lid=T.mul(S,about(x0,0,e,T.turn("y",-o*.50)))} // as on a real one: the spine folds out on its own hinge, and the cover on the spine
 
     const k=E.k,at=E.at||[0,0],lift=eSpan(t,.78,1.34),up=eSpan(t,1.10,1.66),small=k<.4&&!E.disc,big=small?1.9:E.mc?.86:E.disc||E.tape?1:1.02;
@@ -115,8 +118,8 @@ const boxCards=(()=>{
   const enter=async p=>{const it=ebItem(p);if(!it||!ebOf(it)||matchMedia("(prefers-reduced-motion:reduce)").matches)return;p._want=1;let c=p._c;
     if(c&&c.isConnected){c._want=1;run(c);return}
     if(!ebFile(ebOf(it),await triList()))return;
-    let B=cache.get(it.id);if(B&&B.gen!==Tri.gen){cache.delete(it.id);B=null}
-    if(!B){if(p._load)return;p._load=1;try{B=await eboxMake(it)}catch(e){console.warn("box",e)}p._load=0;if(!B)return;const m=B.media[0];B.ch=ebOf(it).ch?ebOf(it).ch:ebOf(it).disc?1:(m.length&&Math.max(...m.filter(q=>q.hi).map(q=>q.hi[1]))-Math.min(...m.filter(q=>q.lo).map(q=>q.lo[1])))||1;keep(it.id,B)}
+    let B=cache.get(it.id);if(B&&(B.gen!==Tri.gen||B.stale&&!B.busy)){cache.delete(it.id);if(B.gen===Tri.gen)free(B);B=null}
+    if(!B){if(p._load)return;p._load=1;try{B=await eboxMake(it)}catch(e){console.warn("box",e)}p._load=0;if(!B)return;const m=B.media[0]||[];B.ch=ebOf(it).ch?ebOf(it).ch:ebOf(it).disc?1:(m.length&&Math.max(...m.filter(q=>q.hi).map(q=>q.hi[1]))-Math.min(...m.filter(q=>q.lo).map(q=>q.lo[1])))||1;keep(it.id,B)}
     if(!p._want||!p.isConnected)return;
     c=document.createElement("canvas");c.className="e3";const [bw,bh]=B.M.size,unit=Math.min(p.offsetWidth/bw,p.offsetHeight/bh*1.02),w=p.offsetWidth,h=p.offsetHeight;
     c._u=unit;const [pl,pu,pr,pd]=ebOf(it).pad||[L,U,R,D];c._x=w*pl+w/2;c._y=h*pu+h-bh*unit/2;c.style.cssText=`left:${-pl*w}px;top:${-pu*h}px;width:${w*(1+pl+pr)}px;height:${h*(1+pu+pd)}px`;
@@ -130,7 +133,9 @@ const boxCards=(()=>{
   new MutationObserver(l=>{for(const m of l)m.addedNodes.forEach(scan)}).observe(document.documentElement,{childList:true,subtree:true});
   // a case that is open while the tiles change size is put away at once
   const shut=all=>document.querySelectorAll("canvas.e3").forEach(c=>{if(all!==true&&c.parentNode.offsetWidth===c._w)return;stop(c);if(c._B){c._B.busy=false;c._B=null}const p=c.parentNode;p.classList.remove("e3ok");p._want=0;c.remove()});addEventListener("resize",shut);
-  return {enter,draw,cache,shut};
+  // the real cover came in: the case is made again with it
+  const redo=(p,id)=>{for(const k of [...kept.keys()])if(k.startsWith(id+"|"))kept.delete(k);const B=cache.get(id);if(B&&B.busy)B.stale=1;else if(B){cache.delete(id);free(B)}line=line.then(async()=>{if(!p.isConnected)return;const c=p.querySelector("canvas.e3r");p._rest=0;await rest(p);if(p._rest){if(c)c.remove()}else if(c)p._rest=1}).catch(()=>{})};
+  return {enter,draw,cache,shut,redo};
 })();
 // which boxes there are is known after the first moment: then the shelves are drawn with them
 let eboxHave=null;triList().then(h=>{eboxHave=h;if($("mx")&&mxView)mxDraw();if(vsFile(h)&&$("nav"))renderNav();if([...h].some(x=>x.startsWith("case-")))eboxSwap(".card[data-id] .poster.cartpak:not(.e3box),.card[data-id] .poster.mvx")});
@@ -144,7 +149,7 @@ const roomFor=(()=>{
   const shine=card=>{if(card._hue)return;const i=[...card.querySelectorAll(".poster img")].find(i=>i.complete&&i.naturalWidth);if(!i)return;card._hue=1;try{const c=document.createElement("canvas");c.width=c.height=14;const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(i,0,0,14,14);const d=x.getImageData(0,0,14,14).data;let R=0,G=0,B=0,W=.001;for(let k=0;k<d.length;k+=4){const a=Math.max(d[k],d[k+1],d[k+2]),z=Math.min(d[k],d[k+1],d[k+2]),w=(a-z)*(a-z)/(a+1)+.4;R+=d[k]*w;G+=d[k+1]*w;B+=d[k+2]*w;W+=w}const m=Math.max(R,G,B)/W,u=m<40?1:215/m;card.style.setProperty("--hue",`rgb(${[R,G,B].map(v=>Math.round(Math.min(255,v/W*u)))})`)}catch(e){}};
   let now=null;const clear=()=>{if(!now)return;now.p.style.removeProperty("translate");for(const c of now.moved)c.style.removeProperty("translate");now=null};
   const need=card=>{const p=card.querySelector(".poster");if(!p||card.matches(".mxart")||matchMedia("(prefers-reduced-motion:reduce)").matches)return null;const w=p.offsetWidth;
-    if(p.matches(".e3box")){const it=ebItem(p),E=it&&ebOf(it);if(!E)return null;const k={n64:[0,.62],snes:[0,.68],vhs:[.02,.06],nes:[.04,.06],gb:[.04,.06],gbc:[.04,.06],gg:[.04,.06],clamshell:[.62,.06],cass:[.50,.17]}[E.c]||(p.matches(".e3mv")&&E.tape?[.36,.06]:[.52,.06]);return [k[0]*w,k[1]*w]}
+    if(p.matches(".e3box")){const it=ebItem(p),E=it&&ebOf(it);if(!E)return null;const k={n64:[0,.62],snes:[0,.68],vhs:[.02,.06],nes:[.04,.06],gb:[.04,.06],gbc:[.04,.06],gg:[.04,.06],clamshell:[.62,.06],cass:[.50,.17],lp:[.04,.72],t8:[.12,.12]}[E.c]||(p.matches(".e3mv")&&E.tape?[.36,.06]:[.52,.06]);return [k[0]*w,k[1]*w]}
     if(p.matches(".jc,.mvx-dvd,.mvx-bd,.mvx-vhs"))return [.62*w,.08*w];if(p.matches(".mvx-sl,.cp-n64,.n6b:not(.tall)"))return [0,.66*w];return null};
   const open=card=>{if(now&&now.card===card)return;clear();shine(card);const n=need(card);if(!n)return;const main=card.closest("main"),b=main?main.getBoundingClientRect():{left:0,right:innerWidth},q=card.getBoundingClientRect(),p=card.querySelector(".poster"),own=p.matches(".e3box");let sh=0;
     if(own){sh=Math.max(0,n[0]+14-(q.left-b.left))||-Math.max(0,n[1]-(b.right-q.right-10));if(sh){p.style.translate=Math.round(sh)+"px 0";n[0]=Math.max(0,n[0]-sh);n[1]=Math.max(0,n[1]+sh)}}const row=card.parentElement,y=card.offsetTop,x=card.offsetLeft,moved=[];

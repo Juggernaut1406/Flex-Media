@@ -26,6 +26,7 @@ from .library import (
     pick_folder, rental_cover, write_status,
 )
 from .games import ARCADE_DIR, _DISC_OWNER, _arcade_rom
+from .musiccovers import cover_file, real_cover
 from .music import (
     FLEX_MUSIC, _dawn, _dawn_api, _dawn_find, boot_sounds, dawn_again,
     dawn_dock, dawn_get, dawn_hide, dawn_send, dawn_settings, dawn_state,
@@ -40,6 +41,7 @@ from .emulators import (
     _emu_job, _exe_icon, arcade_check, emulator_builds, emulator_exe,
     emulator_for_game, emulator_info, emulator_install, emulator_mapping,
     emulator_use, emulators_to_get, open_emulator_site,
+    emulator_guess,
 )
 from .emusettings import (
     emu_buttons, emu_for, emu_list, emu_restore, emu_set, emu_settings,
@@ -682,6 +684,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": False, "error": str(exc)})
         elif path == "/api/emulators/get":
             self.send_json({"ok": True, "systems": emulators_to_get()})
+        elif path == "/api/emulators/guess":
+            self.send_json(emulator_guess(
+                (parse_qs(parsed.query).get("exe") or [""])[0]))
         elif path == "/api/emulators":
             self.send_json({"ok": True, "mapping": emulator_mapping()})
         elif path == "/api/media-info" and ia_stream_url(
@@ -1058,6 +1063,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(cand.read_bytes(), "image/jpeg")
             else:
                 self.serve_poster(cid)
+        elif path == "/api/music/cover":
+            q = parse_qs(parsed.query)
+            got = real_cover(*[(q.get(k) or [""])[0][:200]
+                               for k in ("t", "by", "f")],
+                             wait="have" not in q)
+            self.send_json(dict(got, ok=True) if got else {"ok": False})
+        elif path.startswith("/musiccover/"):
+            m = re.fullmatch(r"/musiccover/([0-9a-f]{20})-(front|back|medium)"
+                             r"\.jpg", path)
+            art = cover_file(*m.groups()) if m else None
+            if art:
+                data = art.read_bytes()
+                self.send_bytes(data, "image/png" if data[:4] == b"\x89PNG"
+                                else "image/jpeg")
+            else:
+                self.send_json({"ok": False}, 404)
         elif path == "/musicart":
             try:
                 got = music_art((parse_qs(parsed.query).get("u") or [""])[0])
@@ -1326,6 +1347,8 @@ class Handler(BaseHTTPRequestHandler):
                 CONFIG["tv_static"] = body["tv_static"]
                 changed = True
             if isinstance(body.get("emulators"), dict):
+                # what is not named here stays as it is; None takes one out
+                had = CONFIG.get("emulators") or {}
                 cleaned = {}
                 for system, val in body["emulators"].items():
                     if isinstance(val, dict) and isinstance(val.get("exe"), str) \
@@ -1339,7 +1362,9 @@ class Handler(BaseHTTPRequestHandler):
                 for system, was in (CONFIG.get("emulators") or {}).items():
                     if was.get("installed") and system in cleaned and cleaned[system]["exe"] == was.get("exe"):
                         cleaned[system].update({k: was[k] for k in ("installed", "before") if k in was})
-                CONFIG["emulators"] = cleaned
+                gone = {s for s, v in body["emulators"].items() if v is None}
+                CONFIG["emulators"] = dict(
+                    {s: v for s, v in had.items() if s not in gone}, **cleaned)
                 changed = True
                 # Refresh cached emulator names on games.
                 lib = _state.get("library") or {}
@@ -1724,3 +1749,4 @@ class LocalServer(ThreadingHTTPServer):
     # share a port with a stale instance instead of failing to bind.
     allow_reuse_address = False
     daemon_threads = True
+    request_queue_size = 64     # a page asks for many things at once
