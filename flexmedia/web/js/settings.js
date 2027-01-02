@@ -122,6 +122,7 @@ async function renderSettings(){
         `<button data-theme="${t[0]}"><span class="dot" style="background:${t[2]}"></span>${t[1]}</button>`).join("")}</div>
       <div class="themes con"><h3>Console themes</h3>${THEME_LIST.filter(t=>CONSOLE_LOOK[t[0]]).map(t=>{const [pic,cb,ca,ct,st]=CONSOLE_LOOK[t[0]];
         return `<button data-theme="${t[0]}" style="--cb:${cb};--ca:${ca};--ct:${ct}">${pic?`<img loading="lazy" src="/sysart/${pic}" alt="" onerror="this.remove()">`:`<span class="thi">${conIc.pad(t[0],CONSOLE_LOOK[t[0]][2])}</span>`}<b>${t[1]}</b><small class="thy">${Math.floor(CON_YEAR[t[0]]||0)||""}</small><i style="background:linear-gradient(90deg,${st.map((c,i)=>`${c} ${i*100/st.length}% ${(i+1)*100/st.length}%`).join(",")})"></i></button>`}).join("")}</div></div>
+      ${Moments.html()}
       <h3 style="margin:18px 0 4px">Menu icons</h3>
       <div id="iconPacks"></div>
       <label class="setcheck"><input type="checkbox" id="bgMove" ${sceneOn()?"checked":""}> Moving background</label>
@@ -265,7 +266,8 @@ async function renderSettings(){
   };
   document.querySelectorAll("#themes button").forEach(b=>{
     b.classList.toggle("active",b.dataset.theme===document.documentElement.dataset.theme);
-    b.onclick=()=>{sndLast=performance.now();setTheme(b.dataset.theme);realLoad(b.dataset.theme).then(()=>{if(document.documentElement.dataset.theme===b.dataset.theme)uiSound("hello")});toast(b.textContent.trim()+" theme saved");renderSettings()}});
+    b.onclick=()=>{const th=b.dataset.theme,nm=b.querySelector("b")?b.querySelector("b").textContent:b.textContent.trim(),again=document.documentElement.dataset.theme===th;let set=false;const change=()=>{if(set)return;set=true;sndLast=performance.now();setTheme(th);renderSettings()};(again?(change(),Promise.resolve(false)):Moments.turnOn(th,change)).then(shown=>{toast(nm+" theme saved");if(!shown)realLoad(th).then(()=>{if(document.documentElement.dataset.theme===th)uiSound("hello")})})}});
+  Moments.wire();
   buildColorPickers(cfg);
   ipDraw();
   $("reelClips").onchange=e=>localStorage.setItem("tf-reelclips",e.target.checked?"1":"0");

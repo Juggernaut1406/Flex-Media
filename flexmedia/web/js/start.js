@@ -53,7 +53,7 @@ function saveContinue(){localStorage.setItem("tf-continue",JSON.stringify(contin
 function recordContinue(entry){
   continueList=continueList.filter(c=>c.path!==entry.path);
   continueList.unshift(Object.assign({progress:0,ts:Date.now()},entry));
-  saveContinue();
+  saveContinue();MemberCard.note(entry.kind,entry.id,entry.title);
 }
 let watchlist=[]; try{watchlist=JSON.parse(localStorage.getItem("tf-watchlist")||"[]")}catch(e){}
 fetch("/api/watchlist").then(r=>r.json()).then(j=>{

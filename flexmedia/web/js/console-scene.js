@@ -157,20 +157,20 @@ function goScene(host,item,path){
 // A console without one gets one made for it: see bootArt.
 const SCREENS={"Xbox 360":[16,9,"tv"],"Wii":[16,9,"tv"],"Nintendo Switch":[16,9,"lcd"],"Nintendo Switch 2":[16,9,"lcd"],"PlayStation Portable":[16,9,"lcd"],"PlayStation Vita":[16,9,"lcd"],
  "Game Boy":[10,9,"lcd"],"Game Boy Color":[10,9,"lcd"],"Game Boy Advance":[3,2,"lcd"],"Nintendo DS":[4,3,"lcd"],"Nintendo 3DS":[5,3,"lcd"],"Sega Game Gear":[4,3,"lcd"]};
-function goBoot(host,name,left){
+function goBoot(host,name,left,quiet){
   return new Promise(done=>{
     let over=false,url="",snd=null,stopArt=null;const end=()=>{if(over)return;over=true;if(stopArt)stopArt();if(snd)try{snd.g.gain.setTargetAtTime(0,goCtx.currentTime,.04);snd.s.stop(goCtx.currentTime+.3)}catch(e){}if(url)setTimeout(()=>URL.revokeObjectURL(url),3000);done()};left.stop=end;
     const [w,h,kind]=SCREENS[name]||[4,3,"tv"],box=document.createElement("div");box.className="go-tv "+kind;box.style.setProperty("--sw",w);box.style.setProperty("--sh",h);
     box.innerHTML=`<div class="go-set"><div class="go-scr"><i class="go-snow"></i></div><i class="go-lines"></i><i class="go-glass"></i></div>`;host.appendChild(box);
-    const scr=box.querySelector(".go-scr"),bare=()=>{if(over)return;stopArt=bootArt(scr,name,box,left,end)};
+    const scr=box.querySelector(".go-scr"),bare=()=>{if(over)return;stopArt=bootArt(scr,name,box,left,end,quiet)};
     fetch("/bootvid/"+encodeURIComponent(sysSlug(name))).then(r=>r.ok?r.blob():null).then(async b=>{
       if(over)return;if(!b||!b.size)return bare();
       // Its own sound, through the player your click already unlocked: a web view may
       // refuse a video with sound that starts by itself, and it must never go silent.
       let clip=null;try{goCtx=goCtx||new (window.AudioContext||window.webkitAudioContext)();if(goCtx.state!=="running")await Promise.race([goCtx.resume(),new Promise(r=>setTimeout(r,250))]);if(goCtx.state==="running")clip=await goCtx.decodeAudioData(await b.arrayBuffer())}catch(e){}
       if(over)return;
-      const v=document.createElement("video");url=URL.createObjectURL(b);v.src=url;v.playsInline=true;v.volume=.8;v.muted=!!clip;v.onended=end;v.onerror=()=>{v.remove();bare()};scr.prepend(v);
-      if(clip)v.addEventListener("playing",()=>{if(snd||over)return;const s=goCtx.createBufferSource(),g=goCtx.createGain();s.buffer=clip;let pk=.05;for(let c=0;c<clip.numberOfChannels;c++){const d=clip.getChannelData(c);for(let i=0;i<d.length;i+=7)pk=Math.max(pk,Math.abs(d[i]))}g.gain.value=Math.min(4,.8/pk);s.connect(g);g.connect(goCtx.destination);s.start(0,Math.min(v.currentTime,clip.duration-.01));snd={s,g};box.dataset.sound="on"});
+      const v=document.createElement("video");url=URL.createObjectURL(b);v.src=url;v.playsInline=true;v.volume=.8;v.muted=!!clip||!!quiet;v.onended=end;v.onerror=()=>{v.remove();bare()};scr.prepend(v);
+      if(clip&&!quiet)v.addEventListener("playing",()=>{if(snd||over)return;const s=goCtx.createBufferSource(),g=goCtx.createGain();s.buffer=clip;let pk=.05;for(let c=0;c<clip.numberOfChannels;c++){const d=clip.getChannelData(c);for(let i=0;i<d.length;i+=7)pk=Math.max(pk,Math.abs(d[i]))}g.gain.value=Math.min(4,.8/pk);s.connect(g);g.connect(goCtx.destination);s.start(0,Math.min(v.currentTime,clip.duration-.01));snd={s,g};box.dataset.sound="on"});
       v.play().catch(()=>{v.muted=true;v.play().catch(()=>{v.remove();bare()})});setTimeout(end,24000);
     }).catch(bare);
   });
@@ -300,11 +300,11 @@ function bootN(W,H,t){
   if(!nShape())return null;
   const k=bBack(bSpan(t,.05,1.9)),sp=(1-bEase(bSpan(t,0,2.3)))*9.2+.80;return (()=>{const c=document.createElement("canvas");c.width=W;c.height=H;Tri.paint(c,[{parts:bNparts}],{yaw:sp,pitch:.46,dist:22-13.7*k,fov:26,at:[0,0,0]});return c})();
 }
-function bootArt(scr,name,box,left,done){
+function bootArt(scr,name,box,left,done,quiet){
   const A=BOOT_ART[name]||{len:3.2,bg:"#07080b",tune:[[.2,60,1.2,.1,"triangle"],[.6,67,1.2,.1,"triangle"],[1,72,1.8,.12,"triangle"],[1,48,1.9,.18,"sine"]],draw(x,W,H,t,L){const c=(SYSART[name]||{}).accent||"#6b7280",g=x.createRadialGradient(W/2,H/2,0,W/2,H/2,W*.6);g.addColorStop(0,c);g.addColorStop(1,"transparent");x.globalAlpha=.55*bSpan(t,.1,1);x.fillStyle=g;x.fillRect(0,0,W,H);x.globalAlpha=1;if(L)bWhite(x,L,W/2,H/2,W*.62,H*.4,bSpan(t,.5,1.1),null);else{x.globalAlpha=bSpan(t,.5,1.1);x.fillStyle="#fff";x.textAlign="center";x.textBaseline="middle";x.font=`800 ${H*.09}px Outfit,"Segoe UI",sans-serif`;x.fillText(name,W/2,H/2,W*.86);x.globalAlpha=1}}};
   const cv=document.createElement("canvas"),[w,h]=SCREENS[name]||[4,3];cv.height=1080;cv.width=Math.round(1080*w/h);cv.className="go-art";scr.prepend(cv);const x=cv.getContext("2d"),W=cv.width,H=cv.height;x.fillStyle=A.bg;x.fillRect(0,0,W,H);
   let over=false,tune=null;const end=()=>{if(over)return;over=true;if(tune)tune.stop();done()};
-  Promise.race([bootLogo(name),new Promise(r=>setTimeout(()=>r(null),1500))]).then(L=>{if(over||!cv.isConnected)return;box.dataset.art="on";tune=A.snd&&bootReal(A.snd,()=>{if(!over)tune=bootTune(A.tune)})||bootTune(A.tune);const t0=performance.now();
+  Promise.race([bootLogo(name),new Promise(r=>setTimeout(()=>r(null),1500))]).then(L=>{if(over||!cv.isConnected)return;box.dataset.art="on";tune=quiet?null:A.snd&&bootReal(A.snd,()=>{if(!over)tune=bootTune(A.tune)})||bootTune(A.tune);const t0=performance.now();
     const f=()=>{if(over||!cv.isConnected)return end();const t=(performance.now()-t0)/1000;if(t>=A.len)return end();x.save();x.globalAlpha=1;x.fillStyle=A.bg;x.fillRect(0,0,W,H);try{A.draw(x,W,H,t,L)}catch(e){console.warn("start-up",e);return end()}x.restore();const o=bSpan(t,A.len-.3,A.len);if(o){x.fillStyle=`rgba(0,0,0,${o})`;x.fillRect(0,0,W,H)}requestAnimationFrame(f)};f()});
   return end;
 }

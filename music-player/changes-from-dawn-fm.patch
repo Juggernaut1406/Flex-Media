@@ -407,14 +407,15 @@ index b962814..71b3cf4 100644
          }
 diff --git a/src/ui/flexpage.rs b/src/ui/flexpage.rs
 new file mode 100644
-index 0000000..74dff5b
+index 0000000..dd7c7ed
 --- /dev/null
 +++ b/src/ui/flexpage.rs
-@@ -0,0 +1,398 @@
+@@ -0,0 +1,454 @@
 +//! The Music page as Flex Media draws it (`--flex`): everything a page shows goes out as
 +//! plain data, and what is pressed there comes back as one short line of JSON.
 +
 +use super::{Action, App, LibTab, Page};
++use super::flextwin::{clean_copies, key};
 +use crate::backend::Req;
 +use crate::model::{Card, Link, Shelf, ShelfKind, Target, Thumb, Track, pick};
 +use serde_json::{Value, json};
@@ -425,6 +426,11 @@ index 0000000..74dff5b
 +
 +fn songs(title: &str, list: &[Track]) -> Option<Shelf> {
 +    (!list.is_empty()).then(|| Shelf { title: title.to_owned(), strapline: None, strap_thumb: None, kind: ShelfKind::Songs { tracks: list.to_vec(), rows: 4 } })
++}
++
++/// A song as `clean_copies` wants it.
++fn heard(t: &Track) -> (String, Option<u32>, bool) {
++    (key(&t.title, t.artists.first().map_or("", |a| a.name.as_str())), t.duration, t.explicit)
 +}
 +
 +fn kind(t: &Target) -> &'static str {
@@ -586,16 +592,64 @@ index 0000000..74dff5b
 +                    !tracks.is_empty()
 +                }
 +            });
++            if self.flex_words == 2 {
++                self.flex_sheet_twins(&mut s);
++            }
 +            s.hid = before - count(&s);
 +        }
 +        s
++    }
++
++    /// With "Explicit" on: takes out every clean song whose explicit copy is in the same list.
++    pub(super) fn flex_twins(&self, tracks: &mut Vec<Track>) {
++        if self.flex_words == 2 {
++            let out = clean_copies(&tracks.iter().map(heard).collect::<Vec<_>>());
++            let mut i = 0;
++            tracks.retain(|_| {
++                i += 1;
++                !out[i - 1]
++            });
++        }
++    }
++
++    /// The same for a whole page: its songs, and albums that are there twice.
++    fn flex_sheet_twins(&self, s: &mut Sheet) {
++        let one = s.head["k"] == "artist";
++        let of = |c: &Card| match &c.target {
++            Target::Song(t) => heard(t),
++            Target::Album(id) => {
++                let kind = c.subtitle.split(" \u{2022} ").next().filter(|k| matches!(*k, "Single" | "EP")).unwrap_or("Album");
++                let by = if one { "" } else { c.links.first().map_or(c.subtitle.as_str(), |l| l.name.as_str()) };
++                (format!("{kind}:{}", key(&c.title, by)), None, crate::ytm::explicit_album(id))
++            }
++            _ => (String::new(), None, false),
++        };
++        let mut all: Vec<_> = s.tracks.iter().map(heard).collect();
++        for h in &s.shelves {
++            match &h.kind {
++                ShelfKind::Cards(c) => all.extend(c.iter().map(of)),
++                ShelfKind::Songs { tracks, .. } => all.extend(tracks.iter().map(heard)),
++            }
++        }
++        let mut out = clean_copies(&all).into_iter();
++        let mut stays = || !out.next().unwrap_or(false);
++        s.tracks.retain(|_| stays());
++        s.shelves.retain_mut(|h| match &mut h.kind {
++            ShelfKind::Cards(c) => {
++                c.retain(|_| stays());
++                !c.is_empty()
++            }
++            ShelfKind::Songs { tracks, .. } => {
++                tracks.retain(|_| stays());
++                !tracks.is_empty()
++            }
++        });
 +    }
 +
 +    /// Whether the clean / explicit choice lets this song be heard.
 +    pub(super) fn flex_ok(&self, t: &Track) -> bool {
 +        match self.flex_words {
 +            1 => !t.explicit,
-+            2 => t.explicit,
 +            _ => true,
 +        }
 +    }
@@ -604,8 +658,9 @@ index 0000000..74dff5b
 +    pub(super) fn flex_allowed(&mut self, mut tracks: Vec<Track>) -> Vec<Track> {
 +        if self.flex_words != 0 && !tracks.is_empty() {
 +            tracks.retain(|t| self.flex_ok(t));
++            self.flex_twins(&mut tracks);
 +            if tracks.is_empty() {
-+                self.toast(if self.flex_words == 1 { "No clean songs in there" } else { "No explicit songs in there" });
++                self.toast("No clean songs in there");
 +            }
 +        }
 +        tracks
@@ -616,9 +671,10 @@ index 0000000..74dff5b
 +        if self.flex_words == 0 || self.jam.guest() {
 +            return;
 +        }
++        let twins = if self.flex_words == 2 { clean_copies(&self.queue.tracks.iter().map(heard).collect::<Vec<_>>()) } else { Vec::new() };
 +        let mut changed = false;
 +        for i in (0..self.queue.tracks.len()).rev() {
-+            if Some(i) != self.queue.index && !self.flex_ok(&self.queue.tracks[i]) {
++            if Some(i) != self.queue.index && (twins.get(i) == Some(&true) || !self.flex_ok(&self.queue.tracks[i])) {
 +                self.queue.remove(i);
 +                changed = true;
 +            }
@@ -628,7 +684,7 @@ index 0000000..74dff5b
 +            if self.queue.at_end() {
 +                if self.playing() {
 +                    self.toggle();
-+                    self.toast(if self.flex_words == 1 { "Stopped: that song is explicit" } else { "Stopped: that song isn't explicit" });
++                    self.toast("Stopped: that song is explicit");
 +                }
 +            } else {
 +                self.next();
@@ -809,6 +865,70 @@ index 0000000..74dff5b
 +        }
 +    }
 +}
+diff --git a/src/ui/flextwin.rs b/src/ui/flextwin.rs
+new file mode 100644
+index 0000000..6a3692d
+--- /dev/null
++++ b/src/ui/flextwin.rs
+@@ -0,0 +1,58 @@
++//! Which clean songs and albums have an explicit copy beside them.
++
++/// What two copies of one song share: its name without "(Explicit)", "(Clean)" and the like, and who it is by.
++pub(crate) fn key(title: &str, by: &str) -> String {
++    let mut out = String::new();
++    let low = title.to_lowercase();
++    let mut rest = low.as_str();
++    while let Some(a) = rest.find(['(', '[']) {
++        let end = if rest[a..].starts_with('(') { ')' } else { ']' };
++        let Some(b) = rest[a..].find(end).map(|b| a + b) else { break };
++        let inside = rest[a + 1..b].trim();
++        out.push_str(&rest[..a]);
++        let about = inside.trim_end_matches(" version").trim_end_matches(" edit").trim();
++        if !matches!(about, "explicit" | "clean" | "edited" | "censored" | "uncensored" | "radio" | "explicit album" | "clean album") {
++            out.push_str(&rest[a..=b]);
++        }
++        rest = &rest[b + 1..];
++    }
++    out.push_str(rest);
++    let name = out.split_whitespace().collect::<Vec<_>>().join(" ").replace('\u{2019}', "'");
++    format!("{name}|{}", by.trim().to_lowercase())
++}
++
++/// For every item (its key, how long it is, whether it is explicit): true when it is a clean copy
++/// of an explicit one in the same list. One without an explicit copy is never marked.
++pub(crate) fn clean_copies(all: &[(String, Option<u32>, bool)]) -> Vec<bool> {
++    let mut loud: std::collections::HashMap<&str, Vec<Option<u32>>> = std::collections::HashMap::new();
++    for (k, d, _) in all.iter().filter(|x| x.2) {
++        loud.entry(k).or_default().push(*d);
++    }
++    // the same name and a length that is far off: another song ("Intro" is on many albums)
++    let near = |a: Option<u32>, b: Option<u32>| a.zip(b).is_none_or(|(a, b)| a.abs_diff(b) <= 15);
++    all.iter().map(|(k, d, e)| !e && loud.get(k.as_str()).is_some_and(|l| l.iter().any(|x| near(*x, *d)))).collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_a_clean_copy_goes() {
++        let s = |t: &str, by: &str, d: u32, e: bool| (key(t, by), (d > 0).then_some(d), e);
++        let list = [
++            s("Real Love", "Mary J. Blige", 270, false),
++            s("Ms. Jackson", "OutKast", 271, false),
++            s("Ms. Jackson", "Outkast", 270, true),
++            s("Intro", "Nas", 60, false),
++            s("Intro", "Nas", 140, true),
++            s("Stan (Clean Version)", "Eminem", 0, false),
++            s("Stan", "Eminem", 404, true),
++            s("Forgot About Dre (Live)", "Dr. Dre", 0, false),
++            s("Forgot About Dre [Explicit]", "Dr. Dre", 222, true),
++            s("Ms. Jackson", "Somebody Else", 270, false),
++        ];
++        assert_eq!(clean_copies(&list), [false, true, false, false, false, true, false, false, false, false]);
++        assert_eq!(key("Broken (name", "x"), "broken (name|x");
++    }
++}
 diff --git a/src/ui/integrations.rs b/src/ui/integrations.rs
 index 6928ac7..c005a79 100644
 --- a/src/ui/integrations.rs
@@ -825,29 +945,30 @@ index 6928ac7..c005a79 100644
          if self.updater.is_none() {
              let c = ctx.clone();
 diff --git a/src/ui/mod.rs b/src/ui/mod.rs
-index 0552251..12a46e5 100644
+index 0552251..3c0b724 100644
 --- a/src/ui/mod.rs
 +++ b/src/ui/mod.rs
-@@ -4,6 +4,7 @@
+@@ -4,6 +4,8 @@
  //! content → player bar → now-playing overlay (slides up) → toasts.
  
  mod account;
 +mod flexpage;
++mod flextwin;
  mod actions;
  mod christmas;
  mod collections;
-@@ -356,6 +357,10 @@ pub struct App {
+@@ -356,6 +358,10 @@ pub struct App {
      /// Asked to play (shuffled?) before its songs are here: a playlist's first page, or
      /// an album's or artist's songs (`Req::PlayCollection`).
      play_pending: Option<(Target, bool)>,
 +    /// Albums and playlists asked to join the queue (true: right after this song).
 +    queue_pending: Vec<(Target, bool)>,
-+    /// Inside Flex Media: 0 every song, 1 only clean ones, 2 only explicit ones.
++    /// Inside Flex Media: 0 every song, 1 only clean ones, 2 no clean copy where there is an explicit one.
 +    flex_words: u8,
      bg: Option<Background>,
  
      // navigation
-@@ -855,6 +860,8 @@ impl App {
+@@ -855,6 +861,8 @@ impl App {
              was_focused: false,
              queue_source: None,
              play_pending: None,
@@ -856,7 +977,7 @@ index 0552251..12a46e5 100644
              bg,
              page: Page::Home,
              back: Vec::new(),
-@@ -1156,6 +1163,78 @@ impl App {
+@@ -1156,6 +1164,78 @@ impl App {
          Box::new(self)
      }
  
@@ -935,7 +1056,7 @@ index 0552251..12a46e5 100644
      // ---------------------------------------------------------------- navigation
  
      fn go(&mut self, page: Page) {
-@@ -1625,6 +1704,9 @@ impl App {
+@@ -1625,6 +1705,9 @@ impl App {
      }
  
      fn target_accent(&self, light_mix: f32) -> Color32 {
@@ -945,7 +1066,7 @@ index 0552251..12a46e5 100644
          let c = self.look().accent(self.accent);
          if light_mix <= 0.0 {
              return c;
-@@ -1896,6 +1978,9 @@ impl App {
+@@ -1896,6 +1979,9 @@ impl App {
  
      /// Target page background color for dark (`is_light == false`) or light (`is_light == true`).
      fn page_target_color_for(&self, is_light: bool) -> Color32 {
@@ -955,7 +1076,7 @@ index 0552251..12a46e5 100644
          let base_default = if is_light { Color32::WHITE } else { Color32::from_rgb(0x11, 0x11, 0x11) };
          if self.look().id != crate::preset::DEFAULT_ID {
              return self.look().solid_for(is_light);
-@@ -2050,7 +2135,7 @@ impl App {
+@@ -2050,7 +2136,7 @@ impl App {
              let dark_warm = theme::lerp_color(acc, Color32::from_rgb(255, 224, 196), 0.16);
              let light_warm = theme::lerp_color(acc, Color32::WHITE, 0.20);
              let warm_acc = theme::lerp_color(dark_warm, light_warm, light_mix);
@@ -964,7 +1085,7 @@ index 0552251..12a46e5 100644
              let rad_x = (area.width() * 0.65).clamp(420.0, 820.0);
              let rad_y = glow_h * 0.55;
              let mut halo = egui::Mesh::default();
-@@ -2137,6 +2222,9 @@ fn paint_backdrop_gradient(
+@@ -2137,6 +2223,9 @@ fn paint_backdrop_gradient(
  
      /// The page background color animated smoothly across transitions.
      pub fn page_color(&self, ctx: &egui::Context) -> Color32 {
@@ -974,7 +1095,7 @@ index 0552251..12a46e5 100644
          let dark_target = self.page_target_color_for(false);
          let light_target = self.page_target_color_for(true);
          let m = theme::light_mix();
-@@ -2227,6 +2315,9 @@ fn paint_backdrop_gradient(
+@@ -2227,6 +2316,9 @@ fn paint_backdrop_gradient(
      /// Whether pages draw light: only the ytm-rs theme has a light mode, and it follows
      /// Settings › Appearance › Mode.
      fn light_pages(&self, ctx: &egui::Context) -> bool {
@@ -984,7 +1105,7 @@ index 0552251..12a46e5 100644
          self.look().id == crate::preset::DEFAULT_ID && self.appearance.is_light(ctx)
      }
  
-@@ -2355,13 +2446,16 @@ impl eframe::App for App {
+@@ -2355,13 +2447,16 @@ impl eframe::App for App {
          }
          self.request_lyric_extras();
          transfer::poll(self, ctx, now);
@@ -1002,7 +1123,7 @@ index 0552251..12a46e5 100644
          for a in std::mem::take(&mut self.actions) {
              self.apply(a);
          }
-@@ -2582,18 +2676,18 @@ impl eframe::App for App {
+@@ -2582,18 +2677,18 @@ impl eframe::App for App {
              && app_style.sidebar == crate::preset::SidebarStyle::Glass;
          let mut page_area = screen;
          if native_sidebar {
@@ -1024,7 +1145,7 @@ index 0552251..12a46e5 100644
              let side = egui::Rect::from_min_max(egui::pos2(screen.left(), screen.top() + titlebar::HEIGHT), egui::pos2(screen.left() + side_w, screen.bottom()));
              titlebar::drag_strip(ui, side, "sidebar");
          }
-@@ -2617,7 +2711,7 @@ impl eframe::App for App {
+@@ -2617,7 +2712,7 @@ impl eframe::App for App {
                  }
              }
              // Home and Search share the artwork gradient across all themes.
@@ -1033,7 +1154,7 @@ index 0552251..12a46e5 100644
                  self.paint_page_backdrop(&ctx, ui.painter(), screen, page_area, now);
              }
              use crate::preset::SidebarStyle;
-@@ -2643,8 +2737,10 @@ impl eframe::App for App {
+@@ -2643,8 +2738,10 @@ impl eframe::App for App {
              };
              // The sidebar first, so it runs the window's full height: the player floats
              // over the main section only, and the page content scrolls under it.
@@ -1045,7 +1166,7 @@ index 0552251..12a46e5 100644
                  .frame(side_frame)
                  .show_separator_line(false)
                  .show(ui, |ui| {
-@@ -2700,19 +2796,20 @@ impl eframe::App for App {
+@@ -2700,19 +2797,20 @@ impl eframe::App for App {
                      }
                  });
              self.scroll_panes.push(side.response.rect);
@@ -1069,7 +1190,7 @@ index 0552251..12a46e5 100644
              egui::CentralPanel::default()
                  // No right margin: the page's scroll bar sits at the very edge; the page
                  // keeps the same gap inside (see `pages::page`).
-@@ -2817,8 +2914,10 @@ impl eframe::App for App {
+@@ -2817,8 +2915,10 @@ impl eframe::App for App {
          }
  
          // The player keeps the window buttons too: the top right stays the window's.
@@ -1082,7 +1203,7 @@ index 0552251..12a46e5 100644
          // Back from the mini player.
          self.mini.fade_in(&ctx, now, shell::base_color(self));
  
-@@ -3039,6 +3138,11 @@ fn fit_window_to_monitor(ctx: &egui::Context, first_launch: bool) {
+@@ -3039,6 +3139,11 @@ fn fit_window_to_monitor(ctx: &egui::Context, first_launch: bool) {
      if ctx.data(|d| d.get_temp::<bool>(done).unwrap_or(false)) {
          return;
      }
@@ -1221,19 +1342,20 @@ index 4fb759d..56b43c5 100644
      /// Returns `true` if a track was moved, `false` if `from` or `to` are out of bounds or `from == to`.
      /// Accurately updates `self.index` if the current playing track is affected.
 diff --git a/src/ui/responses.rs b/src/ui/responses.rs
-index b4cbdd0..f0553a8 100644
+index b4cbdd0..bf8f3dd 100644
 --- a/src/ui/responses.rs
 +++ b/src/ui/responses.rs
-@@ -557,6 +557,8 @@ impl App {
+@@ -557,6 +557,9 @@ impl App {
                      return;
                  }
                  self.radio_pending = false;
 +                let mut tracks = tracks;
 +                tracks.retain(|t| self.flex_ok(t));
++                self.flex_twins(&mut tracks);
                  let was_at_end = self.queue.add_radio(&seed, tracks);
                  if was_at_end && self.queue.index.is_some() && !self.buffering && !self.playing() {
                      // The track ended while radio was loading: continue now.
-@@ -589,6 +591,12 @@ impl App {
+@@ -589,6 +592,12 @@ impl App {
              }
              // Unless something else was asked to play meanwhile; shuffled as last asked.
              Resp::PlayQueue { target, tracks } => {
@@ -1262,3 +1384,43 @@ index f7a7ca2..4358152 100644
  /// A button on the sidebar's top line, at `rect`: a rounded rectangle under the
  /// pointer, with `paint` drawing its mark at the centre in the given colour.
  fn top_button(ui: &mut Ui, rect: Rect, key: &str, name: &str, paint: impl FnOnce(&Ui, Pos2, Color32)) -> bool {
+diff --git a/src/ytm.rs b/src/ytm.rs
+index 9ad4276..098793d 100644
+--- a/src/ytm.rs
++++ b/src/ytm.rs
+@@ -1903,6 +1903,7 @@ fn two_row(r: &Value) -> Option<Card> {
+     } else {
+         target(nav)?
+     };
++    note_album(&target, is_explicit(&r["subtitleBadges"]) || is_explicit(&r["badges"]));
+     let round = matches!(target, Target::Artist(_));
+     Some(Card { title, subtitle, thumbs, target, round, links: artist_links(&r["subtitle"]) })
+ }
+@@ -1935,6 +1936,7 @@ fn list_card(r: &Value) -> Option<Card> {
+         Target::Artist(_) if parts.is_empty() => "Artist".into(),
+         _ => parts.join(" • "),
+     };
++    note_album(&target, is_explicit(&r["badges"]));
+     let round = matches!(target, Target::Artist(_));
+     Some(Card { title, subtitle, thumbs: thumbs(&r["thumbnail"]["musicThumbnailRenderer"]), target, round, links: artist_links(detail) })
+ }
+@@ -1974,6 +1976,19 @@ fn music_video(parts: &[&Value]) -> bool {
+     video_type(parts) == Some("MUSIC_VIDEO_TYPE_OMV")
+ }
+ 
++/// Albums that carried the explicit badge wherever they were listed (Flex Media's clean / explicit choice).
++static EXPLICIT_ALBUMS: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
++
++fn note_album(target: &Target, explicit: bool) {
++    if let (Target::Album(id), true) = (target, explicit) {
++        EXPLICIT_ALBUMS.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone());
++    }
++}
++
++pub(crate) fn explicit_album(id: &str) -> bool {
++    EXPLICIT_ALBUMS.lock().unwrap_or_else(|e| e.into_inner()).contains(id)
++}
++
+ /// Whether a YTM item's badge list includes `MUSIC_EXPLICIT_BADGE`.
+ fn is_explicit(badges: &Value) -> bool {
+     arr(badges).iter().any(|b| b["musicInlineBadgeRenderer"]["icon"]["iconType"].as_str() == Some("MUSIC_EXPLICIT_BADGE"))

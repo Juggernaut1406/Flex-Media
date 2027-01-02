@@ -44,6 +44,19 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.20
+
+- 27 more console themes, from the 1972 Magnavox Odyssey to the Steam Deck,
+  listed by year. Every console theme has its own menu or working controls,
+  icons, sounds and players
+- Pick a console theme and that console starts up. The older ones sit behind
+  the curved glass of an old TV, and a themed screensaver comes on when nobody
+  touches anything
+- The video store has a Staff Picks shelf, a membership card with late fees
+  you pay in popcorn, and a night drop box for what you finished
+- The daylight outside the store follows the real time of day
+- Cases, covers and albums are there at once, and a fresh start is faster
+
 ## What's new in 1.19
 
 - The video store has music, game and book sections, with other picks on the

@@ -8,7 +8,7 @@ async function playGame(item,path,label){
       if(!j.ok)toast(j.error||"Could not launch that game");return j};
     // anything that would stop it is said before the show, not after
     if(!(await send({check:true})).ok)return false;
-    goInside(item,path,async()=>{const j=await send({});if(j.ok)toast("Playing via "+j.emulator);return j.ok});
+    goInside(item,path,async()=>{const j=await send({});if(j.ok){toast("Playing via "+j.emulator);MemberCard.note("game",item.id,item.title)}return j.ok});
     return true;
   };
   let j={};try{j=await (await fetch("/api/pads?id="+encodeURIComponent(item.id))).json()}catch(e){}

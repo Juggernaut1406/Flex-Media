@@ -87,7 +87,7 @@ function mxDraw(){
 }
 function mxBar(){
   const b=$("mxBar"),n=dawnNow;if(!b)return;b.classList.toggle("show",!!n.title);if(!n.title)return;b.dataset.f=mxFmt;b.toggleAttribute("data-run",!!n.playing&&!n.buffering);
-  if(b.dataset.id!==n.id+n.title){b.dataset.id=n.id+n.title;const im=b.querySelector(".mxbim");im.innerHTML=mxPic((n.art||"").replace(/=w\d+-h\d+/,"=w240-h240"));b.querySelector(".mxbt b").textContent=n.title;b.querySelector(".mxbt small").innerHTML=mxBy(n.artists&&n.artists.length?n.artists:[[n.artist||"",null]]);
+  if(b.dataset.id!==n.id+n.title){b.dataset.id=n.id+n.title;if(n.playing)MemberCard.note("music",n.id,n.title);const im=b.querySelector(".mxbim");im.innerHTML=mxPic((n.art||"").replace(/=w\d+-h\d+/,"=w240-h240"));b.querySelector(".mxbt b").textContent=n.title;b.querySelector(".mxbt small").innerHTML=mxBy(n.artists&&n.artists.length?n.artists:[[n.artist||"",null]]);
     document.querySelectorAll(".mxs").forEach(r=>r.classList.toggle("on",r.dataset.id===n.id))}
   const set=(k,on)=>{const x=b.querySelector(`[data-mx="${k}"]`);x.classList.toggle("on",!!on);x.setAttribute("aria-pressed",!!on);return x};
   const p=b.querySelector('[data-mx="toggle"]'),want=n.buffering?"wait":n.playing?"pause":"play";if(p.dataset.k!==want){p.dataset.k=want;p.innerHTML=want==="wait"?'<i class="mxspin"></i>':mxi(want);p.setAttribute("aria-label",n.playing?"Pause":"Play")}
