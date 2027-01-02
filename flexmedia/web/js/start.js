@@ -87,9 +87,11 @@ function setTheme(name,save=true){
 // and slowly, and stopped whenever something else needs the graphics card.
 var scene=null,sceneTimer=0;
 function sceneOn(){return localStorage.getItem("tf-bgmove")!=="0"}
+// asked at the very start too, before the 3D part of the app is there
+function sceneLow(){const g=k=>localStorage.getItem(k),q=g("tf-3dq")||"auto";return (q==="auto"?g("tf-3dauto"):q==="custom"?g("tf-3dbase"):q)==="low"}
 function sceneBusy(){
   if(document.hidden||!document.hasFocus()||document.documentElement.classList.contains("dawn-on"))return true;
-  for(const v of document.querySelectorAll("video"))if(!v.paused&&v.readyState>2&&v.offsetWidth>420)return true;
+  for(const v of document.querySelectorAll("video"))if(!v.paused&&v.readyState>2&&v.offsetWidth>420&&!(v.closest(".reel")&&ampFramed()))return true; // beside a framed clip it is seen, and moves on
   return false;
 }
 const SCENES={ // haze colors, what drifts, its colors, how many
@@ -142,10 +144,11 @@ function sceneStart(){
 function sceneTick(){
   clearTimeout(sceneTimer);if(!scene)return;
   if(sceneBusy()){scene.last=0;sceneTimer=setTimeout(sceneTick,700);return}
-  requestAnimationFrame(now=>{if(!scene)return;const dt=scene.last?Math.min(.1,(now-scene.last)/1000):0;scene.last=now;sceneDraw(dt);sceneTimer=setTimeout(sceneTick,30)});
+  // as many pictures as the screen shows; where that is too much for the PC, about 30 a second
+  const S=scene;requestAnimationFrame(now=>{if(scene!==S)return;const ms=S.last?now-S.last:0;S.last=now;if(S.calm&&now>S.calm)S.calm=S.avg=0;if(ms&&ms<400&&!S.calm){S.avg=(S.avg||16)*.985+ms*.015;if(S.avg>27)S.calm=now+4000*(S.slow=(S.slow||.5)*2)}sceneDraw(Math.min(.1,ms/1000));if(S.calm)sceneTimer=setTimeout(sceneTick,22);else sceneTick()});
 }
 function sceneDraw(dt){
-  const S=scene,{c,g,def,p}=S,k=.6,W=Math.round(innerWidth*k),H=Math.round(innerHeight*k);
+  const S=scene,{c,g,def,p}=S,k=sceneLow()?.6:Math.min(def[1]==="n64s"?2:1,devicePixelRatio||1),W=Math.round(innerWidth*k),H=Math.round(innerHeight*k);
   if(c.width!==W||c.height!==H){c.width=W;c.height=H}
   S.t+=dt;S.n++;const t=S.t,kind=def[1],col=def[2],u=Math.min(W,H)/100,pale=PALE.includes(S.name);
   g.clearRect(0,0,W,H);
@@ -186,7 +189,7 @@ function sceneDraw(dt){
         const lit=Math.max(0,(-ny*.7-nx*.35+nz*.55)),l=.45+.55*lit;g.beginPath();for(const q of m)g.lineTo(x+q[0]*r,y+q[1]*r);g.closePath();
         g.fillStyle=`rgba(${Math.round(138*l)},${Math.round(120*l)},${Math.round(246*l)},${.13+.20*o.z*l})`;g.fill();g.strokeStyle=`rgba(190,178,255,${.10+.12*o.z})`;g.lineWidth=1;g.stroke()}}
   }else if(SCENE_DRAW[kind]){
-    SCENE_DRAW[kind]({g,W,H,u,t,p,col,haze,dot,glow,wrap,pale,rr:(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)}});
+    SCENE_DRAW[kind]({g,W,H,u,t,dt,p,col,haze,dot,glow,wrap,pale,rr:(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)}});
   }else for(const o of p){
     const rgb=col[o.k];let x=o.x,y=o.y;
     if(kind==="stars"){x=wrap(o.x+t*.0012*o.v);dot(x*W,y*H*.96,u*(.10+.17*o.z),rgb,(.25+.55*o.z)*(.55+.45*Math.sin(t*(.6+o.v)+o.s)))}
@@ -208,11 +211,22 @@ function sceneFloor(o,y0,rgb,a,sp,n=11){
 }
 const PIX={cloud:["....####......","..########.##.","##############",".############."],star:["..#..",".###.","#####",".###.","..#.."],block:["####","####","####","####"],hill:["......##......","....######....","..##########..","##############"]};
 const PIECES=[["####"],["##","##"],[".#.","###"],["##.",".##"],["#..","###"]];
-async function n64Pics(){
-  if(n64Pics.on)return;n64Pics.on=true;
-  try{await new Promise(r=>setTimeout(r,900));if(!(await babReady()))throw 0;const M=await Tri.load("n64");if(!M)throw 0;const L=[],N=36;
-    for(let i=0;i<N;i++){const c=document.createElement("canvas");c.width=340;c.height=240;const f=()=>Tri.paint(c,[{parts:M.parts}],{yaw:i/N*6.2832,pitch:.46,dist:4.9,fov:21,at:[0,.1,0],real:1},1.95);if(!i)await triSoon(f);f();L.push(c);await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:200}):setTimeout(r,30))}
-    n64Pics.list=L}catch(e){const im=new Image();im.onload=()=>{n64Pics.list=[im]};im.onerror=()=>{n64Pics.list=[]};im.src="/sysart/n64"}}
+// the N, drawn live on a small card of its own: every picture is a new one, so it turns without a step
+function nLive(){
+  if(nLive.c)return nLive.c;const c=document.createElement("canvas"),g=c.getContext("webgl2",{antialias:true,alpha:true,premultipliedAlpha:true});nLive.c={c,g};if(!g)return nLive.c;
+  c.addEventListener("webglcontextlost",e=>{e.preventDefault();nLive.c=null});
+  const sh=(t,x)=>{const q=g.createShader(t);g.shaderSource(q,x);g.compileShader(q);return q},p=g.createProgram();
+  g.attachShader(p,sh(g.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec3 a;layout(location=1) in vec3 n;layout(location=2) in vec3 c;uniform vec4 O;uniform vec4 R;uniform vec2 S;out vec3 N,C,P;
+void main(){vec3 q=vec3(R.x*a.x+R.y*a.z,a.y,-R.y*a.x+R.x*a.z),m=vec3(R.x*n.x+R.y*n.z,n.y,-R.y*n.x+R.x*n.z);float cp=.913,sp=.408;q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);m=vec3(m.x,cp*m.y-sp*m.z,sp*m.y+cp*m.z);
+ q.xy=vec2(R.z*q.x-R.w*q.y,R.w*q.x+R.z*q.y);m.xy=vec2(R.z*m.x-R.w*m.y,R.w*m.x+R.z*m.y);float w=1.-q.z*.105;N=m;C=c;P=q;gl_Position=vec4((O.xy*w+vec2(q.x,-q.y)*O.z)*S,(O.w-q.z*.012)*w,w);}`));
+  g.attachShader(p,sh(g.FRAGMENT_SHADER,`#version 300 es
+precision highp float;in vec3 N,C,P;uniform vec2 F;out vec4 o;
+void main(){vec3 n=normalize(N),l=normalize(vec3(-.45,.75,.62)),v=vec3(0.,0.,1.);float d=max(dot(n,l),0.),s=pow(max(dot(n,normalize(l+v)),0.),38.);vec3 c=C*(.50+.85*d)+vec3(.30)*s*.5+C*.25*max(n.y,0.);c=c/(1.+max(c-.8,0.)*.6);c=pow(c,vec3(1./2.2));c=mix(c,vec3(.335,.36,.44),F.x);o=vec4(c*F.y,F.y);}`));
+  g.linkProgram(p);const V=[],I=[];for(const [col,v,ix] of nFaces()){const o=V.length/9;for(let i=0;i<v.length;i+=11)V.push(...v.slice(i,i+6),...col);for(const k of ix)I.push(k+o)}
+  g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,new Float32Array(V),g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,new Uint16Array(I),g.STATIC_DRAW);
+  [0,1,2].forEach(k=>{g.enableVertexAttribArray(k);g.vertexAttribPointer(k,3,g.FLOAT,false,36,k*12)});g.useProgram(p);g.enable(g.DEPTH_TEST);
+  return Object.assign(nLive.c,{n:I.length,u:Object.fromEntries(["O","R","S","F"].map(k=>[k,g.getUniformLocation(p,k)]))})}
 const SCENE_DRAW={
   pixsky(o){const {g,W,H,u,t,p,col}=o,s=Math.max(2,Math.round(u*1.15)),art=(rows,x,y,c)=>{g.fillStyle=c;rows.forEach((r,j)=>{for(let i=0;i<r.length;i++)if(r[i]==="#")g.fillRect(x+i*s,y+j*s,s,s)})};
     // everything moves a whole pixel at a time, like it had to
@@ -224,10 +238,11 @@ const SCENE_DRAW={
     for(let r=0;r<n;r++){const a=Math.pow(r/n,2.1),b=Math.pow((r+1)/n,2.1),f=(r-(sh*3%2)+20);
       for(let c=-9;c<9;c++){if((c+Math.floor(f)+40)%2)continue;const w1=W*(.05+a*.34),w2=W*(.05+b*.34),dx=Math.sin(t*.12)*W*.1*(1-a);g.fillStyle=`rgba(91,75,171,${.03+.13*a})`;g.beginPath();g.moveTo(W/2+c*w1+dx,y0+(H-y0)*a);g.lineTo(W/2+(c+1)*w1+dx,y0+(H-y0)*a);g.lineTo(W/2+(c+1)*w2+dx,y0+(H-y0)*b);g.lineTo(W/2+c*w2+dx,y0+(H-y0)*b);g.fill()}}
     ["226,58,58","240,196,40","58,110,210","46,160,90"].forEach((c,i)=>{const a=i*1.571+t*.14,x=W*.78+Math.cos(a)*u*17,y=H*.3+Math.sin(a)*u*10,r=u*(5.4+Math.sin(a)*1.1);const q=g.createRadialGradient(x-r*.3,y-r*.4,r*.1,x,y,r);q.addColorStop(0,`rgba(${c},.34)`);q.addColorStop(1,`rgba(${c},.16)`);g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,6.2832);g.fill()})},
-// the console itself, turning as it drifts by; its pictures are taken once, when nothing else is going on
-  n64s(o){const {g,W,H,u,t,p,wrap}=o,P=n64Pics.list;if(!P){n64Pics();return}if(!P.length)return;const q0=Math.min(1,(t-n64Pics.t0||0)/1.2);if(!n64Pics.t0)n64Pics.t0=t;
-    for(const q of [...p].sort((a,b)=>a.z-b.z)){const x=wrap(q.x+t*.0035*q.v+Math.sin(t*.05+q.s)*.02)*1.24*W-W*.12,y=(wrap(q.i*.382+.1-t*.006*q.v)*1.3-.15)*H+Math.sin(t*.5*q.v+q.s)*u*1.4,w=u*(15+25*q.z*q.z),f=wrap(t*.035*q.v*(q.i%2?-1:1)+q.y)*P.length,i=Math.floor(f),k=f-i,h=w*P[0].height/P[0].width;
-      g.save();g.translate(x,y);g.rotate(Math.sin(t*.22*q.v+q.s)*.22);const a=(.5+.48*q.z)*q0;g.globalAlpha=a;g.drawImage(P[i%P.length],-w/2,-h/2,w,h);g.globalAlpha=a*k;g.drawImage(P[(i+1)%P.length],-w/2,-h/2,w,h);g.restore()}},
+n64s(o){const {W,H,u,t,p,wrap}=o,L=nLive(),g=L.g;if(!g)return;const z=Math.max(1,Math.min(2,Math.sqrt(1.2e7/(W*H)))),Gw=Math.round(W*z),Gh=Math.round(H*z); // drawn larger and brought down: clean edges
+    if(L.c.width!==Gw||L.c.height!==Gh){L.c.width=Gw;L.c.height=Gh}g.viewport(0,0,Gw,Gh);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.uniform2f(L.u.S,2/W,-2/H);const on=Math.min(1,(nLive.t=(nLive.t||0)+o.dt)/1.2);
+    [...p].sort((a,b)=>a.z-b.z).forEach((q,i)=>{const x=(wrap(q.x+t*.0035*q.v)*1.24-.12)*W+Math.sin(t*.05+q.s)*.02*W,y=(wrap(q.i*.382+.1-t*.006*q.v)*1.3-.15)*H+Math.sin(t*.5*q.v+q.s)*u*1.4,a=t*.27*q.v*(q.i%2?-1:1)+q.y*6.2832,r=Math.sin(t*.22*q.v+q.s)*.16;
+      g.uniform4f(L.u.O,x-W/2,y-H/2,u*(3.4+6.3*q.z*q.z),.9-i*.18);g.uniform4f(L.u.R,Math.cos(a),Math.sin(a),Math.cos(r),Math.sin(r));g.uniform2f(L.u.F,.46*(1-q.z),on);g.drawElements(g.TRIANGLES,L.n,g.UNSIGNED_SHORT,0)});
+    o.g.imageSmoothingQuality="high";o.g.drawImage(L.c,0,0,W,H)},
   channels(o){const {g,W,H,u,t,rr}=o,c=5,w=W/(c+.8),h=w*.56;
     for(let r=0;r<5;r++)for(let i=0;i<c;i++){const a=.5+.5*Math.sin(t*.5-(i+r)*.7),x=w*.4+i*w,y=h*.35+r*h*1.16;rr(x+w*.05,y,w*.9,h,h*.16);g.fillStyle=`rgba(255,255,255,${.28+.3*a})`;g.fill();g.strokeStyle=`rgba(52,190,237,${.10+.30*a*a})`;g.lineWidth=1.6;g.stroke()}
     g.beginPath();g.moveTo(0,H);g.lineTo(0,H*.90);g.bezierCurveTo(W*.25,H*(.90+.01*Math.sin(t*.4)),W*.3,H*.80,W*.5,H*.80);g.bezierCurveTo(W*.7,H*.80,W*.75,H*(.90-.01*Math.sin(t*.4)),W,H*.90);g.lineTo(W,H);g.closePath();g.fillStyle="rgba(200,214,222,.42)";g.fill();g.strokeStyle="rgba(52,190,237,.6)";g.lineWidth=2;g.stroke()},

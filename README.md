@@ -44,6 +44,18 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.19
+
+- The video store has music, game and book sections, with other picks on the
+  shelves every time you walk in. Take any of them to the counter to play or
+  read it
+- Consoles on the Games page stand on a wooden shelf, with real light, shadows
+  and reflections
+- PlayStation, PSP, PS Vita, Xbox, Xbox 360 and Nintendo 64 themes that change
+  the whole app, each with its own sounds
+- 29 more icon packs for the menu
+- Pages stay where you left them, also after a restart
+
 ## What's new in 1.18
 
 - The video store has a clerk: carry a movie to the counter, hand it over, and

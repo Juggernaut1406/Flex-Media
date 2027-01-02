@@ -288,12 +288,16 @@ function bSwitch(x,W,H,t,on,off,up=.09){
 }
 // the N: four posts and four slanting bars
 let bNparts=null;
-function bootN(W,H,t){
-  if(!Tri.start())return null;
-  if(!bNparts){const F={g:[.02,.30,.06],b:[.01,.05,.42],r:[.80,.03,.02],y:[1,.52,.0]},P=[];const poly=(L,c)=>{const v=[],ix=[];for(const q of L){const a=q[0],b=q[1],d=q[2],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[d[0]-a[0],d[1]-a[1],d[2]-a[2]],n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n),o=v.length/11;for(const p of q)v.push(...p,n[0]/l,n[1]/l,n[2]/l,0,0,1,1,1);ix.push(o,o+1,o+2,o,o+2,o+3)}P.push({node:"n",mat:triMat({c:c.map(z=>Math.pow(z,1/2.2)).concat(1),s:.62}),...Tri.mesh(new Float32Array(v),new Uint32Array(ix))})};
+// its faces by color: [color, corners (place, direction, and what a mesh wants more), order]
+function nFaces(){const F={g:[.02,.30,.06],b:[.01,.05,.42],r:[.80,.03,.02],y:[1,.52,.0]},P=[];const poly=(L,c)=>{const v=[],ix=[];for(const q of L){const a=q[0],b=q[1],d=q[2],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[d[0]-a[0],d[1]-a[1],d[2]-a[2]],n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...n),o=v.length/11;for(const p of q)v.push(...p,n[0]/l,n[1]/l,n[2]/l,0,0,1,1,1);ix.push(o,o+1,o+2,o,o+2,o+3)}P.push([c,new Float32Array(v),new Uint32Array(ix)])};
     const g=[],b=[],r=[],y=[],w=.60;for(const [sx,sz] of [[-1,1],[1,1],[1,-1],[-1,-1]]){const x0=sx>0?1-w:-1,x1=x0+w,z0=sz>0?1-w:-1,z1=z0+w;g.push([[x0,-1,z1],[x1,-1,z1],[x1,1,z1],[x0,1,z1]],[[x1,-1,z0],[x0,-1,z0],[x0,1,z0],[x1,1,z0]]);b.push([[x1,-1,z1],[x1,-1,z0],[x1,1,z0],[x1,1,z1]],[[x0,-1,z0],[x0,-1,z1],[x0,1,z1],[x0,1,z0]]);y.push([[x0,1,z1],[x1,1,z1],[x1,1,z0],[x0,1,z0]],[[x0,-1,z0],[x1,-1,z0],[x1,-1,z1],[x0,-1,z1]])}
     const e=1-w,h=.98;for(let k=0;k<4;k++){const R=([X,Y,Z])=>k===0?[X,Y,Z]:k===1?[Z,Y,-X]:k===2?[-X,Y,-Z]:[-Z,Y,X],f=q=>q.map(R),zf=1,zb=1-w;(k%2?b:g).push(f([[-e,1,zf],[-e,1-h,zf],[e,-1,zf],[e,-1+h,zf]]),f([[-e,1-h,zb],[-e,1,zb],[e,-1+h,zb],[e,-1,zb]]));r.push(f([[-e,1,zb],[-e,1,zf],[e,-1+h,zf],[e,-1+h,zb]]),f([[-e,1-h,zf],[-e,1-h,zb],[e,-1,zb],[e,-1,zf]]))}
-    poly(g,F.g);poly(b,F.b);poly(y,F.y);poly(r,F.r);bNparts=P}
+    poly(g,F.g);poly(b,F.b);poly(y,F.y);poly(r,F.r);return P}
+function nShape(){
+  if(!Tri.start())return null;if(bNparts&&bNparts[0].gen!==Tri.gen)bNparts=null;
+  return bNparts=bNparts||nFaces().map(([c,v,ix])=>({node:"n",mat:triMat({c:c.map(z=>Math.pow(z,1/2.2)).concat(1),s:.62}),...Tri.mesh(v,ix)}))}
+function bootN(W,H,t){
+  if(!nShape())return null;
   const k=bBack(bSpan(t,.05,1.9)),sp=(1-bEase(bSpan(t,0,2.3)))*9.2+.80;return (()=>{const c=document.createElement("canvas");c.width=W;c.height=H;Tri.paint(c,[{parts:bNparts}],{yaw:sp,pitch:.46,dist:22-13.7*k,fov:26,at:[0,0,0]});return c})();
 }
 function bootArt(scr,name,box,left,done){
