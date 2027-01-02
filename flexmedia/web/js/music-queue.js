@@ -27,7 +27,7 @@ function mxQueueDraw(s){
 function mxFit(){const s=$("mxSide"),b=$("mxBar");if(!s||!mxPanel)return;const end=Math.min(b&&b.classList.contains("show")?b.getBoundingClientRect().top-14:1e6,innerHeight-16),h=Math.max(240,Math.round(end-Math.max(84,s.getBoundingClientRect().top)));if(Math.abs(h-(s._h||0))>1){s._h=h;s.style.height=h+"px"}}
 addEventListener("scroll",mxFit,{passive:true});addEventListener("resize",mxFit);
 // which songs may be heard: all of them, only clean ones or only explicit ones. The player itself keeps to it
-const MX_EX=[["all","All songs","Clean and explicit"],["clean","Clean only","Leaves out songs marked explicit"],["only","Explicit only","Only songs marked explicit"]];
+const MX_EX=[["all","All songs","Clean and explicit"],["clean","Clean only","Leaves out songs marked explicit"],["only","Explicit","Leaves out a clean copy when there\u2019s an explicit one"]];
 let mxEx=(k=>MX_EX.some(x=>x[0]===k)?k:"all")(localStorage.getItem("tf-mx-explicit"));
 const mxExHTML=()=>`<button id="mxExBtn" class="${mxEx==="all"?"":"on"}" aria-haspopup="menu" title="Clean or explicit songs"><em aria-hidden="true">E</em><span>${MX_EX.find(x=>x[0]===mxEx)[1]}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 const mxExSend=()=>{if((dawnNow.words||0)!==MX_EX.findIndex(x=>x[0]===mxEx))mxDo({a:"words",to:mxEx})};
