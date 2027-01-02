@@ -186,7 +186,7 @@ function mvCaseHTML(item,badge,overlay){
 }
 function cardHTML(item){
   const badge=item.kind==="game"?(item.system||""):(item.network||item.studio||"");
-  const sub=item.kind==="game"?[view==="games"&&libFilter.type==="system"?"":item.system,item.year,item.emulator?"":"No emulator yet"].filter(Boolean).join(" · "):
+  const sub=item.kind==="game"?[view==="games"&&libFilter&&libFilter.type==="system"?"":item.system,item.year,item.emulator?"":"No emulator yet"].filter(Boolean).join(" · "):
     [item.year,item.meta,item.collection&&item.collection!=="Standalone Movies"?item.collection:""].filter(Boolean).join(" · ");
   if(item.kind==="game")
     return `<div class="card" data-id="${item.id}">${gameCardArt(item)}

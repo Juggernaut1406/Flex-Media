@@ -19,7 +19,7 @@ function conBar(){
   const d=new Date(),psp=document.documentElement.dataset.theme==="psp";b.firstChild.textContent=(psp?`${d.getMonth()+1}/${d.getDate()}  `:"")+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
 }
 // these looks keep the big picture inside its own frame, so their own background is seen
-function ampFramed(){return ["videostore","neon","vhs","playstation","psp","vita","xbox","xbox360","n64"].includes(document.documentElement.dataset.theme)}
+function ampFramed(){return ["videostore","neon","vhs"].includes(document.documentElement.dataset.theme)||document.documentElement.dataset.theme in CONSOLE_LOOK}
 function ampPlace(){const a=$("amb"),r=document.querySelector(".view.on .reel");if(!a||!r)return;if(ampFramed()){if(a.parentNode!==r)r.prepend(a)}else if(r.contains(a))document.body.appendChild(a)}
-function consoleLook(){try{ampPlace();bladeDraw();conBar()}catch(e){console.warn("console look",e)}}
-setInterval(()=>{if(/^(psp|vita)$/.test(document.documentElement.dataset.theme)&&!document.hidden)conBar()},15000);
+function consoleLook(){try{ampPlace();bladeDraw();conUI();conBar()}catch(e){console.warn("console look",e)}}
+setInterval(()=>{if(/^(psp|vita|switch2?)$/.test(document.documentElement.dataset.theme)&&!document.hidden)conBar()},15000);

@@ -1,0 +1,58 @@
+// ---- every console's own way from one part of the app to the next: its real menu, or its own controls
+const CI={home:'<path d="M12 3.2 3 10.7V20a1 1 0 0 0 1 1h5v-6h6v6h5a1 1 0 0 0 1-1v-9.3z"/>',tv:'<path d="M7.2 2.8 12 7l4.8-4.2 1.3 1.5L15 7h5a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.500v-10A1.5 1.5 0 0 1 4 7h5L5.9 4.300zM5 9.500v8h10.500v-8zm13.2 1a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.400z"/>',games:'<path d="M7.5 6.500h9A5.5 5.5 0 0 1 22 12.300l.4 4.200a2.7 2.7 0 0 1-4.8 2L15.6 16H8.400l-2 2.500a2.7 2.7 0 0 1-4.8-2L2 12.300A5.5 5.5 0 0 1 7.5 6.500zM7 9v1.700H5.300v1.800H7v1.700h1.800v-1.700h1.700v-1.800H8.800V9zm8.7 2.800a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.600zm2-2.700a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.600z"/>',media:'<path d="M3.5 4h17A1.5 1.5 0 0 1 22 5.500v13a1.5 1.5 0 0 1-1.5 1.500h-17A1.5 1.5 0 0 1 2 18.500v-13A1.5 1.5 0 0 1 3.5 4zM4 6v2h2V6zm0 5v2h2v-2zm0 5v2h2v-2zM18 6v2h2V6zm0 5v2h2v-2zm0 5v2h2v-2zM10 8.500v7l5.5-3.500z"/>',music:'<path d="M20 3v13.200a3.3 3.3 0 1 1-2-3V7.600L9 9.400v8.800a3.3 3.3 0 1 1-2-3V6z"/>',system:'<path d="m13.9 2 .5 2.6 1.7.8 2.3-1.3 2.1 2.5-1.5 2.1.6 1.8 2.5.8v3.200l-2.5.8-.7 1.7 1.4 2.2-2.3 2.3-2.2-1.3-1.7.7-.6 2.600h-3.200l-.6-2.6-1.7-.7-2.2 1.3-2.3-2.3 1.4-2.2-.7-1.7-2.5-.8v-3.200l2.5-.8.6-1.800L3.5 6.600l2.1-2.5 2.3 1.3 1.7-.8.5-2.600zM12 8.400a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.200z"/>'};
+const CN={home:"Home",tv:"Live TV",games:"Games",media:"Media",music:"Music",system:"System"};
+const ci=k=>`<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${CI[k]}</svg>`;
+const conRow=(L,c="")=>L.map(({b,go},k)=>`<button data-cgo="${go}" data-k="${b[0]}" class="${c}" style="--k:${k}" aria-label="${CN[b[0]]}"><i>${ci(b[0])}</i><b>${CN[b[0]]}</b></button>`).join("");
+const conClock=()=>{const d=new Date();return {h:d.getHours(),m:d.getMinutes(),t:d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),d:d.toLocaleDateString([],{weekday:"short",month:"numeric",day:"numeric"}),full:d.toLocaleDateString([],{month:"2-digit",day:"2-digit",year:"numeric"}),D:d}};
+// where: b = along the bottom, t = along the top, a = over the menu at the side
+const CONUI=window.conMenus={
+ psp:{at:"t",html:L=>`<div class="xmb"><div class="xt">${conRow(L)}</div></div>`},
+ gamecube:{at:"a",html:L=>`<button class="cb l" data-cstep="-1" aria-label="Turn left"></button><div class="cv"><div class="cw"><div class="cu">${conRow(L)}</div></div></div><button class="cb r" data-cstep="1" aria-label="Turn right"></button>`},
+ ps2:{at:"b",html:L=>`<div class="ring"><div class="rr">${conRow(L)}</div></div><p class="hint"><button data-cok><u class="x">\u2715</u>Enter</button><button data-cback><u class="o">\u25ef</u>Back</button></p>`},
+ dreamcast:{at:"b",html:L=>`<div class="ck"><b data-ct="t"></b><small data-ct="full"></small></div><div class="dk">${conRow(L)}</div>`},
+ saturn:{at:"b",html:L=>`<div class="deck"><span class="cd" aria-hidden="true"></span><span class="tr"><button data-cstep="-1" aria-label="Previous section">\u23ee\ufe0e</button><button data-cok aria-label="Play">\u25b6\ufe0e</button><button data-cstep="1" aria-label="Next section">\u23ed\ufe0e</button></span><span class="bars">${conRow(L)}</span><span class="lcd"><b data-ct="t"></b><small class="nm"></small></span></div>`},
+ wii:{at:"b",html:L=>`<svg class="cur" viewBox="0 0 1600 130" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24H330C450 24 440 84 560 84H1040C1160 84 1150 24 1270 24H1600V130H0Z"/><path class="ln" d="M0 24H330C450 24 440 84 560 84H1040C1160 84 1150 24 1270 24H1600"/></svg><button class="rb l" data-cgo="home" aria-label="Home">${ci("home")}</button><div class="clk"><b data-ct="t"></b><span data-ct="d"></span></div><button class="rb r" data-cgo="settings" aria-label="Settings">${ci("system")}</button><button class="ar l" data-cstep="-1" aria-label="Previous section"></button><button class="ar r" data-cstep="1" aria-label="Next section"></button><div class="chs">${conRow(L)}</div>`},
+ switch:{at:"b",html:L=>`<div class="dk">${conRow(L)}</div><div class="ft"><svg viewBox="0 0 44 24" fill="currentColor" aria-hidden="true"><path d="M10 1h3v22h-3a8 8 0 0 1-8-8V9a8 8 0 0 1 8-8zm-.5 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM16 1h12v22H16zm2 3v16h8V4zM31 1h3a8 8 0 0 1 8 8v6a8 8 0 0 1-8 8h-3zm3.5 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg><span><button data-cback><u>B</u>Back</button><button data-cok><u>A</u>OK</button></span></div>`},
+ switch2:{at:"b",html:L=>`<div class="dk"><span class="mag"></span>${conRow(L)}</div><div class="ft"><span><button data-cback><u>B</u>Back</button><button data-cok><u>A</u>OK</button></span></div>`},
+ ds:{at:"b",html:L=>`<div class="top"><svg class="an" viewBox="0 0 100 100" aria-hidden="true"><rect x="3" y="3" width="94" height="94" rx="5"/>${[...Array(12)].map((_,i)=>`<rect class="tk" x="47" y="9" width="6" height="${i%3?6:10}" transform="rotate(${i*30} 50 50)"/>`).join("")}<path class="hh" d="M47.5 50V27h5v23z"/><path class="mh" d="M48.5 50V15h3v35z"/><circle cx="50" cy="50" r="4"/></svg><div class="cal"></div></div><div class="dk">${conRow(L)}</div>`},
+ n3ds:{at:"b",html:L=>`<div class="top"><div class="ban"><i></i></div><b class="nm"></b><small data-ct="t"></small></div><div class="dk">${conRow(L)}</div>`}
+};
+// the hardware's own buttons: the cross steps through the menu and the sections, A opens, B goes back
+const conPad=`<div class="pad"><button data-cnav="-1" aria-label="Up in the menu">\u25b2</button><button data-cnav="1" aria-label="Down in the menu">\u25bc</button><button data-cstep="-1" aria-label="Previous section">\u25c0</button><button data-cstep="1" aria-label="Next section">\u25b6\ufe0e</button></div>`,conAB=(b="B",a="A")=>`<div class="ab"><button data-cback aria-label="Back">${b}</button><button data-cok aria-label="Open">${a}</button></div>`,conSS=(a="SELECT",b="START")=>`<div class="ss">${a?`<button data-cstep="1" aria-label="Next section">${a}</button>`:""}<button data-cok aria-label="Play">${b}</button></div>`,conHW=(l,L,r)=>`<div class="hw">${l}<div class="mid">${conRow(L)}</div>${r}</div>`;
+const conLR=(s,t)=>`<button class="lr ${s<0?"l":"r"}" data-cstep="${s}" aria-label="${s<0?"Previous":"Next"} section">${t}</button>`;
+Object.assign(CONUI,{
+ nes:{at:"b",html:L=>conHW(conPad+conSS(),L,conAB())},
+ snes:{at:"b",html:L=>conHW(conPad+conSS(),L,`<div class="dia"><button data-cnav="-1" aria-label="Up in the menu">X</button><button data-cback aria-label="Back">B</button><button data-cnav="1" aria-label="Down in the menu">Y</button><button data-cok aria-label="Open">A</button></div>`)},
+ genesis:{at:"b",html:L=>conHW(conPad,L,`<div class="ab"><button data-cback aria-label="Back">A</button><button data-cok aria-label="Open">B</button><button data-cstep="1" aria-label="Next section">C</button></div>`)},
+ gamegear:{at:"b",html:L=>conHW(conPad,L,conSS("")+conAB("1","2"))},
+ gb:{at:"b",html:L=>conHW(conPad,L,conSS()+conAB())},
+ gbc:{at:"b",html:L=>conHW(conPad,L,conSS()+conAB())},
+ gba:{at:"b",html:L=>conLR(-1,"L")+conLR(1,"R")+conHW(conPad,L,conAB())},
+ arcade:{at:"b",html:L=>conHW(`<div class="stick"><button data-cstep="-1" aria-label="Previous section"></button><button data-cstep="1" aria-label="Next section"></button><span></span></div>`,L,`<div class="btn6"><button data-cok aria-label="Play">1P</button><button data-cok aria-label="Open">A</button><button data-cback aria-label="Back">B</button><button data-cnav="-1" aria-label="Up in the menu">\u25b2</button><button data-cnav="1" aria-label="Down in the menu">\u25bc</button><button data-cstep="1" aria-label="Next section">C</button></div><div class="coin" aria-hidden="true"><i></i><b>INSERT COIN</b></div>`)},
+ playstation:{at:"b",html:L=>`<div class="mc">${conLR(-1,"L1")}<div class="mid">${conRow(L)}</div>${conLR(1,"R1")}</div>`},
+ vita:{at:"b",html:L=>`<div class="bb">${conRow(L)}</div>`},
+ xbox:{at:"b",html:L=>`<div class="pipe"></div><div class="so">${conRow(L)}</div>`},
+ n64:{at:"b",html:L=>conHW(conPad+`<div class="ana" aria-hidden="true"><span></span></div>`,L,conAB()+`<div class="cb4"><button data-cnav="-1" aria-label="Up in the menu">\u25b2</button><button data-cnav="1" aria-label="Down in the menu">\u25bc</button><button data-cstep="-1" aria-label="Previous section">\u25c0</button><button data-cstep="1" aria-label="Next section">\u25b6\ufe0e</button></div>`)}
+});
+const conAt=L=>{const i=L.findIndex(x=>x.b[2].includes(view));return i<0?Math.max(0,L.findIndex(x=>x.b[0]===conUI.at)):i};
+function conUI(){
+  if(!window.conMenus)return; // the very start: drawn once the menu is
+  const H=document.documentElement,th=H.dataset.theme,def=CONUI[th];let box=$("conUI");
+  H.classList.toggle("cu-b",!!def&&def.at==="b");H.classList.toggle("cu-t",!!def&&def.at==="t");H.classList.toggle("cu-a",!!def&&def.at==="a");
+  if(!def){if(box)box.remove();delete H.dataset.cat;return}
+  const L=bladeList(),i=conAt(L),key=th+L.map(x=>x.b[0]+x.go).join();if(!L.length)return;
+  if(!box||box._key!==key){if(box)box.remove();box=document.createElement("div");box.id="conUI";box._key=key;box.setAttribute("role","navigation");box.setAttribute("aria-label","Sections");box.innerHTML=def.html(L);document.body.appendChild(box);
+    box.addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;if(d.cgo){if(d.cgo!==view)goSoft(d.cgo)}else if(d.cstep)conStep(+d.cstep);else if("cok" in d)conOk();else if("cback" in d)conBack();else if(d.cnav)conNav(+d.cnav)});box._turn=i}
+  const n=L.length;box._turn+=((i-box._turn%n+n+Math.floor(n/2))%n)-Math.floor(n/2);if(!Number.isFinite(box._turn))box._turn=i;
+  box.style.setProperty("--i",i);box.style.setProperty("--n",n);box.style.setProperty("--turn",box._turn);box.dataset.on=L[i].b[0];
+  box.querySelectorAll("[data-k]").forEach((e,k)=>{k%=n;e.classList.toggle("on",k===i);e.classList.toggle("past",k<i);if(k===i)e.setAttribute("aria-current","page");else e.removeAttribute("aria-current")});
+  box.querySelectorAll(".nm").forEach(e=>e.textContent=CN[L[i].b[0]]);box.querySelectorAll(".ban i").forEach(e=>e.innerHTML=ci(L[i].b[0]));
+  H.dataset.cat=conUI.at=L[i].b[0];document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("xo",!L[i].b[2].includes(b.dataset.view)));conTime();
+}
+function conTime(){const box=$("conUI");if(!box)return;const c=conClock();box.querySelectorAll("[data-ct]").forEach(e=>e.textContent=c[e.dataset.ct]);const hh=box.querySelector(".hh");if(hh){hh.setAttribute("transform",`rotate(${(c.h%12+c.m/60)*30} 50 50)`);box.querySelector(".mh").setAttribute("transform",`rotate(${c.m*6} 50 50)`);
+    const D=c.D,f=new Date(D.getFullYear(),D.getMonth(),1).getDay(),N=new Date(D.getFullYear(),D.getMonth()+1,0).getDate();box.querySelector(".cal").innerHTML=`<b>${D.toLocaleDateString([],{month:"long",year:"numeric"})}</b>${["S","M","T","W","T","F","S"].map(x=>`<u>${x}</u>`).join("")}${"<i></i>".repeat(f)}${[...Array(N)].map((_,k)=>`<i class="${k+1===D.getDate()?"now":""}">${k+1}</i>`).join("")}`}}
+setInterval(()=>{if(!document.hidden)conTime()},10000);
+function conStep(d){const L=bladeList(),i=conAt(L);goSoft(L[(i+d+L.length)%L.length].go)}
+function conNav(d){const b=[...document.querySelectorAll("#nav button")].filter(x=>x.dataset.view!=="vstore"),i=b.findIndex(x=>x.dataset.view===view);b[(Math.max(0,i)+d+b.length)%b.length]?.click()}
+function conOk(){const a=document.activeElement;if(a&&a.matches(".card,.systile"))return a.click();const b=document.querySelector(".view.on .reel .rp,.view.on .detail-hero .pillbtn,.view.on .pillbtn");if(b)b.click()}
+function conBack(){const b=document.querySelector(".view.on .backbtn");if(b)b.click();else if(view!=="home")goSoft("home")}
