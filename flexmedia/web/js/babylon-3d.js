@@ -2,9 +2,9 @@
 // It is fetched the first time something in 3D is wanted. Where it cannot start, the old one goes on.
 const Bab={on:localStorage.getItem("tf-3d")!=="classic",ready:null,old:null,eng:null,scene:null,frame:0,rt:new WeakMap(),mats:new WeakMap(),
   // how much the computer is asked to do; "auto" starts high and steps down for good when drawing takes too long
-  level(){const q=localStorage.getItem("tf-3dq")||"auto";return q==="auto"?localStorage.getItem("tf-3dauto")||"high":q},
+  level(){const q=localStorage.getItem("tf-3dq")||"auto";return q==="auto"?localStorage.getItem("tf-3dauto")||"high":q==="custom"?localStorage.getItem("tf-3dbase")||"high":q},
   slower(){if((localStorage.getItem("tf-3dq")||"auto")!=="auto")return false;const n={high:"medium",medium:"low"}[Bab.level()];if(!n)return false;localStorage.setItem("tf-3dauto",n);Tri.q=1;Tri.slow=0;return true},
-  choose(q){localStorage.setItem("tf-3dq",q);localStorage.removeItem("tf-3dauto");Tri.q=1;Tri.slow=0;dispatchEvent(new Event("tri-lost"))}};
+  by(){return ["low","medium","high"][GFX.get().shadow]}};
 const babScript=()=>window.BABYLON?Promise.resolve():new Promise((r,x)=>{const s=document.createElement("script");s.src="/lib/babylon.js";s.onload=r;s.onerror=()=>x(Error("no engine"));document.head.appendChild(s)});
 function babReady(){if(!Bab.on)return Promise.resolve(false);return Bab.ready||(Bab.ready=babScript().then(babStart).catch(e=>{console.warn("the new 3D did not start",e);Bab.on=false;if(Bab.old)Object.assign(Tri,Bab.old);Tri.gl=null;return false}))}
 // the room the things are photographed in: two soft boxes, a strip behind, a dark floor
@@ -83,7 +83,7 @@ const babClean=()=>{const g=Tri.gl;Bab.eng.wipeCaches(true);g.depthMask(true);g.
 const babTri={
   start(){return Bab.scene?Tri.gl:null},
   // edges are smoothed by the card itself here: small pictures twice as fine, big ones a little
-  ss:(n,want)=>{const l=Bab.level(),k=n<2.5e5?2:n<1.2e6?1.5:n<2.6e6?1.25:1;return l==="low"?Math.min(1,k):l==="medium"?Math.min(1.25,k):want?Math.min(want,k):k},
+  ss:(n,want)=>{const l=Bab.level(),c=GFX.pick()==="custom"?GFX.get().res/150:0,k=n<2.5e5?2:n<1.2e6?1.5:n<2.6e6?1.25:1;if(c)return Math.max(.5,Math.min(2.5,c*k));return l==="low"?Math.min(1,k):l==="medium"?Math.min(1.25,k):want?Math.min(want,k):k},
   texture(img){const g=Tri.gl,e=Bab.eng;const t=Bab.old.texture(img);babClean();e._unpackFlipYCached=null;t._w=img.width||4;t._h=img.height||4;return t},
   mesh(v,ix){const B=BABYLON,m=new B.Mesh("p",Bab.scene);Bab.scene.meshes.pop();m._scene=Bab.scene;const buf=new B.Buffer(Bab.eng,v,true,11);m.setVerticesBuffer(buf.createVertexBuffer("position",0,3));m.setVerticesBuffer(buf.createVertexBuffer("normal",3,3));m.setVerticesBuffer(buf.createVertexBuffer("uv",6,2));m.setVerticesBuffer(buf.createVertexBuffer("color",8,3));m.setIndices(ix,v.length/11);
     m.alwaysSelectAsActiveMesh=true;m.doNotSyncBoundingInfo=true;m.isPickable=false;m.useVertexColors=false;m.hasVertexAlpha=false;m.receiveShadows=true;const more=[];m._more=more;
@@ -92,7 +92,7 @@ const babTri={
     Tri.wood=!u?Promise.resolve():picOf(u[1]).then(i=>{if(i&&Tri.gl){const g=Tri.gl,t=Tri.texture(i);m.mat.T[0]=t}});return Tri.tb=m},
   render(w,h,things,cam,boost=1.25){
     const B=BABYLON,e=Bab.eng,s=Bab.scene,c=Bab.cv;if(!Tri.gl||!s)return null;const W=Math.max(c.width,w),H=Math.max(c.height,h);if(c.width!==W||c.height!==H)e.setSize(W,H);
-    const at=cam.at||[0,0,0],cy=Math.cos(cam.yaw||0),sy=Math.sin(cam.yaw||0),cp=Math.cos(cam.pitch||0),sp=Math.sin(cam.pitch||0),d=cam.dist,C=Bab.cam,lv=Bab.level();C.position.set(at[0]+d*sy*cp,at[1]+d*sp,at[2]+d*cy*cp);C.upVector.set(sp*-sy,cp,sp*-cy);C.setTarget(new B.Vector3(...at));C.fov=(cam.fov||24)*Math.PI/180;C.viewport=new B.Viewport(0,1-h/H,w/W,h/H);
+    const at=cam.at||[0,0,0],cy=Math.cos(cam.yaw||0),sy=Math.sin(cam.yaw||0),cp=Math.cos(cam.pitch||0),sp=Math.sin(cam.pitch||0),d=cam.dist,C=Bab.cam,lv=Bab.by();C.position.set(at[0]+d*sy*cp,at[1]+d*sp,at[2]+d*cy*cp);C.upVector.set(sp*-sy,cp,sp*-cy);C.setTarget(new B.Vector3(...at));C.fov=(cam.fov||24)*Math.PI/180;C.viewport=new B.Viewport(0,1-h/H,w/W,h/H);
     const real=(cam.floor!==undefined||!!cam.real)&&lv!=="low",stand=cam.floor!==undefined,fy=cam.floor||0;s.imageProcessingConfiguration.exposure=boost*.78;
     Bab.frame++;const L=Bab.list;L.length=0;let n=0;const cast=[];
     const put=(p,M,t)=>{let m=p.a.m;if(m._f===Bab.frame){const q=m._more;m=q.find(x=>x._f!==Bab.frame);if(!m){m=p.a.m.clone("p",null,true);s.meshes.pop();q.push(m);m.alwaysSelectAsActiveMesh=true;m.doNotSyncBoundingInfo=true;m.useVertexColors=p.a.m.useVertexColors;m.receiveShadows=true}}m._f=Bab.frame;m.material=babMat(p.mat,m,p.node==="led"&&t&&t.glow!==undefined?t.glow:1);m.freezeWorldMatrix(B.Matrix.FromArray(M));m.visibility=t&&t.fade!==undefined?t.fade:1;m.alphaIndex=n++;m.setEnabled(true);L.push(m);return m};

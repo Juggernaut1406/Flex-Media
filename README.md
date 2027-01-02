@@ -44,6 +44,20 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.18
+
+- The video store has a clerk: carry a movie to the counter, hand it over, and
+  it plays
+- Everything in 3D is drawn by a new engine, with better light, reflections and
+  smooth edges, and a Graphics panel to turn each part up or down
+- Music: a queue you can build, reorder and save under a name, and a choice of
+  all songs, clean only or explicit only
+- Records and 8-tracks with their own players, and the real covers of albums
+- A glowing ring around the small music player shows where the song is
+- Right-click to paste in any box you can type in
+- Add an emulator of your own in Settings
+- The app and the video store open much faster
+
 ## What's new in 1.17
 
 - A video store you can walk through: browse the shelves, pick up a case and
@@ -199,7 +213,9 @@ the app's data folder.
 
 Apache License 2.0 — see [LICENSE](LICENSE). The Apache license covers
 Flex Media's own code only; third-party components and all content keep
-their own licenses and owners — see Credits below.
+their own licenses and owners — see Credits below. The full license
+texts are in [licenses.txt](flexmedia/web/licenses.txt), and in the app under
+Settings > App > Licenses.
 
 ## Credits
 
@@ -210,7 +226,15 @@ Flex Media is built with, and grateful to, these projects and services:
   (© Microsoft Corporation).
 - **[Babylon.js](https://www.babylonjs.com/)** (Apache License 2.0) —
   draws everything in 3D: the video store, the consoles, the arcade and the
-  music players
+  music players.
+- **[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)**
+  (MIT License, © 2020 Microsoft) — the clerk in the video store and the way he
+  moves. His clothes were recolored for Flex Media.
+- **[Python.NET](https://github.com/pythonnet/pythonnet)**,
+  **[clr-loader](https://github.com/pythonnet/clr-loader)**,
+  **[Bottle](https://bottlepy.org/)** (MIT License) and
+  **[Pillow](https://python-pillow.github.io/)** (MIT-CMU License) — parts the
+  window and the pictures are made with.
 - **[Phosphor Icons](https://phosphoricons.com/)** (MIT License) — the
   sidebar icon set.
 - **Menu icon packs** - [Lucide](https://lucide.dev/) (ISC License),

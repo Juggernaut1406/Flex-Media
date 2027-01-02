@@ -49,10 +49,10 @@ index 5521526..2f7b82d 100644
                  super::SHOW.store(true, std::sync::atomic::Ordering::Relaxed);
 diff --git a/src/embed.rs b/src/embed.rs
 new file mode 100644
-index 0000000..6dee1df
+index 0000000..a4131f8
 --- /dev/null
 +++ b/src/embed.rs
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,219 @@
 +//! Shown inside Flex Media (`--flex`): a page of that app, not a window of its own.
 +//!
 +//! Flex Media draws the menu, the search box and the frame; this side leaves out its
@@ -167,6 +167,8 @@ index 0000000..6dee1df
 +    pub shuffle: bool,
 +    pub repeat: u8,
 +    pub toast: String,
++    /// Which songs may be heard: 0 all, 1 clean ones, 2 explicit ones.
++    pub words: u8,
 +    /// Changes with every new flex-view.json and flex-queue.json.
 +    pub view: u64,
 +    pub queue: u64,
@@ -405,16 +407,16 @@ index b962814..71b3cf4 100644
          }
 diff --git a/src/ui/flexpage.rs b/src/ui/flexpage.rs
 new file mode 100644
-index 0000000..8d44327
+index 0000000..74dff5b
 --- /dev/null
 +++ b/src/ui/flexpage.rs
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,398 @@
 +//! The Music page as Flex Media draws it (`--flex`): everything a page shows goes out as
 +//! plain data, and what is pressed there comes back as one short line of JSON.
 +
 +use super::{Action, App, LibTab, Page};
 +use crate::backend::Req;
-+use crate::model::{Card, Shelf, ShelfKind, Target, Track, pick};
++use crate::model::{Card, Link, Shelf, ShelfKind, Target, Thumb, Track, pick};
 +use serde_json::{Value, json};
 +
 +fn cards(title: &str, list: &[Card]) -> Option<Shelf> {
@@ -444,12 +446,31 @@ index 0000000..8d44327
 +    }
 +}
 +
++/// A song as `flex_song` told it, back again: how Flex Media keeps its queue lists.
++fn known(v: &Value) -> Option<Track> {
++    let link = |x: &Value| Some(Link { name: x[0].as_str()?.to_owned(), id: x[1].as_str().map(str::to_owned) });
++    Some(Track {
++        id: v["id"].as_str().filter(|s| !s.is_empty())?.to_owned(),
++        title: v["t"].as_str()?.to_owned(),
++        artists: v["a"].as_array().map(|l| l.iter().filter_map(link).collect()).unwrap_or_default(),
++        album: link(&v["al"]),
++        duration: v["d"].as_u64().map(|d| d as u32),
++        thumbs: v["im"].as_str().map(|u| Thumb { url: u.to_owned(), width: 120, height: 120 }).into_iter().collect(),
++        track_nr: None,
++        plays: None,
++        music_video: false,
++        explicit: v["e"].as_bool().unwrap_or(false),
++    })
++}
++
 +/// What the open page holds: its heading, its rows of cards, and its own list of songs.
 +struct Sheet {
 +    head: Value,
 +    shelves: Vec<Shelf>,
 +    tracks: Vec<Track>,
 +    loading: bool,
++    /// Songs left out because of the clean / explicit choice.
++    hid: usize,
 +}
 +
 +impl App {
@@ -467,7 +488,7 @@ index 0000000..8d44327
 +    }
 +
 +    fn flex_sheet(&self) -> Sheet {
-+        let mut s = Sheet { head: json!({}), shelves: Vec::new(), tracks: Vec::new(), loading: false };
++        let mut s = Sheet { head: json!({}), shelves: Vec::new(), tracks: Vec::new(), loading: false, hid: 0 };
 +        match &self.page {
 +            Page::Home => {
 +                s.loading = self.home_loading;
@@ -548,13 +569,79 @@ index 0000000..8d44327
 +            },
 +            _ => {}
 +        }
++        if self.flex_words != 0 {
++            let count = |s: &Sheet| s.tracks.len() + s.shelves.iter().map(|h| match &h.kind {
++                ShelfKind::Cards(c) => c.len(),
++                ShelfKind::Songs { tracks, .. } => tracks.len(),
++            }).sum::<usize>();
++            let before = count(&s);
++            s.tracks.retain(|t| self.flex_ok(t));
++            s.shelves.retain_mut(|h| match &mut h.kind {
++                ShelfKind::Cards(c) => {
++                    c.retain(|c| if let Target::Song(t) = &c.target { self.flex_ok(t) } else { true });
++                    !c.is_empty()
++                }
++                ShelfKind::Songs { tracks, .. } => {
++                    tracks.retain(|t| self.flex_ok(t));
++                    !tracks.is_empty()
++                }
++            });
++            s.hid = before - count(&s);
++        }
 +        s
++    }
++
++    /// Whether the clean / explicit choice lets this song be heard.
++    pub(super) fn flex_ok(&self, t: &Track) -> bool {
++        match self.flex_words {
++            1 => !t.explicit,
++            2 => t.explicit,
++            _ => true,
++        }
++    }
++
++    /// The songs of a list that may be heard; says so when there are none.
++    pub(super) fn flex_allowed(&mut self, mut tracks: Vec<Track>) -> Vec<Track> {
++        if self.flex_words != 0 && !tracks.is_empty() {
++            tracks.retain(|t| self.flex_ok(t));
++            if tracks.is_empty() {
++                self.toast(if self.flex_words == 1 { "No clean songs in there" } else { "No explicit songs in there" });
++            }
++        }
++        tracks
++    }
++
++    /// Keeps the queue to the clean / explicit choice, whatever put songs in it.
++    pub(super) fn flex_keep(&mut self) {
++        if self.flex_words == 0 || self.jam.guest() {
++            return;
++        }
++        let mut changed = false;
++        for i in (0..self.queue.tracks.len()).rev() {
++            if Some(i) != self.queue.index && !self.flex_ok(&self.queue.tracks[i]) {
++                self.queue.remove(i);
++                changed = true;
++            }
++        }
++        let barred = self.current().is_some_and(|t| !self.flex_ok(t));
++        if barred && (self.playing() || self.buffering) {
++            if self.queue.at_end() {
++                if self.playing() {
++                    self.toggle();
++                    self.toast(if self.flex_words == 1 { "Stopped: that song is explicit" } else { "Stopped: that song isn't explicit" });
++                }
++            } else {
++                self.next();
++            }
++        } else if changed {
++            self.prefetch_next();
++        }
 +    }
 +
 +    pub(super) fn flex_view(&self, page: &str) -> Value {
 +        let s = self.flex_sheet();
 +        json!({
-+            "page": page, "head": s.head, "loading": s.loading, "failed": self.load_failed, "back": !self.back.is_empty(),
++            "page": page, "hid": s.hid, "head": s.head, "loading": s.loading, "failed": self.load_failed, "back": !self.back.is_empty(),
 +            "signed": self.logged_in || self.spotify_user.is_some(), "account": self.account_name,
 +            "tracks": s.tracks.iter().map(|t| self.flex_song(t)).collect::<Vec<_>>(),
 +            "shelves": s.shelves.iter().map(|h| match &h.kind {
@@ -567,10 +654,10 @@ index 0000000..8d44327
 +    /// Up next, the words of the song, and the playlists a song can be put in.
 +    pub(super) fn flex_queue(&self) -> Value {
 +        let at = self.queue.index.unwrap_or(0);
-+        let from = at.saturating_sub(20);
-+        let to = (at + 120).min(self.queue.tracks.len());
++        let from = at.saturating_sub(100);
++        let to = (at + 400).min(self.queue.tracks.len());
 +        json!({
-+            "at": self.queue.index, "from": from, "list": self.queue.tracks.get(from..to).unwrap_or_default().iter().map(|t| self.flex_song(t)).collect::<Vec<_>>(),
++            "at": self.queue.index, "from": from, "total": self.queue.tracks.len(), "list": self.queue.tracks.get(from..to).unwrap_or_default().iter().map(|t| self.flex_song(t)).collect::<Vec<_>>(),
 +            "words": self.lyric_choice().map(|l| l.lines.iter().map(|x| json!([x.start, x.text])).collect::<Vec<_>>()),
 +            "nowords": self.no_lyrics(),
 +            "mine": self.library.as_ref().map(|l| l.playlists.iter().filter(|c| matches!(c.target, Target::Playlist(_))).map(|c| json!([c.target.id(), c.title])).collect::<Vec<_>>()),
@@ -606,6 +693,49 @@ index 0000000..8d44327
 +            "play" => {
 +                let list = self.flex_list(&v);
 +                list.iter().position(|t| t.id == id).map(|i| Action::Play(list, i))
++            }
++            "addall" => {
++                let next = v["next"].as_bool().unwrap_or(false);
++                if let Some(t) = target(v["k"].as_str().unwrap_or(""), &id) {
++                    self.queue_pending.retain(|(x, _)| *x != t);
++                    self.queue_pending.push((t.clone(), next));
++                    self.backend.request(Req::PlayCollection { target: t });
++                }
++                None
++            }
++            // A saved queue: too long for one line, so it is read from the data folder.
++            "load" => {
++                let list: Vec<Track> = std::fs::read_to_string(crate::data_dir().join("flex-load.json"))
++                    .ok()
++                    .and_then(|s| serde_json::from_str::<Value>(&s).ok())
++                    .and_then(|s| s.as_array().map(|l| l.iter().filter_map(known).collect()))
++                    .unwrap_or_default();
++                let list = if v["k"] == "now" { list } else { self.flex_allowed(list) };
++                let at = v["i"].as_u64().unwrap_or(0) as usize;
++                match v["k"].as_str() {
++                    _ if list.is_empty() => None,
++                    Some("end") => Some(Action::EnqueueMany(list)),
++                    Some("next") => Some(Action::PlayNextMany(list)),
++                    _ => {
++                        self.play_pending = None;
++                        self.queue_source = None;
++                        self.play_list(list, at);
++                        None
++                    }
++                }
++            }
++            "move" => v["i"].as_u64().zip(v["to"].as_u64()).map(|(i, to)| Action::QueueMove(i as usize, to as usize)),
++            "words" => {
++                self.flex_words = match v["to"].as_str() {
++                    Some("clean") => 1,
++                    Some("only") => 2,
++                    _ => 0,
++                };
++                None
++            }
++            "clear" => {
++                self.queue.clear_upcoming();
++                None
 +            }
 +            "all" => target(v["k"].as_str().unwrap_or(""), &id).map(|t| Action::PlayCollection(t, v["mix"].as_bool().unwrap_or(false))),
 +            "radio" => song(self).map(Action::Radio),
@@ -695,7 +825,7 @@ index 6928ac7..c005a79 100644
          if self.updater.is_none() {
              let c = ctx.clone();
 diff --git a/src/ui/mod.rs b/src/ui/mod.rs
-index 0552251..8f0f656 100644
+index 0552251..12a46e5 100644
 --- a/src/ui/mod.rs
 +++ b/src/ui/mod.rs
 @@ -4,6 +4,7 @@
@@ -706,7 +836,27 @@ index 0552251..8f0f656 100644
  mod actions;
  mod christmas;
  mod collections;
-@@ -1156,6 +1157,77 @@ impl App {
+@@ -356,6 +357,10 @@ pub struct App {
+     /// Asked to play (shuffled?) before its songs are here: a playlist's first page, or
+     /// an album's or artist's songs (`Req::PlayCollection`).
+     play_pending: Option<(Target, bool)>,
++    /// Albums and playlists asked to join the queue (true: right after this song).
++    queue_pending: Vec<(Target, bool)>,
++    /// Inside Flex Media: 0 every song, 1 only clean ones, 2 only explicit ones.
++    flex_words: u8,
+     bg: Option<Background>,
+ 
+     // navigation
+@@ -855,6 +860,8 @@ impl App {
+             was_focused: false,
+             queue_source: None,
+             play_pending: None,
++            queue_pending: Vec::new(),
++            flex_words: 0,
+             bg,
+             page: Page::Home,
+             back: Vec::new(),
+@@ -1156,6 +1163,78 @@ impl App {
          Box::new(self)
      }
  
@@ -760,9 +910,10 @@ index 0552251..8f0f656 100644
 +            Page::Settings => "settings",
 +            _ => "",
 +        };
++        self.flex_keep();
 +        let view = crate::embed::sheet("flex-view", &self.flex_view(page));
 +        let queue = crate::embed::sheet("flex-queue", &self.flex_queue());
-+        let mut state = State { page: page.to_owned(), back: !self.back.is_empty(), playing: self.playing(), buffering: self.buffering, view, queue, ..State::default() };
++        let mut state = State { page: page.to_owned(), back: !self.back.is_empty(), playing: self.playing(), buffering: self.buffering, view, queue, words: self.flex_words, ..State::default() };
 +        if let Some(t) = self.current() {
 +            state.title = t.title.clone();
 +            state.artist = t.artist_line();
@@ -784,7 +935,7 @@ index 0552251..8f0f656 100644
      // ---------------------------------------------------------------- navigation
  
      fn go(&mut self, page: Page) {
-@@ -1625,6 +1697,9 @@ impl App {
+@@ -1625,6 +1704,9 @@ impl App {
      }
  
      fn target_accent(&self, light_mix: f32) -> Color32 {
@@ -794,7 +945,7 @@ index 0552251..8f0f656 100644
          let c = self.look().accent(self.accent);
          if light_mix <= 0.0 {
              return c;
-@@ -1896,6 +1971,9 @@ impl App {
+@@ -1896,6 +1978,9 @@ impl App {
  
      /// Target page background color for dark (`is_light == false`) or light (`is_light == true`).
      fn page_target_color_for(&self, is_light: bool) -> Color32 {
@@ -804,7 +955,7 @@ index 0552251..8f0f656 100644
          let base_default = if is_light { Color32::WHITE } else { Color32::from_rgb(0x11, 0x11, 0x11) };
          if self.look().id != crate::preset::DEFAULT_ID {
              return self.look().solid_for(is_light);
-@@ -2050,7 +2128,7 @@ impl App {
+@@ -2050,7 +2135,7 @@ impl App {
              let dark_warm = theme::lerp_color(acc, Color32::from_rgb(255, 224, 196), 0.16);
              let light_warm = theme::lerp_color(acc, Color32::WHITE, 0.20);
              let warm_acc = theme::lerp_color(dark_warm, light_warm, light_mix);
@@ -813,7 +964,7 @@ index 0552251..8f0f656 100644
              let rad_x = (area.width() * 0.65).clamp(420.0, 820.0);
              let rad_y = glow_h * 0.55;
              let mut halo = egui::Mesh::default();
-@@ -2137,6 +2215,9 @@ fn paint_backdrop_gradient(
+@@ -2137,6 +2222,9 @@ fn paint_backdrop_gradient(
  
      /// The page background color animated smoothly across transitions.
      pub fn page_color(&self, ctx: &egui::Context) -> Color32 {
@@ -823,7 +974,7 @@ index 0552251..8f0f656 100644
          let dark_target = self.page_target_color_for(false);
          let light_target = self.page_target_color_for(true);
          let m = theme::light_mix();
-@@ -2227,6 +2308,9 @@ fn paint_backdrop_gradient(
+@@ -2227,6 +2315,9 @@ fn paint_backdrop_gradient(
      /// Whether pages draw light: only the ytm-rs theme has a light mode, and it follows
      /// Settings › Appearance › Mode.
      fn light_pages(&self, ctx: &egui::Context) -> bool {
@@ -833,7 +984,7 @@ index 0552251..8f0f656 100644
          self.look().id == crate::preset::DEFAULT_ID && self.appearance.is_light(ctx)
      }
  
-@@ -2355,13 +2439,16 @@ impl eframe::App for App {
+@@ -2355,13 +2446,16 @@ impl eframe::App for App {
          }
          self.request_lyric_extras();
          transfer::poll(self, ctx, now);
@@ -851,7 +1002,7 @@ index 0552251..8f0f656 100644
          for a in std::mem::take(&mut self.actions) {
              self.apply(a);
          }
-@@ -2582,18 +2669,18 @@ impl eframe::App for App {
+@@ -2582,18 +2676,18 @@ impl eframe::App for App {
              && app_style.sidebar == crate::preset::SidebarStyle::Glass;
          let mut page_area = screen;
          if native_sidebar {
@@ -873,7 +1024,7 @@ index 0552251..8f0f656 100644
              let side = egui::Rect::from_min_max(egui::pos2(screen.left(), screen.top() + titlebar::HEIGHT), egui::pos2(screen.left() + side_w, screen.bottom()));
              titlebar::drag_strip(ui, side, "sidebar");
          }
-@@ -2617,7 +2704,7 @@ impl eframe::App for App {
+@@ -2617,7 +2711,7 @@ impl eframe::App for App {
                  }
              }
              // Home and Search share the artwork gradient across all themes.
@@ -882,7 +1033,7 @@ index 0552251..8f0f656 100644
                  self.paint_page_backdrop(&ctx, ui.painter(), screen, page_area, now);
              }
              use crate::preset::SidebarStyle;
-@@ -2643,8 +2730,10 @@ impl eframe::App for App {
+@@ -2643,8 +2737,10 @@ impl eframe::App for App {
              };
              // The sidebar first, so it runs the window's full height: the player floats
              // over the main section only, and the page content scrolls under it.
@@ -894,7 +1045,7 @@ index 0552251..8f0f656 100644
                  .frame(side_frame)
                  .show_separator_line(false)
                  .show(ui, |ui| {
-@@ -2700,19 +2789,20 @@ impl eframe::App for App {
+@@ -2700,19 +2796,20 @@ impl eframe::App for App {
                      }
                  });
              self.scroll_panes.push(side.response.rect);
@@ -918,7 +1069,7 @@ index 0552251..8f0f656 100644
              egui::CentralPanel::default()
                  // No right margin: the page's scroll bar sits at the very edge; the page
                  // keeps the same gap inside (see `pages::page`).
-@@ -2817,8 +2907,10 @@ impl eframe::App for App {
+@@ -2817,8 +2914,10 @@ impl eframe::App for App {
          }
  
          // The player keeps the window buttons too: the top right stays the window's.
@@ -931,7 +1082,7 @@ index 0552251..8f0f656 100644
          // Back from the mini player.
          self.mini.fade_in(&ctx, now, shell::base_color(self));
  
-@@ -3039,6 +3131,11 @@ fn fit_window_to_monitor(ctx: &egui::Context, first_launch: bool) {
+@@ -3039,6 +3138,11 @@ fn fit_window_to_monitor(ctx: &egui::Context, first_launch: bool) {
      if ctx.data(|d| d.get_temp::<bool>(done).unwrap_or(false)) {
          return;
      }
@@ -979,7 +1130,7 @@ index 47eb743..8e77cb3 100644
          let search_w = if icon_only { 32.0 } else { 190.0f32.min((avail_w - controls_w - 34.0).max(110.0)) };
          let bar_w = controls_w + search_w;
 diff --git a/src/ui/playback.rs b/src/ui/playback.rs
-index 87b268c..1f8f33f 100644
+index 87b268c..0494d46 100644
 --- a/src/ui/playback.rs
 +++ b/src/ui/playback.rs
 @@ -55,7 +55,7 @@ impl App {
@@ -991,6 +1142,65 @@ index 87b268c..1f8f33f 100644
          let (id, set) = self.lyrics.as_ref()?;
          set.get(self.lyric_prefs.choose(id, set)?)
      }
+@@ -228,6 +228,12 @@ impl App {
+ 
+     /// `fill`: the queue is a playlist still coming in, and its other songs follow.
+     pub(super) fn play_list_filling(&mut self, tracks: Vec<Track>, start: usize, fill: Option<QueueFill>, shuffled: bool) {
++        let first = tracks.get(start).map(|t| t.id.clone());
++        let tracks = self.flex_allowed(tracks);
++        let start = first.and_then(|id| tracks.iter().position(|t| t.id == id)).unwrap_or(0);
++        if tracks.is_empty() {
++            self.play_pending = None;
++        }
+         let started = if shuffled {
+             self.queue.replace_shuffled(tracks, fill)
+         } else {
+diff --git a/src/ui/queue.rs b/src/ui/queue.rs
+index 4fb759d..56b43c5 100644
+--- a/src/ui/queue.rs
++++ b/src/ui/queue.rs
+@@ -369,6 +369,15 @@ impl Queue {
+         }
+     }
+ 
++    /// Everything after the song playing leaves; the rest of a playlist still coming in, too.
++    pub fn clear_upcoming(&mut self) {
++        let keep = self.index.map_or(0, |i| i + 1);
++        self.tracks.truncate(keep);
++        self.fill = None;
++        self.unshuffled = None;
++        self.remap_recommendations(|slot| (slot < keep).then_some(slot));
++    }
++
+     /// Move a track from index `from` to index `to`.
+     /// Returns `true` if a track was moved, `false` if `from` or `to` are out of bounds or `from == to`.
+     /// Accurately updates `self.index` if the current playing track is affected.
+diff --git a/src/ui/responses.rs b/src/ui/responses.rs
+index b4cbdd0..f0553a8 100644
+--- a/src/ui/responses.rs
++++ b/src/ui/responses.rs
+@@ -557,6 +557,8 @@ impl App {
+                     return;
+                 }
+                 self.radio_pending = false;
++                let mut tracks = tracks;
++                tracks.retain(|t| self.flex_ok(t));
+                 let was_at_end = self.queue.add_radio(&seed, tracks);
+                 if was_at_end && self.queue.index.is_some() && !self.buffering && !self.playing() {
+                     // The track ended while radio was loading: continue now.
+@@ -589,6 +591,12 @@ impl App {
+             }
+             // Unless something else was asked to play meanwhile; shuffled as last asked.
+             Resp::PlayQueue { target, tracks } => {
++                if let Some(i) = self.queue_pending.iter().position(|(t, _)| *t == target) {
++                    let (_, next) = self.queue_pending.remove(i);
++                    let tracks = self.flex_allowed(tracks);
++                    self.apply(if next { Action::PlayNextMany(tracks) } else { Action::EnqueueMany(tracks) });
++                    return;
++                }
+                 if let Some((p, shuffled)) = &self.play_pending
+                     && *p == target
+                 {
 diff --git a/src/ui/shell.rs b/src/ui/shell.rs
 index f7a7ca2..4358152 100644
 --- a/src/ui/shell.rs

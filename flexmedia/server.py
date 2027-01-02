@@ -254,6 +254,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_kept(self, path, ctype):
+        """A big file that hardly ever changes: the window keeps it."""
+        st = path.stat()
+        etag = '"%x-%x"' % (st.st_mtime_ns, st.st_size)
+        same = self.headers.get("If-None-Match") == etag
+        data = b"" if same else path.read_bytes()
+        self.send_response(304 if same else 200)
+        self.send_header("Content-Type", ctype)
+        if not same:
+            self.send_header("Content-Length", str(len(data)))
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "private, no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
     def send_json(self, obj, code=200):
         self.send_bytes(json.dumps(obj).encode("utf-8"), "application/json", code)
 
@@ -900,9 +915,11 @@ class Handler(BaseHTTPRequestHandler):
                            for f in d.glob("*.json")
                            if f.with_suffix(".bin").is_file()})
             self.send_json({"models": have})
+        elif path == "/licenses":
+            self.send_kept(WEB / "licenses.txt", "text/plain; charset=utf-8")
         elif path == "/lib/babylon.js":
-            self.send_bytes((WEB / "lib" / "babylon.js").read_bytes(),
-                            "text/javascript; charset=utf-8")
+            self.send_kept(WEB / "lib" / "babylon.js",
+                           "text/javascript; charset=utf-8")
         elif path.startswith("/model/"):
             name = re.fullmatch(r"([a-z0-9-]+)\.(json|bin)",
                                 unquote(path[7:]).lower())
