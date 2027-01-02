@@ -316,4 +316,4 @@ function renderLibrary(){
   updateStatus();
 }
 $("more").onclick=moreCards;
-ipUse(ipNow(),true);ipLoad().then(()=>{if(ipNow().startsWith("own:"))ipUse(ipNow(),true);ipDraw()});
+ipSync();ipLoad().then(()=>{if(ipNow().startsWith("own:"))ipUse(ipNow(),true);ipDraw()});

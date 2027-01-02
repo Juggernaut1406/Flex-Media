@@ -55,7 +55,7 @@ async function boxInside(item,E,M,box){
 async function eboxMake(item,closed){
   const E=ebOf(item),has=await triList();const file=E&&ebFile(E,has);if(!file||!Tri.start())return null;
   const M=await Tri.load(file);if(!M||!Tri.gl)return null;
-  const sheet=E.mc?await mxCardSheet(item,M):item.kind==="music"?await mxSheet(item,E,M):await boxSheet(item,E,M);let media=null;
+  const sheet=E.mc?await mxCardSheet(item,M,closed):item.kind==="music"?await mxSheet(item,E,M,closed):await boxSheet(item,E,M);let media=null;
   if(closed){}else if(E.mc){const t=await mxCassette(item);if(!t)return null;media=[t]}
   else if(E.tape){const t=await emuTape(item);if(!t)return null;media=[t]}
   else if(item.kind==="music")media=E.c==="t8"?[]:[await (E.c==="lp"?mxRecord:mxDisc)(item)];
@@ -102,15 +102,19 @@ const boxCards=(()=>{
   const SEL=".poster.e3box",L=.62,R=1.02,U=.86,D=.20,END=1.66,cache=new Map();
   const free=B=>{if(!B)return;for(const m of B.media||[])nFree(m);nFree(B.box)};
   const keep=(id,B)=>{cache.delete(id);cache.set(id,B);while(cache.size>6){const [k,b]=cache.entries().next().value;if(b.busy){cache.delete(k);cache.set(k,b);break}cache.delete(k);free(b)}};
-  const draw=(c,B,t)=>{const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const pw=Math.round(w*dpr),ph=Math.round(h*dpr);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph}
+  // z: a picture to keep: how wide and high it stands, and how many dots to each
+  const draw=(c,B,t,z)=>{const dpr=z?z[2]:Math.min(devicePixelRatio||1,2),w=z?z[0]:c.clientWidth,h=z?z[1]:c.clientHeight;if(!w||!h)return;const pw=Math.round(w*dpr),ph=Math.round(h*dpr);if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph}
     const S=eboxPose(B,t),[bw,bh,bd]=B.M.size,unit=c._u,dist=5.2,fov=2*Math.atan(h/unit/2/(dist-bd/2))*180/Math.PI;
     Tri.paint(c,S.things,{yaw:0,pitch:0,dist,fov,at:[(w/2-c._x)/unit,-(h/2-c._y)/unit,0]},undefined,1.10)};
   // closed boxes for the shelf, one after another, only for what is on screen
-  const kept=new Map();let line=Promise.resolve();const see=new IntersectionObserver(l=>{for(const e of l)if(e.isIntersecting){see.unobserve(e.target);line=line.then(()=>triCalm(e.target)).then(ok=>ok?rest(e.target):e.target.isConnected&&see.observe(e.target)).catch(()=>{})}},{rootMargin:"300px"});
+  const kept=new Map();let line=Promise.resolve();const see=new IntersectionObserver(l=>{for(const e of l)if(e.isIntersecting){see.unobserve(e.target);const mu=e.target.classList.contains("e3mx");if(mu){const i=ebItem(e.target);if(i&&i.im)mxPicOf(i.im)}line=line.then(()=>mu||triCalm(e.target)).then(ok=>ok?rest(e.target):e.target.isConnected&&see.observe(e.target)).catch(()=>{})}},{rootMargin:"300px"});
   const place=(p,c,M)=>{const [bw,bh]=M.size,w=p.offsetWidth,h=p.offsetHeight,unit=Math.min(w/bw,h/bh*1.02);c._u=unit;return {w,h,unit,bh}};
-  const rest=async p=>{if(!p.isConnected||p._rest)return;const it=ebItem(p);if(!it||!ebOf(it))return;if(!p.offsetWidth)return;const mk=it.kind==="music"&&p.dataset.eb+"|"+p.offsetWidth,had=mk&&kept.get(mk);if(had&&!had.isConnected&&had._gen===Tri.gen){p.appendChild(had);p._rest=1;p.classList.add("e3rest");return}
+  const rest=async p=>{if(!p.isConnected||p._rest)return;const it=ebItem(p);if(!it||!ebOf(it))return;if(!p.offsetWidth)return;await mxTilesOf.load();if(!p.isConnected)return;if(!p.querySelector(":scope>.e3r")){const t=mxTilesOf.html(it);if(t){p.insertAdjacentHTML("afterbegin",t);p._rest=1;p.classList.add("e3rest");return}}
+    const mk=it.kind==="music"&&p.dataset.eb+"|"+p.offsetWidth,had=mk&&kept.get(mk);if(had&&!had.isConnected&&had._gen===Tri.gen){p.appendChild(had);p._rest=1;p.classList.add("e3rest");return}
     const B=await eboxMake(it,true).catch(()=>null);if(!B||!p.isConnected||!p.offsetWidth){free(B);return}
-    const c=document.createElement("canvas"),q=place(p,c,B.M),m=.06;c.className="e3r";c._x=q.w*(.5+m);c._y=q.h*(1+m)-q.bh*q.unit/2;c.style.cssText=`left:${-m*100}%;top:${-m*100}%;width:${100+200*m}%;height:${100+200*m}%`;p.appendChild(c);await triSoon(()=>draw(c,B,0));if(c.isConnected)draw(c,B,0);free(B);p._rest=1;p.classList.add("e3rest");if(mk){c._gen=Tri.gen;kept.delete(mk);kept.set(mk,c);while(kept.size>90)kept.delete(kept.keys().next().value)}await new Promise(r=>setTimeout(r,8))};
+    const c=document.createElement("canvas"),q=place(p,c,B.M),m=.06;c.className="e3r";c._hi=1;c._x=q.w*(.5+m);c._y=q.h*(1+m)-q.bh*q.unit/2;c.style.cssText=`left:${-m*100}%;top:${-m*100}%;width:${100+200*m}%;height:${100+200*m}%`;p.appendChild(c);const z=()=>[c.clientWidth,c.clientHeight,Math.max(Math.min(devicePixelRatio||1,2),640/Math.max(1,c.clientWidth))];await triSoon(()=>draw(c,B,0,z()));if(c.isConnected){draw(c,B,0,z());if(c.width>1)mxTilesOf.put(it,c)}free(B);p._rest=1;p.classList.add("e3rest");if(mk){c._gen=Tri.gen;kept.delete(mk);kept.set(mk,c);while(kept.size>90)kept.delete(kept.keys().next().value);await new Promise(r=>setTimeout(r,0))}else await new Promise(r=>setTimeout(r,8))};
+  // one that is not on the page: drawn just the same, and kept
+  const warm=async it=>{const E=ebOf(it);if(!E)return false;const B=await eboxMake(it,true).catch(()=>null);if(!B)return false;const m=.06,W=300,H=W/(it.kind==="music"?({cd:1.136,vinyl:1,"8track":.753}[it.fmt]||.70):it.kind==="game"?EBOX_AR[E.c]:.71),[bw,bh]=B.M.size,c=document.createElement("canvas"),z=[W*(1+2*m),H*(1+2*m),640/(W*(1+2*m))];c._u=Math.min(W/bw,H/bh*1.02);c._x=W*(.5+m);c._y=H*(1+m)-bh*c._u/2;c.style.cssText=`left:${-m*100}%;top:${-m*100}%;width:${100+200*m}%;height:${100+200*m}%`;await triSoon(()=>draw(c,B,0,z));draw(c,B,0,z);mxTilesOf.put(it,c);free(B);return true};
   const stop=c=>{cancelAnimationFrame(c._f);c._f=0};
   const run=c=>{if(c._f)return;let last=performance.now();const step=now=>{const B=c._B;if(!B||!c.isConnected){c._f=0;return}const dt=Math.min(.05,(now-last)/1000);last=now;c._t=Math.max(0,Math.min(END,c._t+(c._want?dt:-dt*1.5)));draw(c,B,c._t);
       if(!c._want&&c._t<=0){B.busy=false;c._B=null;c.parentNode&&c.parentNode.classList.remove("e3ok");c.remove();c._f=0;return}
@@ -124,9 +128,9 @@ const boxCards=(()=>{
     c=document.createElement("canvas");c.className="e3";const [bw,bh]=B.M.size,unit=Math.min(p.offsetWidth/bw,p.offsetHeight/bh*1.02),w=p.offsetWidth,h=p.offsetHeight;
     c._u=unit;const [pl,pu,pr,pd]=ebOf(it).pad||[L,U,R,D];c._x=w*pl+w/2;c._y=h*pu+h-bh*unit/2;c.style.cssText=`left:${-pl*w}px;top:${-pu*h}px;width:${w*(1+pl+pr)}px;height:${h*(1+pu+pd)}px`;
     c._B=B;c._w=w;B.busy=true;c._t=0;c._want=1;p._c=c;p.appendChild(c);draw(c,B,0);p.classList.add("e3ok");run(c)};
-  const add=p=>{if(p._on)return;p._on=1;see.observe(p);const t=p.closest(".card,.detail-poster")||p;t.addEventListener("pointerenter",()=>enter(p));t.addEventListener("pointerleave",()=>{p._want=0;if(p._c&&p._c.isConnected){p._c._want=0;run(p._c)}})};
+  const add=p=>{if(p._on)return;p._on=1;if(p.querySelector(":scope>img.e3r"))p._rest=1;else see.observe(p);const t=p.closest(".card,.detail-poster")||p;t.addEventListener("pointerenter",()=>enter(p));t.addEventListener("pointerleave",()=>{p._want=0;if(p._c&&p._c.isConnected){p._c._want=0;run(p._c)}})};
   addEventListener("tri-lost",()=>{cache.clear();document.querySelectorAll("canvas.e3").forEach(c=>{stop(c);c.parentNode.classList.remove("e3ok");c.remove()});document.querySelectorAll("canvas.e3r").forEach(c=>{const p=c.parentNode;c.remove();p._rest=0;p.classList.remove("e3rest");see.observe(p)})});
-  const again=()=>document.querySelectorAll("canvas.e3r").forEach(c=>{const w=c.clientWidth*Math.min(devicePixelRatio||1,2);if(!w||Math.abs(c.width/w-1)<=.08)return;const p=c.parentNode,q=p.getBoundingClientRect();
+  const again=()=>document.querySelectorAll("canvas.e3r").forEach(c=>{const w=c.clientWidth*Math.min(devicePixelRatio||1,2);if(!w||c._hi&&c.width>=w*.92||Math.abs(c.width/w-1)<=.08)return;const p=c.parentNode,q=p.getBoundingClientRect();
     if(q.bottom<-200||q.top>innerHeight+200){c.remove();p._rest=0;p.classList.remove("e3rest");see.observe(p);return}
     line=line.then(async()=>{if(!c.isConnected)return;p._rest=0;await rest(p);if(p._rest)c.remove();else p._rest=1}).catch(()=>{})});let am=0;addEventListener("resize",()=>{clearTimeout(am);am=setTimeout(again,260)});
   const scan=r=>{if(r.nodeType!==1)return;if(r.matches(SEL))add(r);r.querySelectorAll(SEL).forEach(add)};
@@ -134,15 +138,16 @@ const boxCards=(()=>{
   // a case that is open while the tiles change size is put away at once
   const shut=all=>document.querySelectorAll("canvas.e3").forEach(c=>{if(all!==true&&c.parentNode.offsetWidth===c._w)return;stop(c);if(c._B){c._B.busy=false;c._B=null}const p=c.parentNode;p.classList.remove("e3ok");p._want=0;c.remove()});addEventListener("resize",shut);
   // the real cover came in: the case is made again with it
-  const redo=(p,id)=>{for(const k of [...kept.keys()])if(k.startsWith(id+"|"))kept.delete(k);const B=cache.get(id);if(B&&B.busy)B.stale=1;else if(B){cache.delete(id);free(B)}line=line.then(async()=>{if(!p.isConnected)return;const c=p.querySelector("canvas.e3r");p._rest=0;await rest(p);if(p._rest){if(c)c.remove()}else if(c)p._rest=1}).catch(()=>{})};
-  return {enter,draw,cache,shut,redo};
+  const redo=(p,id)=>{for(const k of [...kept.keys()])if(k.startsWith(id+"|"))kept.delete(k);const B=cache.get(id);if(B&&B.busy)B.stale=1;else if(B){cache.delete(id);free(B)}line=line.then(async()=>{if(!p.isConnected)return;const c=p.querySelector(".e3r");p._rest=0;await rest(p);if(p._rest){if(c)c.remove()}else if(c)p._rest=1}).catch(()=>{})};
+  return {enter,draw,cache,shut,redo,warm};
 })();
 // which boxes there are is known after the first moment: then the shelves are drawn with them
 let eboxHave=null;triNames().then(h=>{eboxHave=h;if($("mx")&&mxView)mxDraw();if(vsFile(h)&&$("nav"))renderNav();if([...h].some(x=>x.startsWith("case-")))eboxSwap(".card[data-id] .poster.cartpak:not(.e3box),.card[data-id] .poster.mvx")});
 function eboxSwap(sel){document.querySelectorAll(sel).forEach(p=>{const it=ebItem(p),h=it&&eboxHTML(it);if(h)p.outerHTML=h})}
 const EBOX_AR={n64:1.451,snes:1.451,nes:.708,gb:.995,gbc:1,genesis:.736,segacd:.682,jewel:1.117,dvd:.71,gc:.71,gg:.695,dvdgreen:.71,dvdwhite:.71,psp:.589,n3ds:1.106,ds:1.073,switch:.696};
 function eboxHTML(item,overlay=true){const E=ebOf(item),mv=item.kind!=="game";if(!E||!eboxHave||!ebFile(E,eboxHave))return "";
-  return `<div class="poster cartpak e3box${mv?" e3mv":""}" data-eb="${item.id}" style="--car:${mv?.71:EBOX_AR[E.c]}"><img class="e3f" loading="lazy" src="${mv?"/cover/":E.disc?"/jewel/front/":"/n64front/"}${item.id}" alt="" onerror="this.remove()">${overlay?`<div class="playov"><span>▶</span></div>`:""}</div>`}
+  const done=typeof mxTilesOf==="object"&&mxTilesOf.done?mxTilesOf.html(item):"";
+  return `<div class="poster cartpak e3box${mv?" e3mv":""}${done?" e3rest":""}" data-eb="${item.id}" style="--car:${mv?.71:EBOX_AR[E.c]}">${done}<img class="e3f" loading="lazy" src="${mv?"/cover/":E.disc?"/jewel/front/":"/n64front/"}${item.id}" alt="" onerror="this.remove()">${overlay?`<div class="playov"><span>▶</span></div>`:""}</div>`}
 // a case that opens needs room: the ones beside it move over, and back again
 const roomFor=(()=>{
   // the light behind a cover takes the cover's own color

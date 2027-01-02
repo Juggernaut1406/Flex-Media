@@ -82,6 +82,7 @@ function setTheme(name,save=true){
   let st=$("conStripe");if(!st){st=document.createElement("div");st.id="conStripe";st.setAttribute("aria-hidden","true");document.body.appendChild(st)}
   sceneStart();
   if(typeof consoleLook==="function")consoleLook();
+  try{ipSync()}catch(e){}   // at the very start the icons are not there yet; the library asks for them
 }
 // ---- the moving background: one small canvas behind everything, drawn softly
 // and slowly, and stopped whenever something else needs the graphics card.

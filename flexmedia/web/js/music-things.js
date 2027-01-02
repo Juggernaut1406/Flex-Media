@@ -49,8 +49,8 @@ async function mxRecord(item){
       const [b,h]=mxLines(x,item.by||"Mixed for you",640,56,'700 $px "Segoe UI",Arial,sans-serif',1);x.font=`700 ${h}px "Segoe UI",Arial`;x.fillText(b[0],512,752);x.globalAlpha=.7;mxRing(x,"ALL RIGHTS OF THE PRODUCER AND OF THE OWNER OF THE RECORDED WORK RESERVED",452,Math.PI,19,"500",ink)})}
   const m=triMat({T:[T,null,null,null],s:.44});return M.parts.map(p=>({...p,keep:true,own:false,lab:p.node==="label",mat:/^label/.test(p.node)?m:p.mat.n==="groove"?{...p.mat,disc:-1}:p.mat}))}
 // the paper on a sleeve, a case or a cartridge: real scans where there are some
-async function mxSheet(item,E,M){
-  const real=mxReal(item),art=(real.front&&await picOf(real.front))||await mxPicOf(item.im);if(!art)return null;const bk=real.back&&await picOf(real.back),W=E.art>1.6?2200:1800,H=Math.round(W/E.art),tone=mxTone(art),k=Math.min(1,92/Math.max(40,tone[0]*.3+tone[1]*.59+tone[2]*.11)),col=tone.map(v=>Math.round(v*k)),U=M.fit.uv,t8=E.c==="t8",R=f=>[f.r[0]*W,(1-f.r[3])*H,(f.r[2]-f.r[0])*W,(f.r[3]-f.r[1])*H],F='800 $px "Segoe UI",Arial,sans-serif',paper=t8?"#efe9da":`rgb(${col})`,ink=t8?"#1c1d22":"#f4f3ee";
+async function mxSheet(item,E,M,small){
+  const real=mxReal(item),art=(real.front&&await picOf(real.front))||await mxPicOf(item.im);if(!art)return null;const bk=real.back&&await picOf(real.back),W=small?(E.art>1.6?1300:1100):E.art>1.6?2200:1800,H=Math.round(W/E.art),tone=mxTone(art),k=Math.min(1,92/Math.max(40,tone[0]*.3+tone[1]*.59+tone[2]*.11)),col=tone.map(v=>Math.round(v*k)),U=M.fit.uv,t8=E.c==="t8",R=f=>[f.r[0]*W,(1-f.r[3])*H,(f.r[2]-f.r[0])*W,(f.r[3]-f.r[1])*H],F='800 $px "Segoe UI",Arial,sans-serif',paper=t8?"#efe9da":`rgb(${col})`,ink=t8?"#1c1d22":"#f4f3ee";
   return vCan(W,H,x=>{x.imageSmoothingQuality="high";x.fillStyle=`rgb(${col})`;x.fillRect(0,0,W,H);const line=(t,X,Y,w,f,font=F,al="center",n=1)=>{const [l,g]=mxLines(x,t,w,f,font,n);x.textAlign=al;x.textBaseline="middle";l.forEach((q,i)=>x.fillText(q,X,Y+i*g*1.12));return l.length*g*1.12};
     const [a,b,w,h]=R(U.front);
     if(t8){ // the picture over the top two thirds, the four programs below it

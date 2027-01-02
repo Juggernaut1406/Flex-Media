@@ -16,6 +16,7 @@ function ipIcon(pack,k){
 }
 function ipUse(pack,quiet){
   if(!IP_LIST.some(p=>p[0]===pack)&&!ipOwn.some(p=>"own:"+p.id===pack))pack="classic";
+  if(conThemed()){if(!quiet)localStorage.setItem("tf-icons",pack);return} // a console wears its own
   if(!ipHere(pack)){if(!quiet)localStorage.setItem("tf-icons",pack);ipGet().then(ok=>{if(ok&&ipNow()===pack)ipUse(pack,true)});return}
   Object.keys(IP_CLASSIC).forEach(k=>ICONS[k]=ipIcon(pack,k));document.documentElement.dataset.ip=pack.startsWith("own:")?"own":pack;
   if(!quiet){localStorage.setItem("tf-icons",pack)}
@@ -23,7 +24,8 @@ function ipUse(pack,quiet){
 }
 async function ipLoad(){try{const j=await (await fetch("/api/iconpacks")).json();if(j.ok)ipOwn=j.packs}catch(e){}}
 function ipDraw(){
-  const h=$("iconPacks");if(!h)return;const now=ipNow(),show=["home","movies","vstore","games","music","settings"];if(!IP_ART.hair)ipGet().then(ok=>{if(ok&&$("iconPacks"))ipDraw()});
+  const h=$("iconPacks");if(!h)return;if(conThemed()){const th=document.documentElement.dataset.theme;h.innerHTML=`<div class="ipown">${Object.keys(IP_CLASSIC).map(k=>conIc.full(th,k)).join("")}</div><p>This console has icons of its own. To choose an icon pack, pick one of the themes at the top first.</p>`;return}
+  const now=ipNow(),show=["home","movies","vstore","games","music","settings"];if(!IP_ART.hair)ipGet().then(ok=>{if(ok&&$("iconPacks"))ipDraw()});
   const all=IP_LIST.map(p=>[p[0],p[1]]).concat(ipOwn.map(p=>["own:"+p.id,p.name]));
   h.innerHTML=`<div class="ipgrid">${all.map(([id,n])=>`<div class="ipk" data-ip="${id.startsWith("own:")?"own":id}"><button data-pack="${esc(id)}" class="${id===now?"on":""}" aria-pressed="${id===now}"><span class="iprow">${show.map(k=>ipIcon(id,k)).join("")}</span><b>${esc(n)}</b></button>${id.startsWith("own:")?`<button class="ipx" data-ipdel="${esc(id.slice(4))}" aria-label="Remove ${esc(n)}" title="Remove">\u2715</button>`:""}</div>`).join("")}</div>
     <div class="setbtns"><button id="ipAdd">Add an icon pack</button><input type="file" id="ipFile" multiple accept=".zip,.svg,.png,.webp,.jpg,.jpeg" hidden></div>

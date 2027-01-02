@@ -1,0 +1,35 @@
+// ---- the video player in the colors and shapes of the theme: its bar, its buttons, the line you drag and the lettering.
+// [bar, edge, round, words, button, round of a button, play button, its sign, line, what was seen, knob, lettering, more]
+const PX2='"Press Start 2P","Consolas",monospace',PL_LOOK=window.plLook={
+ playstation:["linear-gradient(#d4d3d1,#a9a8a6)","1px solid #f4f4f2","12px","#1d1d20","linear-gradient(#57575d,#26262a)","50%","linear-gradient(#57575d,#232326)","#59d6b4","#77767a","linear-gradient(90deg,#00846c,#c8283c 34%,#3450b4 67%,#b0488a)","ball",'"Segoe UI",Arial',"light"],
+ ps2:["linear-gradient(rgba(8,20,64,.86),rgba(2,6,20,.94))","1px solid rgba(120,175,255,.5)","2px","#dbe9ff","transparent","2px","linear-gradient(#7db4ff,#2a62d8)","#fff","rgba(120,175,255,.24)","linear-gradient(90deg,#2a62d8,#9fc8ff)","diamond",'"Segoe UI Light","Segoe UI"',"glow"],
+ psp:["linear-gradient(rgba(10,72,150,.72),rgba(6,40,98,.88))","1px solid rgba(255,255,255,.5)","3px","#fff","transparent","3px","#fff","#0a437f","rgba(255,255,255,.3)","#fff","bar",'"Segoe UI Light","Segoe UI"',""],
+ vita:["linear-gradient(rgba(30,120,220,.9),rgba(10,74,160,.94))","2px solid rgba(255,255,255,.6)","26px","#fff","radial-gradient(60% 36% at 50% 14%,rgba(255,255,255,.85),transparent),radial-gradient(#5fd0ff,#0c6fd0 82%)","50%","radial-gradient(60% 36% at 50% 14%,rgba(255,255,255,.9),transparent),radial-gradient(#ffb469,#e57200 82%)","#fff","rgba(255,255,255,.3)","linear-gradient(90deg,#7fe3d9,#fff)","ball",'"Segoe UI"',""],
+ xbox:["linear-gradient(#10250b,#030602)","2px solid #6fc31a","6px 30px 30px 6px","#c8ff7a","linear-gradient(#1f480c,#0a1905)","4px 14px 14px 4px","radial-gradient(circle at 46% 32%,#fbffd8,#b6f53a 44%,#5aa406 90%)","#0a1a02","#1c3a0e","linear-gradient(#e6ff9a,#8fdd1a 45%,#4d9408)","ball",'"Bahnschrift","Segoe UI"',"caps glow"],
+ xbox360:["linear-gradient(#fff,#d6dcde 48%,#c3cbce 52%,#e2e7e8)","1px solid #fff","7px","#22282a","linear-gradient(#fff,#d3d9db)","50%","linear-gradient(#a7dc4b,#57990a)","#fff","#9aa5a9","linear-gradient(#a7dc4b,#57990a)","ball",'"Segoe UI"',"light"],
+ dreamcast:["linear-gradient(#fff,#dfe4ea)","2px solid #fff","30px","#33383f","linear-gradient(#fff,#dde3e9)","50%","linear-gradient(#ffa15c,#ee6b1f)","#2a0e00","#c3ccd6","#ee6b1f","ball",'"Quicksand","Segoe UI"',"light"],
+ saturn:["linear-gradient(#4a5267,#1b2132 30%,#262d40)","1px solid rgba(255,255,255,.35)","7px","#eaf0ff","linear-gradient(#6a748f,#333b50)","5px","linear-gradient(#8fb4ff,#244cb4)","#fff","#0b1020","linear-gradient(#8fb4ff,#2f5ed2)","square",'"Segoe UI"',"italic"],
+ gamecube:["linear-gradient(150deg,rgba(132,110,240,.86),rgba(34,22,92,.94))","1px solid rgba(214,205,255,.7)","20px","#f3f0ff","linear-gradient(#a99bf7,#5b45c8)","10px","linear-gradient(#63e6b0,#0c9262)","#03271a","rgba(20,12,54,.7)","linear-gradient(90deg,#8f7df0,#e4deff)","square",'"Segoe UI"',""],
+ wii:["linear-gradient(#fff,#dfe6ea)","3px solid #34beed","30px","#4b5b63","linear-gradient(#fff,#e6ecef)","50%","linear-gradient(#fff,#c9eefb)","#1597c4","#c3ccd1","#34beed","ball",'"Quicksand","Segoe UI"',"light ring"],
+ switch:["#2d2d2d","1px solid #5a5a5a","4px","#fff","#505050","50%","#3250f0","#fff","#6b6b6b","#00ffc8","ball",'"Segoe UI"',""],
+ switch2:["rgba(42,44,50,.96)","1px solid rgba(255,255,255,.16)","99px","#fff","#3d4049","50%","linear-gradient(90deg,#2cbee8,#ff7a5c)","#fff","#565a66","linear-gradient(90deg,#2cbee8,#ff7a5c)","ball",'"Segoe UI"',""],
+ ds:["linear-gradient(#f8fafc,#c9d1de)","2px solid #7d8aa0","6px","#26324a","linear-gradient(#fff,#d4dbe6)","4px","linear-gradient(#6fb0f0,#1e63b4)","#fff","#a9b4c6","#1e63b4","square",'"Segoe UI"',"light ring"],
+ n3ds:["linear-gradient(#fff,#d5dee2)","3px solid #fff","18px","#26383d","linear-gradient(#fff,#dbe4e8)","12px","linear-gradient(#e8424a,#c4161c)","#fff","#a9bac0","#0f8f9c","ball",'"Segoe UI"',"light"],
+ nes:["#000","4px solid #fcfcfc","0","#fcfcfc","#000","0","#d8282c","#fff","#585858","#d8282c","square",PX2,"pixel"],
+ snes:["linear-gradient(#5a63d8,#1a1f78)","4px solid #f4f4ff","12px","#fff","radial-gradient(circle at 50% 22%,#c5bdf0,#7a68d0 66%)","50%","radial-gradient(circle at 50% 22%,#ffe98a,#e06a1c 70%)","#fff","#14175a","linear-gradient(#ffe35a,#e0a01c)","square",'"Segoe UI"',""],
+ genesis:["linear-gradient(#34343a,#0c0c0f 30%)","2px solid #e0b04a","4px","#f6f3ee","linear-gradient(#4a4a52,#17171b)","4px","linear-gradient(#ff4a44,#b0121a)","#fff","#2c2c31","linear-gradient(90deg,#d8212a,#ffd66b)","diamond",'"Segoe UI"',"italic caps"],
+ gamegear:["linear-gradient(#3a3e46,#15171b)","1px solid #5b616c","24px","#fff","linear-gradient(#5b616c,#2a2e35)","50%","linear-gradient(#4f9cf5,#1a55b0)","#fff","#08090b","linear-gradient(90deg,#e2231a 0 25%,#f7b500 0 50%,#19a15f 0 75%,#1e6fd0 0)","ball",'"Segoe UI"',""],
+ gb:["#8bac0f","12px solid #565d6e","10px 10px 34px 10px","#0f380f","transparent","0","#0f380f","#9bbc0f","#306230","#0f380f","square",PX2,"pixel light"],
+ gbc:["linear-gradient(150deg,#a24fe0,#5a1a92)","2px solid rgba(255,255,255,.45)","26px","#fff","linear-gradient(#3a3046,#17111f)","50%","linear-gradient(#ffe35a,#ffb01f)","#2a1200","#17111f","linear-gradient(90deg,#e0305f,#8a4fd0,#5aa81a,#f7c600,#1f9bd7)","ball",'"Segoe UI"',""],
+ gba:["linear-gradient(#8d80ee,#43359c)","2px solid rgba(255,255,255,.45)","34px","#fff","linear-gradient(#f0eef8,#b9b4d2)","50%","linear-gradient(#a8f4ff,#3fb7e0)","#0a2c4a","#15122e","linear-gradient(90deg,#9df4ff,#3fb7e0)","ball",'"Segoe UI"',"darkbtn"],
+ arcade:["linear-gradient(#26262c,#08060e)","3px solid #ffdf3a","4px","#ffe14a","#0b0518","0","#ff2d95","#fff","#2a1640","linear-gradient(90deg,#ff2d95,#19d3ff)","square",PX2,"pixel glow"],
+ n64:["linear-gradient(#7c7e86,#3a3c42 40%)","1px solid rgba(255,255,255,.4)","28px","#fff","radial-gradient(circle at 40% 30%,#fff3a8,#ffc20e 46%,#b98500)","50%","radial-gradient(circle at 40% 30%,#6fe09a,#009e49 56%)","#fff","#17181b","linear-gradient(90deg,#e4002b 0 25%,#009e49 0 50%,#2a50c8 0 75%,#ffc20e 0)","ball",'"Segoe UI"',"italic darkbtn"],
+ videostore:["#1240b8","5px solid #ffc629","4px","#fff","transparent","6px","#ffc629","#0c2068","#0b1a4a","#ffc629","square",'"Segoe UI"',"italic"],
+ neon:["rgba(18,4,48,.92)","2px solid #25e6ff","4px 30px 4px 30px","#f6e4ff","transparent","3px 12px 3px 12px","linear-gradient(90deg,#ff3fd0,#ff8a3d)","#1a0440","#3a1680","linear-gradient(90deg,#ff3fd0,#25e6ff)","diamond",'Bahnschrift,"Segoe UI"',"glow"],
+ vhs:["linear-gradient(#3a3430,#171310)","2px solid #544a42","5px","#58f08a","linear-gradient(#4a423c,#26201c)","3px","linear-gradient(#58f08a,#1fa552)","#0c1a10","#0a0d0a","#58f08a","bar",'Consolas,monospace',"caps glow"]
+};
+function playerLook(){
+  if(!window.plLook)return;
+  const H=document.documentElement,th=H.dataset.theme,L=PL_LOOK[th],S=H.style,N=["bar","edge","rad","ink","btn","btnr","main","maink","line","seen","","font"];
+  if(!L){H.removeAttribute("data-pl");N.forEach(n=>n&&S.removeProperty("--pl-"+n));return}
+  N.forEach((n,i)=>n&&S.setProperty("--pl-"+n,L[i]));H.dataset.pl=(L[12]+" k-"+L[10]).trim()}
