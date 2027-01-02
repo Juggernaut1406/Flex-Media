@@ -107,7 +107,7 @@ function wireMusicTabs(sec){
 function drawMusicNow(){
   let n=$("musicNow");const show=dawnUsed&&dawnNow.title&&!(view==="music"&&musicTab==="dawn");
   if(!show){if(n)n.classList.remove("on");return}
-  if(!n){n=document.createElement("div");n.id="musicNow";n.innerHTML=`<button data-m="open" aria-label="Open Music"><img alt=""><span><b></b><i></i></span></button><button data-m="prev" aria-label="Previous song">\u23ee\ufe0e</button><button data-m="toggle" aria-label="Play or pause"></button><button data-m="next" aria-label="Next song">\u23ed\ufe0e</button>`;
+  if(!n){n=document.createElement("div");n.id="musicNow";n.innerHTML=`<button data-m="open" aria-label="Open Music"><img alt=""><span><b></b><i></i></span></button><button data-m="prev" aria-label="Previous song">\u23ee\ufe0e</button><button data-m="toggle" aria-label="Play or pause"></button><button data-m="next" aria-label="Next song">\u23ed\ufe0e</button><svg class="halo" aria-hidden="true"><path class="hb"/><path class="hg" pathLength="1"/><path class="hl" pathLength="1"/><path class="hd" pathLength="1"/></svg>`;
     document.querySelector(".topbar").append(n);
     n.onclick=e=>{const b=e.target.closest("button");if(!b)return;const m=b.dataset.m;if(m==="open"){musicTab="dawn";openSection("music")}else{if(m==="toggle"){dawnNow.playing=!dawnNow.playing;drawMusicNow()}dawnSend(m)}}}
   const im=n.querySelector("img");if(dawnNow.art&&im.dataset.s!==dawnNow.art){
@@ -115,8 +115,28 @@ function drawMusicNow(){
     im.onload=()=>im.style.visibility="";im.onerror=()=>{im.style.visibility="hidden";if(++tries<4)setTimeout(()=>{if(im.dataset.s===dawnNow.art){im.removeAttribute("src");im.src=url}},1500*tries)};im.src=url}
   if(!dawnNow.art){im.style.visibility="hidden";im.dataset.s=""}
   n.querySelector("b").textContent=dawnNow.title;n.querySelector("i").textContent=dawnNow.artist||"";
-  n.querySelector('[data-m="toggle"]').textContent=dawnNow.playing?"\u23f8\ufe0e":"\u25b6\ufe0e";n.classList.add("on");
+  n.querySelector('[data-m="toggle"]').textContent=dawnNow.playing?"\u23f8\ufe0e":"\u25b6\ufe0e";n.classList.add("on");haloTick();
 }
+// the glow around it is the song: it starts at the top in the middle, goes round, and is whole when the song is over
+const halo={id:"",p:0,size:"",end:0};
+function haloShape(n){
+  const w=n.offsetWidth,h=n.offsetHeight,k=w+"x"+h;if(!w||k===halo.size)return;halo.size=k;
+  const o=4,W=w+o*2,H=h+o*2,r=Math.min(H/2,(parseFloat(getComputedStyle(n).borderTopLeftRadius)||0)+o),a=(x,y)=>`A${r} ${r} 0 0 1 ${x} ${y}`,s=n.querySelector(".halo");
+  s.setAttribute("viewBox",`${-o} ${-o} ${W} ${H}`);s.style.width=W+"px";s.style.height=H+"px";
+  const d=`M${w/2} ${-o}H${w+o-r}${a(w+o,r-o)}V${h+o-r}${a(w+o-r,h+o)}H${r-o}${a(-o,h+o-r)}V${r-o}${a(r-o,-o)}Z`;s.querySelectorAll("path").forEach(x=>x.setAttribute("d",d));
+}
+function haloTick(){
+  const n=$("musicNow");if(!n||!n.classList.contains("on"))return;haloShape(n);const s=n.querySelector(".halo"),d=dawnNow,id=(d.id||"")+"|"+d.title,now=Date.now();
+  // the next song is on a little before this one is over (they run into each other): close the ring first
+  if(id!==halo.id){const near=halo.id&&halo.p>.9;halo.id=id;if(near){halo.end=now+900;haloSet(s,1)}else halo.end=0}
+  if(now<halo.end)return;
+  s.classList.toggle("none",!d.dur);if(d.dur)haloSet(s,Math.max(0,Math.min(1,mxPos()/d.dur)));
+  s.classList.toggle("rest",!d.playing);
+}
+function haloSet(s,p){
+  s.classList.toggle("jump",p<halo.p||p-halo.p>.04&&p<1);halo.p=p;s.style.setProperty("--p",p.toFixed(5));s.classList.toggle("full",p>=.9985);
+}
+setInterval(haloTick,250);
 setInterval(async()=>{if(!dawnUsed||dawnTimer||mxTimer)return;const j=await post("/api/dawn",{do:"state"}).catch(()=>null);if(!j)return;if(!j.on){dawnUsed=false;dawnNow={}}else dawnNow=j.now||{};drawMusicNow()},2500);
 const dawnHTML=()=>`<div class="dawn-host${MUSIC_HERE?" flex":""}" id="dawnHost"><div class="dawn-note" id="dawnNote" role="status">Opening Dawn FM\u2026</div></div>
   <p class="guide-credit dawn-credit">Dawn FM is made by <button data-url="dawn">wenujacodes and contributors</button> (free, GPL-3.0). ${MUSIC_HERE?"The Music page is a version of it made for Flex Media.":"It is its own app; your sign-ins stay with it."}</p>`;

@@ -90,6 +90,11 @@ html.dawn-on body::before{opacity:0}
 .mtabs [data-mtab]{margin-left:auto}
 #musicNow{display:none;margin-left:auto;align-items:center;gap:4px;min-width:0;max-width:340px;padding:4px 8px 4px 4px;border-radius:14px;background:color-mix(in srgb,var(--text) 7%,transparent);animation:pgSame .3s}
 #musicNow.on{display:flex}
+#musicNow{position:relative}#musicNow .halo{position:absolute;left:-4px;top:-4px;overflow:visible;pointer-events:none;transition:opacity .4s}#musicNow .halo.none{opacity:0}#musicNow .halo.rest{opacity:.55}
+.halo path{fill:none;stroke:var(--accent);stroke-linecap:round}.halo .hb{stroke-width:2;opacity:.16}.halo .hl{stroke-width:2.4}.halo .hg{stroke-width:7;opacity:.75;filter:blur(5px)}.halo .hd{stroke:#fff;stroke-width:5;filter:drop-shadow(0 0 5px var(--accent)) drop-shadow(0 0 9px var(--accent))}
+.halo :is(.hg,.hl){stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--p,0));transition:stroke-dashoffset .27s linear}.halo .hd{stroke-dasharray:.0001 2;stroke-dashoffset:calc(0 - var(--p,0));transition:stroke-dashoffset .27s linear,opacity .3s}.halo.jump path{transition-duration:0s}
+[data-theme="light"] .halo path{stroke:#1f7aff}[data-theme="light"] .halo .hd{stroke:#fff;filter:drop-shadow(0 0 4px #1f7aff) drop-shadow(0 0 7px #1f7aff)}.halo.full .hd{opacity:0}.halo.full .hg{animation:haloFull .9s ease-in-out infinite alternate}@keyframes haloFull{to{opacity:1;stroke-width:12}}
+@media(prefers-reduced-motion:reduce){.halo path{transition:none!important;animation:none!important}}
 #musicNow button{border:0;background:none;color:var(--text);font:inherit;font-size:16px;min-width:32px;height:36px;border-radius:10px;cursor:pointer}
 #musicNow button:hover{background:color-mix(in srgb,var(--text) 10%,transparent)}
 #musicNow [data-m="open"]{display:flex;align-items:center;gap:10px;min-width:0;height:auto;padding:0 6px 0 0;text-align:left}
