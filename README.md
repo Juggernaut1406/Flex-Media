@@ -44,6 +44,20 @@ TommyFlex Media up to v1.0.)
 Nothing in your libraries is moved, renamed, or deleted — the app only
 reads and scans the folders you point it at.
 
+## What's new in 1.17
+
+- A video store you can walk through: browse the shelves, pick up a case and
+  play it
+- Change an emulator's settings and buttons from inside the app, with each
+  system's controller shown in 3D
+- Two realistic boomboxes on the Music page, for tapes and for CDs
+- The big picture on every game page fades into the page
+- Three retro themes: 90s Video Store, 80s Neon, and Old TV and VHS
+- Round discs with real undersides, and cases that hold their games like the
+  real ones
+- Videos the app can play as they are start without being converted
+- A smaller installer, and wrong phone PINs have to wait
+
 ## What's new in 1.16
 
 - MAME finds arcade games in every folder you keep them in
