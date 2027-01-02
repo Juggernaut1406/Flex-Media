@@ -5,8 +5,8 @@ const THEME_LIST=[["graphite","Graphite","#3a3b42"],["midnight","Midnight Blue",
 ["videostore","90s Video Store","#ffc629"],["neon","80s Neon","#ff3fd0"],["vhs","Old TV and VHS","#8a4b22"],
 ["nes","NES","#b5121b"],["snes","Super Nintendo","#5b4bab"],["n64","Nintendo 64","#f2b705"],["gamecube","GameCube","#7b68d9"],["wii","Wii","#0a7198"],["switch","Switch","#ff6b75"],["switch2","Switch 2","#ff7a5c"],["gb","Game Boy","#7d1849"],["gbc","Game Boy Color","#c78bff"],["gba","Game Boy Advance","#9d93ff"],["ds","Nintendo DS","#1766b8"],["n3ds","Nintendo 3DS","#c4161c"],["genesis","Genesis","#ff5a52"],["gamegear","Game Gear","#4d9bff"],["saturn","Saturn","#6c9dff"],["dreamcast","Dreamcast","#e2571a"],["playstation","PlayStation","#6f95d8"],["ps2","PlayStation 2","#5aa0ff"],["psp","PSP","#6cc6ff"],["vita","PS Vita","#6bbcff"],["xbox","Xbox","#8fdd3a"],["xbox360","Xbox 360","#3a7009"],["arcade","Arcade","#ff57ac"]];
 // console themes: photo, background, color, lettering, stripe
-const CONSOLE_LOOK={"nes":["nes","#dcdad5","#b5121b","#1b1a1c",["#1b1a1c","#1b1a1c","#b5121b","#1b1a1c"]],"snes":["snes","#dddbe6","#5b4bab","#23203a",["#a59dcb","#5b4bab","#a59dcb"]],"n64":["n64","#17181c","#f2b705","#f4f5f7",["#e4002b","#009e49","#2a50c8","#ffc20e"]],"gamecube":["gamecube","#241c46","#7b68d9","#f3f0ff",["#6549c9","#a7a4b6","#6549c9"]],"wii":["wii","#eceff1","#0a7198","#2a3338",["#34beed","#c9d6dc","#34beed"]],"switch":["switch","#1f1f22","#ff6b75","#f7f7f8",["#0ab9e6","#0ab9e6","#55555e","#ff3c4b","#ff3c4b"]],"switch2":["switch2","#121317","#ff7a5c","#f5f6f8",["#35b6dd","#1a1c21","#1a1c21","#ff7a5c"]],"gb":["gb","#c3cc9c","#7d1849","#1c2415",["#8f1f54","#2b3a8c"]],"gbc":["gbc","#1c1330","#c78bff","#f6f0ff",["#e0305f","#8a4fd0","#79c829","#f7c600","#1f9bd7"]],"gba":["gba","#14123a","#9d93ff","#f3f2ff",["#5546a8","#9d93ff","#5fd0e6"]],"ds":["ds","#e6e9ee","#1766b8","#1c2230",["#9aa1ab","#1766b8"]],"n3ds":["n3ds","#e9eef0","#c4161c","#152326",["#0f8f9c","#c4161c","#0f8f9c"]],"genesis":["genesis","#0d0d0f","#ff5a52","#f6f3ee",["#26262b","#d8212a","#e0b04a"]],"gamegear":["gamegear","#101115","#4d9bff","#f4f6fa",["#e2231a","#19a15f","#1e6fd0"]],"saturn":["saturn","#0b1020","#6c9dff","#eef3ff",["#2d5fb4","#b9c2d4","#2d5fb4"]],"dreamcast":["dreamcast","#eceae6","#e2571a","#1c1a18",["#f26522","#d9d6d0","#d9d6d0"]],"playstation":["ps1","#1d2431","#6f95d8","#eef1f7",["#00a68c","#e4414f","#8aa4dc","#d885b0"]],"ps2":["ps2","#05070f","#5aa0ff","#eaf1ff",["#101830","#2a62d8","#8a6bff","#2a62d8","#101830"]],"psp":["psp","#061a34","#6cc6ff","#f1f8ff",["#0f1013","#c7d3dd","#0f1013"]],"vita":["vita","#07153a","#6bbcff","#f2f7ff",["#2f5bb5","#8fe0e6","#2f5bb5"]],"xbox":["xbox","#060a05","#8fdd3a","#f0f8ea",["#141d11","#7fc31c","#141d11"]],"xbox360":["xbox360","#e8ebe8","#3a7009","#20261f",["#c6cec6","#7fba1c","#c6cec6"]],"arcade":["arcade","#0a0518","#ff57ac","#fdf3ff",["#ff2d95","#7b2dff","#19d3ff"]]};
-const CONSOLE_THEMES=Object.keys(CONSOLE_LOOK),PALE=["light", "nes", "snes", "wii", "gb", "ds", "n3ds", "dreamcast", "xbox360"];
+const CONSOLE_LOOK={"nes":["nes","#dcdad5","#b5121b","#1b1a1c",["#1b1a1c","#1b1a1c","#b5121b","#1b1a1c"]],"snes":["snes","#dddbe6","#5b4bab","#23203a",["#a59dcb","#5b4bab","#a59dcb"]],"n64":["n64","#45474d","#f2b705","#f4f5f7",["#e4002b","#009e49","#2a50c8","#ffc20e"]],"gamecube":["gamecube","#241c46","#7b68d9","#f3f0ff",["#6549c9","#a7a4b6","#6549c9"]],"wii":["wii","#eceff1","#0a7198","#2a3338",["#34beed","#c9d6dc","#34beed"]],"switch":["switch","#1f1f22","#ff6b75","#f7f7f8",["#0ab9e6","#0ab9e6","#55555e","#ff3c4b","#ff3c4b"]],"switch2":["switch2","#121317","#ff7a5c","#f5f6f8",["#35b6dd","#1a1c21","#1a1c21","#ff7a5c"]],"gb":["gb","#c3cc9c","#7d1849","#1c2415",["#8f1f54","#2b3a8c"]],"gbc":["gbc","#1c1330","#c78bff","#f6f0ff",["#e0305f","#8a4fd0","#79c829","#f7c600","#1f9bd7"]],"gba":["gba","#14123a","#9d93ff","#f3f2ff",["#5546a8","#9d93ff","#5fd0e6"]],"ds":["ds","#e6e9ee","#1766b8","#1c2230",["#9aa1ab","#1766b8"]],"n3ds":["n3ds","#e9eef0","#c4161c","#152326",["#0f8f9c","#c4161c","#0f8f9c"]],"genesis":["genesis","#0d0d0f","#ff5a52","#f6f3ee",["#26262b","#d8212a","#e0b04a"]],"gamegear":["gamegear","#101115","#4d9bff","#f4f6fa",["#e2231a","#19a15f","#1e6fd0"]],"saturn":["saturn","#0b1020","#6c9dff","#eef3ff",["#2d5fb4","#b9c2d4","#2d5fb4"]],"dreamcast":["dreamcast","#eceae6","#e2571a","#1c1a18",["#f26522","#d9d6d0","#d9d6d0"]],"playstation":["ps1","#c5c4c2","#31408c","#19191c",["#00846c","#e4414f","#8aa4dc","#d885b0"]],"ps2":["ps2","#05070f","#5aa0ff","#eaf1ff",["#101830","#2a62d8","#8a6bff","#2a62d8","#101830"]],"psp":["psp","#1268b8","#ffffff","#f1f8ff",["#0f1013","#c7d3dd","#0f1013"]],"vita":["vita","#1289dd","#8ff0dc","#f2f7ff",["#2f5bb5","#8fe0e6","#2f5bb5"]],"xbox":["xbox","#050a03","#a6f12a","#f0f8ea",["#141d11","#7fc31c","#141d11"]],"xbox360":["xbox360","#dfe3e4","#3c7a08","#20261f",["#c6cec6","#7fba1c","#c6cec6"]],"arcade":["arcade","#0a0518","#ff57ac","#fdf3ff",["#ff2d95","#7b2dff","#19d3ff"]]};
+const CONSOLE_THEMES=Object.keys(CONSOLE_LOOK),PALE=["light", "playstation", "nes", "snes", "wii", "gb", "ds", "n3ds", "dreamcast", "xbox360"];
 const ICONS={
  archive:'<span class="navicon archive"><svg width="30" height="30" style="color:#eef1f6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><g fill="currentColor"><path d="M216 96v96a8 8 0 0 1-8 8H48a8 8 0 0 1-8-8V96Z" opacity=".2"/><path d="M224 48H32a16 16 0 0 0-16 16v24a16 16 0 0 0 16 16v88a16 16 0 0 0 16 16h160a16 16 0 0 0 16-16v-88a16 16 0 0 0 16-16V64a16 16 0 0 0-16-16m-16 144H48v-88h160Zm16-104H32V64h192zM96 136a8 8 0 0 1 8-8h48a8 8 0 0 1 0 16h-48a8 8 0 0 1-8-8"/></g></svg></span>',
  music:'<span class="navicon music"><svg width="30" height="30" style="color:#eef1f6" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><g fill="currentColor"><path d="M128 184a40 40 0 1 1-40-40a40 40 0 0 1 40 40" opacity=".2"/><path d="m210.3 56.34l-80-24A8 8 0 0 0 120 40v108.26A48 48 0 1 0 136 184V98.75l69.7 20.91A8 8 0 0 0 216 112V64a8 8 0 0 0-5.7-7.66M88 216a32 32 0 1 1 32-32a32 32 0 0 1-32 32m112-114.75l-64-19.2v-31.3L200 70Z"/></g></svg></span>',
@@ -81,6 +81,7 @@ function setTheme(name,save=true){
   if(typeof applyCustomColors==="function")applyCustomColors();
   let st=$("conStripe");if(!st){st=document.createElement("div");st.id="conStripe";st.setAttribute("aria-hidden","true");document.body.appendChild(st)}
   sceneStart();
+  if(typeof consoleLook==="function")consoleLook();
 }
 // ---- the moving background: one small canvas behind everything, drawn softly
 // and slowly, and stopped whenever something else needs the graphics card.
@@ -104,11 +105,11 @@ const SCENES={ // haze colors, what drifts, its colors, how many
   monochrome:[["150,150,150","90,90,90"],"dust",["255,255,255"],34],
   light:[["120,158,210","120,190,196"],"motes",["96,130,190","90,170,180"],12],
   dreamcast:[["240,130,60","130,170,214"],"swirl",["226,87,26"],3],
-  playstation:[["70,104,178","96,104,122"],"shapes",["122,196,170","232,120,130","130,165,232","222,150,200"],20],
+  playstation:[["255,255,255","120,120,128"],"shapes",["0,132,108","200,40,60","52,80,180","176,72,138"],12],
   gamecube:[["104,84,214","60,44,150"],"cubes",["138,120,240"],11],
   nes:[["150,146,138","200,120,120"],"pixsky",["255,255,255","120,116,112","181,18,27"],11],
   snes:[["150,138,216","190,180,232"],"mode7",["91,75,171"],1],
-  n64:[["200,150,20","40,80,180"],"blocks",["228,0,43","0,158,73","42,80,200","255,194,14"],12],
+  n64:[["190,196,214","60,96,200"],"n64s",["255,255,255"],9],
   wii:[["110,210,240","190,214,224"],"channels",["52,190,237"],1],
   switch:[["10,185,230","255,60,75"],"joy",["10,185,230","255,60,75"],26],
   switch2:[["53,182,221","255,122,92"],"arcs",["53,182,221","255,122,92"],5],
@@ -121,10 +122,10 @@ const SCENES={ // haze colors, what drifts, its colors, how many
   gamegear:[["40,90,190","120,40,40"],"rgbflow",["226,35,26","25,161,95","30,111,208"],3],
   saturn:[["50,90,190","70,80,120"],"planet",["95,149,255","200,208,224"],70],
   ps2:[["30,60,190","80,50,190"],"towers",["90,160,255","138,107,255","255,90,120","110,240,170"],6],
-  psp:[["60,150,220","20,80,150"],"xmb",["160,220,255"],5],
-  vita:[["50,130,240","90,200,220"],"bubblewave",["150,210,255","143,224,230"],20],
+  psp:[["120,210,255","10,60,150"],"xmb",["235,248,255"],7],
+  vita:[["110,240,220","100,120,255"],"bubbles",["150,210,255","143,224,230"],20],
   xbox:[["70,150,20","30,80,10"],"orb",["143,221,58"],16],
-  xbox360:[["150,200,80","190,204,190"],"rings",["106,170,30","140,150,138"],5],
+  xbox360:[["255,255,255","255,255,255"],"rings",["106,170,30","140,150,138"],5],
   arcade:[["255,45,149","60,40,220"],"synth",["255,63,160","25,211,255"],60]};
 function sceneStart(){
   clearTimeout(sceneTimer);
@@ -207,6 +208,11 @@ function sceneFloor(o,y0,rgb,a,sp,n=11){
 }
 const PIX={cloud:["....####......","..########.##.","##############",".############."],star:["..#..",".###.","#####",".###.","..#.."],block:["####","####","####","####"],hill:["......##......","....######....","..##########..","##############"]};
 const PIECES=[["####"],["##","##"],[".#.","###"],["##.",".##"],["#..","###"]];
+async function n64Pics(){
+  if(n64Pics.on)return;n64Pics.on=true;
+  try{await new Promise(r=>setTimeout(r,900));if(!(await babReady()))throw 0;const M=await Tri.load("n64");if(!M)throw 0;const L=[],N=36;
+    for(let i=0;i<N;i++){const c=document.createElement("canvas");c.width=340;c.height=240;const f=()=>Tri.paint(c,[{parts:M.parts}],{yaw:i/N*6.2832,pitch:.46,dist:4.9,fov:21,at:[0,.1,0],real:1},1.95);if(!i)await triSoon(f);f();L.push(c);await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:200}):setTimeout(r,30))}
+    n64Pics.list=L}catch(e){const im=new Image();im.onload=()=>{n64Pics.list=[im]};im.onerror=()=>{n64Pics.list=[]};im.src="/sysart/n64"}}
 const SCENE_DRAW={
   pixsky(o){const {g,W,H,u,t,p,col}=o,s=Math.max(2,Math.round(u*1.15)),art=(rows,x,y,c)=>{g.fillStyle=c;rows.forEach((r,j)=>{for(let i=0;i<r.length;i++)if(r[i]==="#")g.fillRect(x+i*s,y+j*s,s,s)})};
     // everything moves a whole pixel at a time, like it had to
@@ -218,10 +224,10 @@ const SCENE_DRAW={
     for(let r=0;r<n;r++){const a=Math.pow(r/n,2.1),b=Math.pow((r+1)/n,2.1),f=(r-(sh*3%2)+20);
       for(let c=-9;c<9;c++){if((c+Math.floor(f)+40)%2)continue;const w1=W*(.05+a*.34),w2=W*(.05+b*.34),dx=Math.sin(t*.12)*W*.1*(1-a);g.fillStyle=`rgba(91,75,171,${.03+.13*a})`;g.beginPath();g.moveTo(W/2+c*w1+dx,y0+(H-y0)*a);g.lineTo(W/2+(c+1)*w1+dx,y0+(H-y0)*a);g.lineTo(W/2+(c+1)*w2+dx,y0+(H-y0)*b);g.lineTo(W/2+c*w2+dx,y0+(H-y0)*b);g.fill()}}
     ["226,58,58","240,196,40","58,110,210","46,160,90"].forEach((c,i)=>{const a=i*1.571+t*.14,x=W*.78+Math.cos(a)*u*17,y=H*.3+Math.sin(a)*u*10,r=u*(5.4+Math.sin(a)*1.1);const q=g.createRadialGradient(x-r*.3,y-r*.4,r*.1,x,y,r);q.addColorStop(0,`rgba(${c},.34)`);q.addColorStop(1,`rgba(${c},.16)`);g.fillStyle=q;g.beginPath();g.arc(x,y,r,0,6.2832);g.fill()})},
-  blocks(o){const {g,W,H,u,t,p,col,wrap}=o,F=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
-    for(const q of p){const x=wrap(q.x+Math.sin(t*.04+q.s)*.03)*W,y=(wrap(q.y-t*.011*q.v)*1.3-.15)*H,r=u*(2+5.4*q.z),a=t*.34*q.v+q.s,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(.55),sb=Math.sin(.55),v=[];
-      for(let i=0;i<8;i++){const X=i&1?1:-1,Y=i&2?1:-1,Z=i&4?1:-1,x1=X*ca+Z*sa,z1=Z*ca-X*sa;v.push([x1,Y*cb-z1*sb,z1*cb+Y*sb])}
-      F.forEach((f,k)=>{const m=f.map(i=>v[i]);if(m[0][2]+m[2][2]<=0)return;const c=col[(q.i+(k>>1)+(k&1)*2)%4];g.beginPath();for(const z of m)g.lineTo(x+z[0]*r,y+z[1]*r);g.closePath();g.fillStyle=`rgba(${c},${.13+.22*q.z})`;g.fill();g.strokeStyle=`rgba(255,255,255,${.05+.08*q.z})`;g.lineWidth=1;g.stroke()})}},
+// the console itself, turning as it drifts by; its pictures are taken once, when nothing else is going on
+  n64s(o){const {g,W,H,u,t,p,wrap}=o,P=n64Pics.list;if(!P){n64Pics();return}if(!P.length)return;const q0=Math.min(1,(t-n64Pics.t0||0)/1.2);if(!n64Pics.t0)n64Pics.t0=t;
+    for(const q of [...p].sort((a,b)=>a.z-b.z)){const x=wrap(q.x+t*.0035*q.v+Math.sin(t*.05+q.s)*.02)*1.24*W-W*.12,y=(wrap(q.i*.382+.1-t*.006*q.v)*1.3-.15)*H+Math.sin(t*.5*q.v+q.s)*u*1.4,w=u*(15+25*q.z*q.z),f=wrap(t*.035*q.v*(q.i%2?-1:1)+q.y)*P.length,i=Math.floor(f),k=f-i,h=w*P[0].height/P[0].width;
+      g.save();g.translate(x,y);g.rotate(Math.sin(t*.22*q.v+q.s)*.22);const a=(.5+.48*q.z)*q0;g.globalAlpha=a;g.drawImage(P[i%P.length],-w/2,-h/2,w,h);g.globalAlpha=a*k;g.drawImage(P[(i+1)%P.length],-w/2,-h/2,w,h);g.restore()}},
   channels(o){const {g,W,H,u,t,rr}=o,c=5,w=W/(c+.8),h=w*.56;
     for(let r=0;r<5;r++)for(let i=0;i<c;i++){const a=.5+.5*Math.sin(t*.5-(i+r)*.7),x=w*.4+i*w,y=h*.35+r*h*1.16;rr(x+w*.05,y,w*.9,h,h*.16);g.fillStyle=`rgba(255,255,255,${.28+.3*a})`;g.fill();g.strokeStyle=`rgba(52,190,237,${.10+.30*a*a})`;g.lineWidth=1.6;g.stroke()}
     g.beginPath();g.moveTo(0,H);g.lineTo(0,H*.90);g.bezierCurveTo(W*.25,H*(.90+.01*Math.sin(t*.4)),W*.3,H*.80,W*.5,H*.80);g.bezierCurveTo(W*.7,H*.80,W*.75,H*(.90-.01*Math.sin(t*.4)),W,H*.90);g.lineTo(W,H);g.closePath();g.fillStyle="rgba(200,214,222,.42)";g.fill();g.strokeStyle="rgba(52,190,237,.6)";g.lineWidth=2;g.stroke()},

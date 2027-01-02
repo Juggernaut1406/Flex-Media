@@ -406,12 +406,24 @@ async function goScene3D(host,item,path){
 }
 // ---- the consoles on the Games page
 let triSpin=null;
+// each one stands on a wooden shelf, in front of a painted wall that its color shines on
+function tintHex(c){c=(c||"").trim();if(/^#[0-9a-f]{6}$/i.test(c))return c;if(/^#[0-9a-f]{3}$/i.test(c))return "#"+[...c.slice(1)].map(x=>x+x).join("");const n=(c.match(/[\d.]+/g)||[120,130,150]).slice(0,3).map(x=>Math.round(+x).toString(16).padStart(2,"0"));return "#"+n.join("")}
+function triWall(){
+  if(triWall.w&&triWall.w.gen===Tri.gen)return triWall.w;
+  const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d",{willReadFrequently:true});x.fillStyle="#1d1d1f";x.fillRect(0,0,256,256);const q=x.createRadialGradient(128,150,4,128,150,128);q.addColorStop(0,"#ffffff");q.addColorStop(.3,"#c9c9cc");q.addColorStop(.65,"#5d5d60");q.addColorStop(1,"rgba(29,29,31,0)");x.fillStyle=q;x.fillRect(0,0,256,256);
+  const d=x.getImageData(0,0,256,256);for(let i=0;i<d.data.length;i+=4){const n=(Math.random()-.5)*5;for(let k=0;k<3;k++)d.data[i+k]+=n}x.putImageData(d,0,0);
+  const w=3.4,h=2.6,v=[-w,-h,0,0,0,1,0,0,1,1,1,w,-h,0,0,0,1,1,0,1,1,1,w,h,0,0,0,1,1,1,1,1,1,-w,h,0,0,0,1,0,1,1,1,1];
+  return triWall.w={node:"wall",mat:triMat({c:[1,1,1,1],s:.18,T:[Tri.texture(c),null,null,null]}),...Tri.mesh(new Float32Array(v),new Uint32Array([0,1,2,0,2,3]))}}
+function triStage(m,yaw,ac=[.5,.5,.6]){
+  if(!m.box){const lo=[9,9,9],hi=[-9,-9,-9];for(const p of m.parts)if(p.lo)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p.lo[i]);hi[i]=Math.max(hi[i],p.hi[i])}m.box={lo,hi}}
+  const {lo,hi}=m.box,c=Math.cos(yaw),s=Math.sin(yaw),hx=(hi[0]-lo[0])/2,hz=(hi[2]-lo[2])/2,w=triWall();g=(ac[0]+ac[1]+ac[2])/3;w.mat.c=[...ac.slice(0,3).map(v=>.10+.52*(v*.74+g*.26)),1];
+  return {floor:lo[1],foot:[hx*.94,hz*.94,c,-s],things:[{parts:m.parts,M:new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1].map((v,i)=>i===2?s*1:i===8?-s:v))},{parts:[w],M:Tri.move(0,lo[1]+1.0,-Math.hypot(hx,hz)-.35),back:true}]}}
 function triShelf(root){
   const tiles=[...root.querySelectorAll(".systile canvas[data-con]")];if(!tiles.length)return;
   const VIEW={wii:[.62,.16,4.9],xbox360:[.62,.16,5.7],arcade:[.5,.12,5],gb:[.42,.1,5.3],gbc:[.42,.1,5.3],gba:[.34,.2,4.7],gamegear:[.3,.2,4.7],psp:[.34,.18,4.7],vita:[.34,.18,4.7],switch:[.34,.18,4.7],switch2:[.34,.18,4.7],ds:[.4,.42,4.8],n3ds:[.4,.42,4.8]};
-  const paint=(cv,add=0,near=0)=>{const m=cv._m;if(!m)return;const v=VIEW[cv.dataset.con]||[.52,.40,4.75];Tri.paint(cv,[{parts:m.parts}],{yaw:v[0]+add,pitch:v[1],dist:v[2]*(1-.05*near),fov:(cv._f||25)*.84,at:[0,0,0]})};
+  const paint=(cv,add=0,near=0)=>{const m=cv._m;if(!m)return;const v=VIEW[cv.dataset.con]||[.52,.40,4.75],S=triStage(m,v[0]+add,cv._ac);Tri.paint(cv,S.things,{yaw:0,pitch:Math.max(.2,v[1]),dist:v[2]*(1-.05*near),fov:(cv._f||25)*.88,at:[0,.03,0],floor:S.floor,real:1,foot:S.foot},1.32)};
   const size=cv=>{const d=Math.min(devicePixelRatio||1,2),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(!w)return false;if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}const a=w/h;cv._f=a>1.45?24:24*1.45/a;return true};
-  const ready=async cv=>{if(cv._on)return;cv._on=true;const m=await triSystem(cv.dataset.name);if(!cv.isConnected)return;if(!m){cv.closest(".con3").classList.add("flat");return}cv._m=m;if(size(cv)){await triSoon(()=>paint(cv));if(!cv.isConnected)return;paint(cv);cv.closest(".con3").classList.add("ok")}};
+  const ready=async cv=>{if(cv._on)return;cv._on=true;const m=await triSystem(cv.dataset.name);if(!cv.isConnected)return;if(!m){cv.closest(".con3").classList.add("flat");return}cv._m=m;cv._ac=hexRGB(tintHex(getComputedStyle(cv).getPropertyValue('--ac')));if(size(cv)){await triSoon(()=>paint(cv));if(!cv.isConnected)return;paint(cv);cv.closest(".con3").classList.add("ok")}};
   let line=Promise.resolve();const see=new IntersectionObserver(l=>l.forEach(e=>{if(e.isIntersecting){see.unobserve(e.target);line=line.then(()=>triCalm(e.target)).then(ok=>ok?ready(e.target):e.target.isConnected&&see.observe(e.target)).catch(()=>{}).then(()=>new Promise(r=>setTimeout(r,8)))}}),{rootMargin:"300px"});tiles.forEach(c=>see.observe(c));const redo=()=>{if(!tiles[0].isConnected)return removeEventListener("tri-lost",redo);setTimeout(()=>tiles.forEach(c=>{if(c._on){c._on=false;c._m=null;ready(c)}}),1200)};addEventListener("tri-lost",redo);
   const calm=matchMedia("(prefers-reduced-motion:reduce)");
   const go=(cv,on)=>{cv._want=on?1:0;if(on)triSpin=cv;if(cv._run||!cv._m||calm.matches)return;cv._run=true;let last=performance.now(),a=cv._a||0,k=cv._k||0;

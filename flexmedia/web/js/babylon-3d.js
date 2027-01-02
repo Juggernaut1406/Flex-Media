@@ -43,13 +43,13 @@ function babPlugins(B){if(Bab.Plug)return;
   const FN=`float bH(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 vec3 bHue(float h){return clamp(abs(fract(h+vec3(0.,.667,.333))*6.-3.)-1.,0.,1.);}`;
   Bab.Plug=class extends B.MaterialPluginBase{
-    constructor(m,k){super(m,"Flex",200,{BGROOVE:false,BDISC:false,BQUICK:false,BTABLE:false,BGLOSS:false});this.k=k;this.disc=k.disc||0;this.ground=null;this.pic=null;this.mg=null;this.smooth=1;this.fl=[0,0,1,1];this._enable(true)}
+    constructor(m,k){super(m,"Flex",200,{BGROOVE:false,BDISC:false,BQUICK:false,BTABLE:false,BGLOSS:false});this.k=k;this.disc=k.disc||0;this.ground=null;this.pic=null;this.mg=null;this.smooth=1;this.fl=[0,0,1,1];this.foot=[0,0,1,0];this._enable(true)}
     prepareDefines(d){d.BGROOVE=this.k.groove||false;d.BDISC=this.k.rain||false;d.BQUICK=this.k.quick||false;d.BTABLE=this.k.table||false;d.BGLOSS=this.k.gloss||false}
     prepareDefinesBeforeAttributes(d){const k=this.k;if(k.groove||k.rain||k.quick||k.gloss){d._needUVs=true;d.MAINUV1=true}}
     getClassName(){return "FlexPlugin"}
     getSamplers(a){a.push("bMir","bPic","bMg")}
-    getUniforms(){return {ubo:[{name:"bView",size:4,type:"vec4"},{name:"bK",size:4,type:"vec4"}],fragment:"uniform vec4 bView;uniform vec4 bK;"}}
-    bindForSubMesh(u){u.updateFloat4("bView",...this.fl);u.updateFloat4("bK",this.disc,this.smooth,this.mirror||0,0);if(this.k.table&&this.ground)u.setTexture("bMir",this.ground);if((this.k.quick||this.k.table)&&this.pic)u.setTexture("bPic",this.pic);if(this.k.gloss)u.setTexture("bMg",this.mg)}
+    getUniforms(){return {ubo:[{name:"bView",size:4,type:"vec4"},{name:"bK",size:4,type:"vec4"},{name:"bB",size:4,type:"vec4"}],fragment:"uniform vec4 bView;uniform vec4 bK;uniform vec4 bB;"}}
+    bindForSubMesh(u){u.updateFloat4("bView",...this.fl);u.updateFloat4("bK",this.disc,this.smooth,this.mirror||0,0);u.updateFloat4("bB",...this.foot);if(this.k.table&&this.ground)u.setTexture("bMir",this.ground);if((this.k.quick||this.k.table)&&this.pic)u.setTexture("bPic",this.pic);if(this.k.gloss)u.setTexture("bMg",this.mg)}
     getCustomCode(t){return t!=="fragment"?null:{
       CUSTOM_FRAGMENT_DEFINITIONS:`uniform sampler2D bMir,bPic,bMg;\n${FN}`,
       CUSTOM_FRAGMENT_UPDATE_ALBEDO:`#ifdef BQUICK
@@ -76,7 +76,7 @@ surfaceAlbedo=pow(texture2D(bPic,vPositionW.xz*vec2(.34,.62)+vec2(.2,.37)).rgb*v
 }
 #endif
 #ifdef BTABLE
-{float br=length(vPositionW.xz*vec2(.80,1.)),bf=1.-smoothstep(1.15,3.1,br);vec2 bu=(gl_FragCoord.xy-bView.xy)/bView.zw;vec4 bm=texture2D(bMir,bu);float fr=.085+.60*pow(1.-max(dot(normalW,viewDirectionW),0.),3.5);finalColor.rgb=finalColor.rgb*mix(.55,1.,bf)*(1.-bm.a*fr*.7)+bm.rgb*fr*bK.z;finalColor.a=bf;}
+{float br=length(vPositionW.xz*vec2(.80,1.)),bf=bB.x>0.?1.:1.-smoothstep(1.15,3.1,br),bo=1.;if(bB.x>0.){vec2 q=vPositionW.xz;q=abs(vec2(q.x*bB.z-q.y*bB.w,q.x*bB.w+q.y*bB.z))-bB.xy;float o=length(max(q,0.))+min(max(q.x,q.y),0.);bo=1.-.62*exp(-max(o,0.)*9.)-.16*exp(-max(o,0.)*2.2);}vec2 bu=(gl_FragCoord.xy-bView.xy)/bView.zw;vec4 bm=texture2D(bMir,bu);float fr=.085+.60*pow(1.-max(dot(normalW,viewDirectionW),0.),3.5);finalColor.rgb=finalColor.rgb*bo*mix(.55,1.,bf)*(1.-bm.a*fr*.7)+bm.rgb*fr*bK.z;finalColor.a=bf;}
 #endif`}}}}
 // the page's own calls and Babylon share one graphics card: both start from the same plain state
 const babClean=()=>{const g=Tri.gl;Bab.eng.wipeCaches(true);g.depthMask(true);g.colorMask(true,true,true,true);g.disable(g.BLEND);g.disable(g.SCISSOR_TEST);g.disable(g.CULL_FACE);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.bindVertexArray(null);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false)};
@@ -96,8 +96,8 @@ const babTri={
     const real=(cam.floor!==undefined||!!cam.real)&&lv!=="low",stand=cam.floor!==undefined,fy=cam.floor||0;s.imageProcessingConfiguration.exposure=boost*.78;
     Bab.frame++;const L=Bab.list;L.length=0;let n=0;const cast=[];
     const put=(p,M,t)=>{let m=p.a.m;if(m._f===Bab.frame){const q=m._more;m=q.find(x=>x._f!==Bab.frame);if(!m){m=p.a.m.clone("p",null,true);s.meshes.pop();q.push(m);m.alwaysSelectAsActiveMesh=true;m.doNotSyncBoundingInfo=true;m.useVertexColors=p.a.m.useVertexColors;m.receiveShadows=true}}m._f=Bab.frame;m.material=babMat(p.mat,m,p.node==="led"&&t&&t.glow!==undefined?t.glow:1);m.freezeWorldMatrix(B.Matrix.FromArray(M));m.visibility=t&&t.fade!==undefined?t.fade:1;m.alphaIndex=n++;m.setEnabled(true);L.push(m);return m};
-    let tb=null;if(stand){tb=Tri.table();if(tb){const m=put(tb,Tri.move(0,fy-.001,0));m.alphaIndex=-1;const P=m.material._flex;P.fl=[0,H-h,w,h];P.mirror=lv==="low"?0:1;P.ground=lv==="low"?m.material._flex.pic&&Bab.none:Bab.mir}}
-    for(const t of things){if(t.hide||t.fade===0)continue;for(const p of t.parts){if(p.gen!==Tri.gen||!p.a||!p.a.m)continue;const M=t.nodes&&t.nodes[p.node]?Tri.mul(t.M||Tri.id(),t.nodes[p.node]):t.M||Tri.id(),m=put(p,M,t);if(p.mat.a<2&&(t.fade===undefined||t.fade>=.5))cast.push(m)}}
+    let tb=null;if(stand){tb=Tri.table();if(tb){const m=put(tb,Tri.move(0,fy-.001,0));m.alphaIndex=-1;const P=m.material._flex;P.foot=cam.foot||[0,0,1,0];P.fl=[0,H-h,w,h];P.mirror=lv==="low"?0:1;P.ground=lv==="low"?m.material._flex.pic&&Bab.none:Bab.mir}}
+    for(const t of things){if(t.hide||t.fade===0)continue;for(const p of t.parts){if(p.gen!==Tri.gen||!p.a||!p.a.m)continue;const M=t.nodes&&t.nodes[p.node]?Tri.mul(t.M||Tri.id(),t.nodes[p.node]):t.M||Tri.id(),m=put(p,M,t);if(p.mat.a<2&&!t.back&&(t.fade===undefined||t.fade>=.5))cast.push(m)}}
     Bab.K.getShadowMap().renderList=real?cast:[];Bab.T.getShadowMap().renderList=real?cast:[];Bab.key.shadowEnabled=Bab.top.shadowEnabled=real;const mi=Bab.mir,on=stand&&tb&&lv!=="low",R=s.customRenderTargets;R.length=0;if(on){mi.mirrorPlane=new B.Plane(0,-1,0,fy);mi.renderList=L.filter(m=>m!==tb.a.m);R.push(mi)}
     babClean();
     // a kind of material seen for the first time needs its programs; a tile asks for them ahead and waits (triSoon), anything else waits here

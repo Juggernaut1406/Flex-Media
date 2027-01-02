@@ -9,7 +9,7 @@
 .e3mx>.ph,.e3mx>img{display:none!important}
 /* ===== a sharper look: firm edges, clearer words, less haze ===== */
 :root{--g-blur:blur(20px) saturate(1.45);--g-shadow:0 10px 28px rgba(0,0,0,.34)}
-html:not([data-theme=light]):not([data-theme=nes]):not([data-theme=snes]):not([data-theme=wii]):not([data-theme=gb]):not([data-theme=ds]):not([data-theme=n3ds]):not([data-theme=dreamcast]):not([data-theme=xbox360]){--g-fill:color-mix(in srgb,var(--panel) 64%,transparent);--g-fill2:color-mix(in srgb,var(--card) 72%,transparent);--g-line:rgba(255,255,255,.17);--g-line2:rgba(255,255,255,.34);--g-hi:rgba(255,255,255,.2);--g-sheen:linear-gradient(180deg,rgba(255,255,255,.06),transparent 38%)}
+html:not([data-theme=light]):not([data-theme=playstation]):not([data-theme=nes]):not([data-theme=snes]):not([data-theme=wii]):not([data-theme=gb]):not([data-theme=ds]):not([data-theme=n3ds]):not([data-theme=dreamcast]):not([data-theme=xbox360]){--g-fill:color-mix(in srgb,var(--panel) 64%,transparent);--g-fill2:color-mix(in srgb,var(--card) 72%,transparent);--g-line:rgba(255,255,255,.17);--g-line2:rgba(255,255,255,.34);--g-hi:rgba(255,255,255,.2);--g-sheen:linear-gradient(180deg,rgba(255,255,255,.06),transparent 38%)}
 html[data-theme=graphite]{--muted:#b9bcc7;--text:#f7f7fa}
 body{-webkit-font-smoothing:antialiased;font-optical-sizing:auto}
 aside:not(#mxSide),.topbar{border-radius:18px}

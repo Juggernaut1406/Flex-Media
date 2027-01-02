@@ -35,7 +35,7 @@ nav button:hover .navicon{border-color:var(--tintline)}
 .card::after{content:"";position:absolute;z-index:-1;left:-5%;right:-5%;top:-3%;height:80%;border-radius:40px;background:var(--tint);opacity:0;filter:blur(34px);transition:opacity .35s ease;pointer-events:none}
 .card{position:relative;isolation:isolate}
 .card:hover::after,.card:focus-visible::after{opacity:.5}
-html:is([data-theme=light],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .card:hover::after{opacity:.34}
+html:is([data-theme=light],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .card:hover::after{opacity:.34}
 .systile:hover{border-color:var(--tintline)!important;box-shadow:0 14px 40px color-mix(in srgb,var(--tint) 26%,transparent)!important}
 .searchwrap:focus-within{border-color:var(--tintline);box-shadow:0 0 0 3px color-mix(in srgb,var(--tint) 20%,transparent)}
 ::selection{background:color-mix(in srgb,var(--tint) 46%,transparent)}
@@ -54,7 +54,7 @@ html.scene-on body::before,html.dawn-on #scene{opacity:0}
 #artback i{position:absolute;inset:-4%;background:center/100% 100% no-repeat;opacity:0;transition:opacity .6s ease}
 #artback i.on{opacity:.46}
 #artback::after{content:"";position:absolute;inset:0;background:radial-gradient(90% 80% at 62% 40%,transparent,color-mix(in srgb,var(--bg) 78%,transparent))}
-html:is([data-theme=light],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) #artback i.on{opacity:.34}
+html:is([data-theme=light],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) #artback i.on{opacity:.34}
 html.art-on #scene{opacity:.35}
 html.dawn-on #artback{opacity:0}
 /* who's playing */
@@ -196,12 +196,13 @@ html:is([data-theme=nes],[data-theme=snes],[data-theme=gb]) :is(#sideSettings.ac
 .sysgrid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:24px}
 .systile{padding:14px 14px 0;border-radius:26px;background:radial-gradient(78% 52% at 50% 78%,color-mix(in srgb,var(--ac) 40%,transparent),transparent 72%),linear-gradient(#262830,#121317 62%,#0c0d10);outline-offset:4px}
 .systile:hover{transform:translateY(-6px)}
-.con3{position:relative;height:236px;margin:2px -14px 0;isolation:isolate}
-.con3::before{content:"";position:absolute;z-index:-1;left:14%;right:14%;bottom:22px;height:26px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.72),transparent);transition:transform .3s,opacity .3s}
+.con3{position:relative;height:250px;margin:6px -14px 0;isolation:isolate;overflow:hidden;border-radius:0 0 25px 25px}
+.con3.ok::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(0,0,0,.55),transparent 22%),radial-gradient(90% 90% at 50% 55%,transparent 55%,rgba(0,0,0,.42))}
+.con3:not(.ok)::before{content:"";position:absolute;z-index:-1;left:14%;right:14%;bottom:22px;height:26px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.72),transparent);transition:transform .3s,opacity .3s}
 .con3 canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .35s,transform .35s var(--ease)}
 .con3.ok canvas{opacity:1}.con3 img{position:absolute;inset:16px 24px 26px;width:calc(100% - 48px);height:calc(100% - 42px);object-fit:contain;filter:drop-shadow(0 12px 10px rgba(0,0,0,.5));opacity:0;transition:opacity .3s,transform .35s var(--ease)}
 .con3.flat canvas{display:none}.con3.flat img{opacity:1}
-.systile:hover .con3 canvas,.systile:hover .con3 img{transform:scale(1.05) translateY(-3px)}
+.systile:hover .con3 canvas{transform:scale(1.04)}.systile:hover .con3 img{transform:scale(1.05) translateY(-3px)}
 /* NES: the whole box is drawn in 3D over the plain one */
 .n6b-nes>canvas.n3{position:absolute;left:-22%;top:-36%;width:144%;height:146%;pointer-events:none;opacity:0;z-index:1}
 .n6b-nes.n3ok>canvas.n3{opacity:1}.n6b-nes.n3ok>.n6{visibility:hidden!important}.n6b-nes.n3ok>.n6 *{visibility:hidden!important}

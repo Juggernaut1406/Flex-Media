@@ -61,6 +61,7 @@ function renderNav(){
   sideFold(localStorage.getItem("tf-side")==="mini",true);
   requestAnimationFrame(updateNavFade);
   navPill();
+  consoleLook();
 }
 function updateNavFade(){
   const navEl=$("navScroll");if(!navEl)return;

@@ -54,7 +54,7 @@ async function reelShow(host,kind){
   host.innerHTML=`<section class="reel cine" aria-label="Featured">`+
     `<div class="ri"><h2></h2><p class="rm"></p><p class="rd"></p><div class="rb"><button class="rp">${IC("play")}<span></span></button><button class="rn">More info</button></div></div>`+
     (n>1?`<div class="rnav"><span class="rno" aria-hidden="true"></span><button class="rgo prev" aria-label="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg></button><div class="rseg">${items.map((x,i)=>`<button data-i="${i}" aria-label="${esc(x.item.title)}"><i></i></button>`).join("")}</div><button class="rgo next" aria-label="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button><div class="rpv" aria-hidden="true"><span></span><b></b></div></div>`:"")+`</section>`;
-  if(["videostore","neon","vhs"].includes(document.documentElement.dataset.theme))host.firstChild.prepend(amb);
+  if(ampFramed())host.firstChild.prepend(amb);
   const q=s=>host.querySelector(s),box=q(".ri"),dots=[...host.querySelectorAll(".rseg button")];
   // what a title needs to be shown in one go: its lettering and a few words about it
   const ready=x=>x.pre||(x.pre=(()=>{const o={logo:null,text:""},id=encodeURIComponent(x.item.id);
