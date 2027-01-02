@@ -138,8 +138,8 @@ function haloSet(s,p){
 }
 setInterval(haloTick,250);
 setInterval(async()=>{if(!dawnUsed||dawnTimer||mxTimer)return;const j=await post("/api/dawn",{do:"state"}).catch(()=>null);if(!j)return;if(!j.on){dawnUsed=false;dawnNow={}}else dawnNow=j.now||{};drawMusicNow()},2500);
-const dawnHTML=()=>`<div class="dawn-host${MUSIC_HERE?" flex":""}" id="dawnHost"><div class="dawn-note" id="dawnNote" role="status">Opening Dawn FM\u2026</div></div>
-  <p class="guide-credit dawn-credit">Dawn FM is made by <button data-url="dawn">wenujacodes and contributors</button> (free, GPL-3.0). ${MUSIC_HERE?"The Music page is a version of it made for Flex Media.":"It is its own app; your sign-ins stay with it."}</p>`;
+const dawnHTML=()=>`<div class="dawn-host${MUSIC_HERE?" flex":""}" id="dawnHost"><div class="dawn-note" id="dawnNote" role="status">${MUSIC_HERE?"Opening your music settings\u2026":"Opening Dawn FM\u2026"}</div></div>${MUSIC_HERE?"":`
+  <p class="guide-credit dawn-credit">Dawn FM is made by <button data-url="dawn">wenujacodes and contributors</button> (free, GPL-3.0). It is its own app; your sign-ins stay with it.</p>`}`;
 function dawnBox(){
   const h=$("dawnHost");if(!h)return null;
   const top=h.getBoundingClientRect().top+window.scrollY;
@@ -158,9 +158,21 @@ async function dawnSync(launch){
   try{await dawnSyncNow(launch)}finally{dawnBusy=false}
   if(dawnAgain!==null){const l=dawnAgain;dawnAgain=null;dawnSync(l)}
 }
+async function dawnAhead(){
+  const here=()=>view==="settings"&&!!$("dawnHost")&&!!dawnTimer;let asked=0;
+  for(const t0=performance.now();here()&&performance.now()-t0<25000;){
+    const j=await fetch("/api/music?launch=1").then(r=>r.json()).catch(()=>null);if(!here())return false;
+    if(j&&(j.state==="other"||j.state==="missing"))return true;
+    if(j&&j.state==="ready"){dawnNow=j.now||{};if(dawnNow.page==="settings"){await new Promise(r=>setTimeout(r,asked?260:60));return here()}
+      if(performance.now()-asked>1500){asked=performance.now();dawnDress(true);post("/api/dawn",{do:"send",line:"go settings"}).catch(()=>{})}}
+    await new Promise(r=>setTimeout(r,120))}
+  return here();
+}
 async function dawnSyncNow(launch){
   const box=dawnBox(),busy=$("playerOverlay").classList.contains("open");
   if(!box||busy){if(dawnOn==="ready"){dawnOn="";post("/api/dawn",{do:"hide"}).catch(()=>{})}return}
+  // in Settings the player comes into sight only once it is on its settings: nothing else of it is ever seen
+  if(MUSIC_HERE&&view==="settings"&&dawnOn!=="ready"&&!await dawnAhead())return;
   let j=null;try{j=await post("/api/dawn",Object.assign({do:"dock",launch:!!launch},box))}catch(e){}
   if(!$("dawnHost")){post("/api/dawn",{do:"hide"}).catch(()=>{});return}
   if(!dawnTimer){post("/api/dawn",{do:"hide"}).catch(()=>{});return}
@@ -171,13 +183,13 @@ async function dawnSyncNow(launch){
     if(view==="music"&&!first&&dawnNow.page!==undefined&&Date.now()-(dawnSync.at||0)>900){dawnPage=dawnNow.page;markMusicTab()}
     $("dawnHost").classList.add("flex");
   }
-  if(st==="ready"){dawnNote("");if(was!=="ready"&&view==="settings")setTimeout(()=>post("/api/dawn",{do:"settings"}).catch(()=>{}),500)}
-  else if(st==="starting")dawnNote("Opening Dawn FM\u2026");
+  if(st==="ready"){dawnNote("");if(!MUSIC_HERE&&was!=="ready"&&view==="settings")setTimeout(()=>post("/api/dawn",{do:"settings"}).catch(()=>{}),500)}
+  else if(st==="starting")dawnNote(MUSIC_HERE?"Opening your music settings\u2026":"Opening Dawn FM\u2026");
   else if(st==="missing")dawnNote(`<b>Dawn FM isn\u2019t on this PC yet</b><p>It plays YouTube Music and Spotify, right here on this page. Sign in with your own account once it\u2019s installed.</p>${j.get?`<p>${esc(j.get)}</p>`:`<button class="pillbtn" id="dawnGet">Get Dawn FM</button>`}`);
   else if(st==="other"){dawnNote(`<b>Dawn FM is open in its own window</b><p>Close it to use your music here. You stay signed in.</p><button class="pillbtn" id="dawnOther">Close it and carry on</button>`);
     const o=$("dawnOther");if(o)o.onclick=async()=>{o.disabled=true;await post("/api/dawn",{do:"closeother"}).catch(()=>{});setTimeout(()=>dawnSync(true),1500)}}
-  else if(st==="closed")dawnNote(`<b>Dawn FM is closed</b><button class="pillbtn" id="dawnOpen">Open Dawn FM</button>`);
-  else dawnNote(`<b>Dawn FM can\u2019t be shown here right now</b><button class="pillbtn" id="dawnOpen">Try again</button>`);
+  else if(st==="closed")dawnNote(`<b>${MUSIC_HERE?"The music player is closed":"Dawn FM is closed"}</b><button class="pillbtn" id="dawnOpen">${MUSIC_HERE?"Open it":"Open Dawn FM"}</button>`);
+  else dawnNote(`<b>${MUSIC_HERE?"Your music settings":"Dawn FM"} can\u2019t be shown here right now</b><button class="pillbtn" id="dawnOpen">Try again</button>`);
 }
 function dawnStart(){
   // Only the page on screen may hold the box.

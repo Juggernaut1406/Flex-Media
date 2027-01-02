@@ -1095,7 +1095,7 @@ index 0552251..12a46e5 100644
          // eframe re-applies the saved (often maximized) window state regardless of the
          // builder, so push the test window off-screen here, before it's ever shown.
 diff --git a/src/ui/pages.rs b/src/ui/pages.rs
-index 47eb743..8e77cb3 100644
+index 47eb743..a5e4ff1 100644
 --- a/src/ui/pages.rs
 +++ b/src/ui/pages.rs
 @@ -1777,12 +1777,15 @@ fn search(app: &mut App, ui: &mut Ui, q: &str, now: f64) {
@@ -1129,6 +1129,51 @@ index 47eb743..8e77cb3 100644
          let icon_only = collection_search_icon_only(avail_w, controls_w) && !search_has_query && !search_expanded;
          let search_w = if icon_only { 32.0 } else { 190.0f32.min((avail_w - controls_w - 34.0).max(110.0)) };
          let bar_w = controls_w + search_w;
+@@ -3848,16 +3851,22 @@ fn settings_body(app: &mut App, ui: &mut Ui) {
+     settings_audio(app, ui);
+     settings_downloads(app, ui);
+     settings_cache(app, ui);
+-    settings_window(app, ui);
++    // Inside Flex Media the window, the updates and the feedback are Flex Media's own.
++    let alone = !crate::embed::on();
++    if alone {
++        settings_window(app, ui);
++    }
+     settings_connections(app, ui);
+     if !app.spotify_mode {
+         super::transfer::settings_section(app, ui);
+     }
+     settings_network(app, ui);
+     settings_privacy(app, ui);
+-    settings_shortcuts(app, ui);
+-    settings_updates(app, ui);
+-    settings_feedback(ui);
++    if alone {
++        settings_shortcuts(app, ui);
++        settings_updates(app, ui);
++        settings_feedback(ui);
++    }
+ }
+ 
+ fn settings_feedback(ui: &mut Ui) {
+@@ -5076,7 +5085,7 @@ fn network(app: &mut App, ui: &mut Ui) {
+     use crate::proxy::{self, Setting};
+     let same = |a: &Setting, b: &Setting| std::mem::discriminant(a) == std::mem::discriminant(b);
+     let mut pick = None;
+-    setting_row(ui, "Proxy", Some("Send everything Dawn FM fetches through a proxy: songs, lyrics, sign-in and Listen together."), |ui| {
++    setting_row(ui, "Proxy", Some("Send everything the music player fetches through a proxy: songs, lyrics, sign-in and Listen together."), |ui| {
+         let btn = dropdown_button(ui, app.proxy_mode.label(), 220.0, "Proxy");
+         widgets::popup_menu(&btn, None, |ui| {
+             ui.set_width(220.0);
+@@ -5108,7 +5117,7 @@ fn network(app: &mut App, ui: &mut Ui) {
+             divider(ui);
+             let desc = match proxy::system() {
+                 Some(p) => format!("Using {}.", proxy::redact(&p)),
+-                None => "Dawn FM uses the HTTPS_PROXY or HTTP_PROXY environment variable when one is set, and otherwise connects directly.".to_owned(),
++                None => "The music player uses the HTTPS_PROXY or HTTP_PROXY environment variable when one is set, and otherwise connects directly.".to_owned(),
+             };
+             setting_row(ui, "System proxy", Some(&desc), |_| {});
+         }
 diff --git a/src/ui/playback.rs b/src/ui/playback.rs
 index 87b268c..0494d46 100644
 --- a/src/ui/playback.rs

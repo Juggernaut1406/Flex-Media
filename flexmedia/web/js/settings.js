@@ -242,7 +242,7 @@ async function renderSettings(){
     });
   });
   document.querySelectorAll(".setpanel").forEach(p=>{p.style.display=p.dataset.panel===settingsTab?"contents":"none"});
-  if(settingsTab==="music"&&!window.pywebview)$("dawnSet").innerHTML=`<div class="setcard"><h2>Dawn FM</h2><p>Dawn FM shows inside the Flex Media window on your PC. Open its settings there.</p></div>`;
+  if(settingsTab==="music"&&!window.pywebview)$("dawnSet").innerHTML=`<div class="setcard"><h2>Music</h2><p>The music settings open in the Flex Media window on your PC.</p></div>`;
   else if(settingsTab==="music"){$("dawnSet").innerHTML=dawnHTML();dawnStart()}else if(dawnTimer)dawnStop();
   const aaBtn=document.getElementById("autoArt");
   if(aaBtn)aaBtn.onclick=async()=>{
