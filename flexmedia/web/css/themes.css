@@ -35,7 +35,7 @@ nav button:hover .navicon{border-color:var(--tintline)}
 .card::after{content:"";position:absolute;z-index:-1;left:-5%;right:-5%;top:-3%;height:80%;border-radius:40px;background:var(--tint);opacity:0;filter:blur(34px);transition:opacity .35s ease;pointer-events:none}
 .card{position:relative;isolation:isolate}
 .card:hover::after,.card:focus-visible::after{opacity:.5}
-html:is([data-theme=light],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .card:hover::after{opacity:.34}
+html:is([data-theme=light],[data-pale],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .card:hover::after{opacity:.34}
 .systile:hover{border-color:var(--tintline)!important;box-shadow:0 14px 40px color-mix(in srgb,var(--tint) 26%,transparent)!important}
 .searchwrap:focus-within{border-color:var(--tintline);box-shadow:0 0 0 3px color-mix(in srgb,var(--tint) 20%,transparent)}
 ::selection{background:color-mix(in srgb,var(--tint) 46%,transparent)}
@@ -54,7 +54,7 @@ html.scene-on body::before,html.dawn-on #scene{opacity:0}
 #artback i{position:absolute;inset:-4%;background:center/100% 100% no-repeat;opacity:0;transition:opacity .6s ease}
 #artback i.on{opacity:.46}
 #artback::after{content:"";position:absolute;inset:0;background:radial-gradient(90% 80% at 62% 40%,transparent,color-mix(in srgb,var(--bg) 78%,transparent))}
-html:is([data-theme=light],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) #artback i.on{opacity:.34}
+html:is([data-theme=light],[data-pale],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) #artback i.on{opacity:.34}
 html.art-on #scene{opacity:.35}
 html.dawn-on #artback{opacity:0}
 /* who's playing */
@@ -130,8 +130,6 @@ html[data-theme=switch]{--navhi:linear-gradient(90deg,rgba(10,185,230,.34),rgba(
 html[data-theme=switch2]{--navhi:linear-gradient(90deg,rgba(53,182,221,.32),rgba(53,182,221,.05) 48%,rgba(255,122,92,.08) 52%,rgba(255,122,92,.30))}
 html[data-theme=genesis]{--navhi:linear-gradient(90deg,rgba(216,33,42,.55),rgba(224,176,74,.16))}
 html[data-theme=gamegear]{--navhi:linear-gradient(90deg,rgba(226,35,26,.30),rgba(25,161,95,.26) 50%,rgba(30,111,208,.34))}
-html[data-theme=ps2]{--navhi:linear-gradient(90deg,rgba(90,160,255,.30),rgba(138,107,255,.10))}
-html[data-theme=ps2] #navPill{box-shadow:0 0 26px rgba(90,160,255,.34)!important}
 html:is([data-theme=psp],[data-theme=vita]){--navhi:linear-gradient(90deg,rgba(255,255,255,.24),rgba(255,255,255,.05))}
 html[data-theme=xbox] #navPill{box-shadow:0 0 0 1px rgba(143,221,58,.55),0 0 24px rgba(143,221,58,.30)!important}
 html[data-theme=xbox360]{--navhi:linear-gradient(#e6f5d0,#cdeaa6)}

@@ -18,7 +18,7 @@ async function babStart(){
   const e=new B.Engine(cv,true,{preserveDrawingBuffer:true,alpha:true,premultipliedAlpha:true,stencil:false,powerPreference:"high-performance",doNotHandleContextLost:true,audioEngine:false},false),g=e._gl;if(!g||e.webGLVersion<2)throw Error("no WebGL 2");
   Bab.par=!!e.getCaps().parallelShaderCompile;const s=new B.Scene(e);s.useRightHandedSystem=true;s.clearColor=new B.Color4(0,0,0,0);s.autoClearDepthAndStencil=true;s.skipFrustumClipping=true;s.skipPointerMovePicking=true;s.ambientColor=new B.Color3(0,0,0);s.detachControl();
   // the room, as light from every side
-  const N=128,F=[],dir=[(a,b)=>[1,-b,-a],(a,b)=>[-1,-b,a],(a,b)=>[a,1,b],(a,b)=>[a,-1,-b],(a,b)=>[a,-b,1],(a,b)=>[-a,-b,-1]];for(const d of dir){const f=new Float32Array(N*N*4);for(let j=0;j<N;j++)for(let i=0;i<N;i++){const c=babStudio(...d((i+.5)/N*2-1,(j+.5)/N*2-1)),o=(j*N+i)*4;f[o]=c[0];f[o+1]=c[1];f[o+2]=c[2];f[o+3]=1}F.push(f)}
+  const N=128,F=[],dir=[(a,b)=>[1,-b,-a],(a,b)=>[-1,-b,a],(a,b)=>[a,1,b],(a,b)=>[a,-1,-b],(a,b)=>[a,-b,1],(a,b)=>[-a,-b,-1]];for(const d of dir){const f=new Float32Array(N*N*4);for(let j=0;j<N;j++)for(let i=0;i<N;i++){const c=babStudio(...d((i+.5)/N*2-1,(j+.5)/N*2-1)),o=(j*N+i)*4;f[o]=c[0];f[o+1]=c[1];f[o+2]=c[2];f[o+3]=1}F.push(f);await new Promise(r=>setTimeout(r,0))}
   const env=new B.RawCubeTexture(s,F,N,5,1,true,false,3);env.gammaSpace=false;env.sphericalPolynomial=B.CubeMapToSphericalPolynomialTools.ConvertCubeMapToSphericalPolynomial({size:N,right:F[0],left:F[1],up:F[2],down:F[3],front:F[4],back:F[5],format:5,type:1,gammaSpace:false});
   try{await new B.HDRFiltering(e,{samples:512}).prefilter(env)}catch(x){console.warn("light of the room",x)}s.environmentTexture=env;s.environmentIntensity=.62;
   const brdf=B.GetEnvironmentBRDFTexture(s);for(let i=0;i<200&&!brdf.isReady();i++)await new Promise(r=>setTimeout(r,10));
@@ -118,7 +118,7 @@ function babMat(m,mesh,glow){
 function babWarm(){
   const e=Bab.eng,kinds=[{},{a:3},{a:2},{a:1},{disc:.03},{disc:.95,m:.8},{disc:-1},{q:true}],v=new Float32Array([0,0,0,0,0,1,0,0,1,1,1,.1,0,0,0,0,1,1,0,1,1,1,0,.1,0,0,0,1,0,1,1,1,1]),todo=[];for(const real of [false,true])for(const k of kinds)todo.push([real,k]);
   const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:1500}):f=>setTimeout(f,120);
-  const next=()=>{if(Bab.eng!==e||!Tri.gl||!todo.length){Bab.warm=!todo.length;return}const [real,k]=todo.shift(),p={node:"w",mat:triMat({...k}),...Tri.mesh(v,new Uint32Array([0,1,2]))};try{Tri.render(16,16,[{parts:[p]}],{dist:3,real,...(real?{floor:-.1}:{})})}catch(x){}p.a.bab();idle(next)};setTimeout(()=>idle(next),900)}
+  const next=async()=>{if(Bab.eng!==e||!Tri.gl||!todo.length){Bab.warm=!todo.length;return}const [real,k]=todo.shift(),p={node:"w",mat:triMat({...k}),...Tri.mesh(v,new Uint32Array([0,1,2]))};draw=()=>Tri.render(16,16,[{parts:[p]}],{dist:3,real,...(real?{floor:-.1}:{})});await triSoon(draw);if(Bab.eng!==e||!Tri.gl)return;try{draw()}catch(x){}p.a.bab();idle(next)};setTimeout(()=>idle(next),900)}
 // a tile's turn comes when the page stands still; false: it is far off by then
 let triMoved=0;addEventListener("scroll",()=>{triMoved=performance.now()},{passive:true,capture:true});
 async function triCalm(e){for(;;){const left=150-(performance.now()-triMoved);if(left<=0)break;await new Promise(r=>setTimeout(r,left+5))}await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));if(!e.isConnected)return false;const q=e.getBoundingClientRect();return q.bottom>-700&&q.top<innerHeight+700}

@@ -618,8 +618,8 @@
 .bmark.has b{visibility:hidden}
 .bmark img.inv{filter:invert(1)}
 .bmark img.dark{filter:invert(1) hue-rotate(180deg) saturate(4) brightness(1.9)}
-html:is([data-theme=light],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .bn-nippontv:not(.badge){color:#a87b00}
-html:is([data-theme=light],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .bmark img.inv,html:is([data-theme=light],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .bmark img.dark{filter:none}
+html:is([data-theme=light],[data-pale],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .bn-nippontv:not(.badge){color:#a87b00}
+html:is([data-theme=light],[data-pale],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .bmark img.inv,html:is([data-theme=light],[data-pale],[data-theme=playstation],[data-theme=nes],[data-theme=snes],[data-theme=wii],[data-theme=gb],[data-theme=ds],[data-theme=n3ds],[data-theme=dreamcast],[data-theme=xbox360]) .bmark img.dark{filter:none}
 .bmark.both{gap:9px}
 .bmark.both img{display:none;position:static;order:-1;margin:0;width:auto;height:36px;max-width:46px;flex:none}
 .bmark.both.has img{display:block}

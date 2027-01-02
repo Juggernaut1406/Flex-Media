@@ -121,7 +121,7 @@ async function renderSettings(){
       <div id="themes"><div class="themes">${THEME_LIST.filter(t=>!CONSOLE_LOOK[t[0]]).map(t=>
         `<button data-theme="${t[0]}"><span class="dot" style="background:${t[2]}"></span>${t[1]}</button>`).join("")}</div>
       <div class="themes con"><h3>Console themes</h3>${THEME_LIST.filter(t=>CONSOLE_LOOK[t[0]]).map(t=>{const [pic,cb,ca,ct,st]=CONSOLE_LOOK[t[0]];
-        return `<button data-theme="${t[0]}" style="--cb:${cb};--ca:${ca};--ct:${ct}"><img loading="lazy" src="/sysart/${pic}" alt="" onerror="this.remove()"><b>${t[1]}</b><i style="background:linear-gradient(90deg,${st.map((c,i)=>`${c} ${i*100/st.length}% ${(i+1)*100/st.length}%`).join(",")})"></i></button>`}).join("")}</div></div>
+        return `<button data-theme="${t[0]}" style="--cb:${cb};--ca:${ca};--ct:${ct}">${pic?`<img loading="lazy" src="/sysart/${pic}" alt="" onerror="this.remove()">`:`<span class="thi">${conIc.pad(t[0],CONSOLE_LOOK[t[0]][2])}</span>`}<b>${t[1]}</b><small class="thy">${Math.floor(CON_YEAR[t[0]]||0)||""}</small><i style="background:linear-gradient(90deg,${st.map((c,i)=>`${c} ${i*100/st.length}% ${(i+1)*100/st.length}%`).join(",")})"></i></button>`}).join("")}</div></div>
       <h3 style="margin:18px 0 4px">Menu icons</h3>
       <div id="iconPacks"></div>
       <label class="setcheck"><input type="checkbox" id="bgMove" ${sceneOn()?"checked":""}> Moving background</label>
@@ -327,7 +327,7 @@ async function renderSettings(){
   $("clearPosters").onclick=async()=>{
     if($("clearPosters").dataset.arm!=="1"){$("clearPosters").dataset.arm="1";
       $("clearPosters").textContent="Tap again to clear cache";return}
-    const j=await post("/api/posters/clear");
+    const j=await post("/api/posters/clear");if(j.ok)mxTilesOf.drop("");
     toast(j.ok?`Cleared ${j.removed.toLocaleString()} files${j.kept?`, kept ${j.kept.toLocaleString()} covers that are yours or hard to find`:""}`:"Could not clear cache");
     renderSettings()};
   $("tvMuted").onclick=()=>$("tvMuted").classList.toggle("on");

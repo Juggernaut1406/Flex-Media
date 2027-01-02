@@ -22,7 +22,7 @@ function mxFmtMenu(b){
   document.addEventListener("pointerdown",away,true);addEventListener("scroll",gone,true);addEventListener("resize",gone);
   const all=[...m.children];all.find(x=>x.dataset.f===mxFmt).focus({preventScroll:true});
   m.addEventListener("keydown",e=>{const i=all.indexOf(document.activeElement),d={ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();e.stopPropagation();all[(i+d+all.length)%all.length].focus()}else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();shut(true)}else if(e.key==="Tab")shut()});
-  m.addEventListener("click",e=>{const o=e.target.closest("[data-f]");if(!o)return;const f=o.dataset.f;shut(true);if(f===mxFmt)return;mxFmt=f;localStorage.setItem("tf-mx-format",f);mxIn="";$("mxFmtBtn").firstChild.textContent=MX_FMT.find(x=>x[0]===f)[1];mxDraw()});
+  m.addEventListener("click",e=>{const o=e.target.closest("[data-f]");if(!o)return;const f=o.dataset.f;shut(true);if(f===mxFmt)return;mxFmt=f;localStorage.setItem("tf-mx-format",f);mxIn="";$("mxFmtBtn").firstChild.textContent=MX_FMT.find(x=>x[0]===f)[1];mxBar();mxDraw()});
 }
 document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#mxFmtBtn");if(b)mxFmtMenu(b)});
 const mxArtUrl=u=>/^https:/.test(u||"")?"/musicart?u="+encodeURIComponent(u.replace(/=w\d+-h\d+/,"=w544-h544")):u;
@@ -86,7 +86,7 @@ function mxDraw(){
   document.documentElement.classList.toggle("mx-art",false);
 }
 function mxBar(){
-  const b=$("mxBar"),n=dawnNow;if(!b)return;b.classList.toggle("show",!!n.title);if(!n.title)return;
+  const b=$("mxBar"),n=dawnNow;if(!b)return;b.classList.toggle("show",!!n.title);if(!n.title)return;b.dataset.f=mxFmt;b.toggleAttribute("data-run",!!n.playing&&!n.buffering);
   if(b.dataset.id!==n.id+n.title){b.dataset.id=n.id+n.title;const im=b.querySelector(".mxbim");im.innerHTML=mxPic((n.art||"").replace(/=w\d+-h\d+/,"=w240-h240"));b.querySelector(".mxbt b").textContent=n.title;b.querySelector(".mxbt small").innerHTML=mxBy(n.artists&&n.artists.length?n.artists:[[n.artist||"",null]]);
     document.querySelectorAll(".mxs").forEach(r=>r.classList.toggle("on",r.dataset.id===n.id))}
   const set=(k,on)=>{const x=b.querySelector(`[data-mx="${k}"]`);x.classList.toggle("on",!!on);x.setAttribute("aria-pressed",!!on);return x};
@@ -117,7 +117,7 @@ function mxMenu(row,btn){
     else{if(mine)kept(k==="after"?"next":"end");else{mxDo({a:k,...ref});if(k==="after")toast("Plays next");if(k==="queue")toast("Added to the queue");mxSoon()}}});
 }
 const musicPageHTML=()=>`<div id="mx" class="${mxPanel?"side":""}"><div id="mxBody"><div class="mxwait">${"<i></i>".repeat(12)}</div></div><aside id="mxSide" class="${mxPanel?"open":""}" aria-label="Up next and lyrics"></aside></div>
-  <div id="mxBar" role="region" aria-label="Player"><button class="mxbim" data-mx="queue" aria-label="Queue"></button><span class="mxbt"><b></b><small></small></span><button data-mx="like" aria-label="Like">${mxi("heart")}</button>
+  <div id="mxBar" role="region" aria-label="Player"><button class="mxbim" data-mx="queue" aria-label="Queue"></button><span class="mxbt"><b></b><small></small></span><span class="mxeq" aria-hidden="true">${[...Array(12)].map((_,i)=>`<i style="--d:${(.42+(i*37%11)*.055).toFixed(2)}s;--s:-${(i*53%17)/10}s"></i>`).join("")}</span><button data-mx="like" aria-label="Like">${mxi("heart")}</button>
   <span class="mxctl"><span><button data-mx="shuffle" aria-label="Shuffle">${mxi("shuffle")}</button><button data-mx="prev" aria-label="Previous song">${mxi("prev")}</button><button data-mx="toggle" class="mxplay" aria-label="Play">${mxi("play")}</button><button data-mx="next" aria-label="Next song">${mxi("next")}</button><button data-mx="repeat" aria-label="Repeat">${mxi("repeat")}</button></span><span class="mxseek"><time id="mxAt">0:00</time><input type="range" id="mxSeek" min="0" max="100" value="0" step="1" aria-label="Where in the song"><time id="mxLen">0:00</time></span></span>
   <button data-mx="words" aria-label="Lyrics">${mxi("words")}</button><button data-mx="queue" class="mxqb" aria-label="Queue" title="Queue">${mxi("list")}</button><span class="mxvol">${mxi("vol")}<input type="range" id="mxVol" min="0" max="100" value="100" aria-label="Volume"></span></div>`;
 async function mxPoll(){

@@ -2,7 +2,7 @@
 // [bar, edge, round, words, button, round of a button, play button, its sign, line, what was seen, knob, lettering, more]
 const PX2='"Press Start 2P","Consolas",monospace',PL_LOOK=window.plLook={
  playstation:["linear-gradient(#d4d3d1,#a9a8a6)","1px solid #f4f4f2","12px","#1d1d20","linear-gradient(#57575d,#26262a)","50%","linear-gradient(#57575d,#232326)","#59d6b4","#77767a","linear-gradient(90deg,#00846c,#c8283c 34%,#3450b4 67%,#b0488a)","ball",'"Segoe UI",Arial',"light"],
- ps2:["linear-gradient(rgba(8,20,64,.86),rgba(2,6,20,.94))","1px solid rgba(120,175,255,.5)","2px","#dbe9ff","transparent","2px","linear-gradient(#7db4ff,#2a62d8)","#fff","rgba(120,175,255,.24)","linear-gradient(90deg,#2a62d8,#9fc8ff)","diamond",'"Segoe UI Light","Segoe UI"',"glow"],
+ ps2:["linear-gradient(rgba(44,37,82,.90),rgba(10,8,20,.95))","0 solid","0","#d5d6de","transparent","0","linear-gradient(150deg,#bfe9ff,#3c9fe0 45%,#123a78)","#fff","rgba(200,205,230,.22)","linear-gradient(90deg,#1f8f9c,#8ff0f4)","bar",'"Segoe UI"',"glow"],
  psp:["linear-gradient(rgba(10,72,150,.72),rgba(6,40,98,.88))","1px solid rgba(255,255,255,.5)","3px","#fff","transparent","3px","#fff","#0a437f","rgba(255,255,255,.3)","#fff","bar",'"Segoe UI Light","Segoe UI"',""],
  vita:["linear-gradient(rgba(30,120,220,.9),rgba(10,74,160,.94))","2px solid rgba(255,255,255,.6)","26px","#fff","radial-gradient(60% 36% at 50% 14%,rgba(255,255,255,.85),transparent),radial-gradient(#5fd0ff,#0c6fd0 82%)","50%","radial-gradient(60% 36% at 50% 14%,rgba(255,255,255,.9),transparent),radial-gradient(#ffb469,#e57200 82%)","#fff","rgba(255,255,255,.3)","linear-gradient(90deg,#7fe3d9,#fff)","ball",'"Segoe UI"',""],
  xbox:["linear-gradient(#10250b,#030602)","2px solid #6fc31a","6px 30px 30px 6px","#c8ff7a","linear-gradient(#1f480c,#0a1905)","4px 14px 14px 4px","radial-gradient(circle at 46% 32%,#fbffd8,#b6f53a 44%,#5aa406 90%)","#0a1a02","#1c3a0e","linear-gradient(#e6ff9a,#8fdd1a 45%,#4d9408)","ball",'"Bahnschrift","Segoe UI"',"caps glow"],
@@ -32,4 +32,4 @@ function playerLook(){
   if(!window.plLook)return;
   const H=document.documentElement,th=H.dataset.theme,L=PL_LOOK[th],S=H.style,N=["bar","edge","rad","ink","btn","btnr","main","maink","line","seen","","font"];
   if(!L){H.removeAttribute("data-pl");N.forEach(n=>n&&S.removeProperty("--pl-"+n));return}
-  N.forEach((n,i)=>n&&S.setProperty("--pl-"+n,L[i]));H.dataset.pl=(L[12]+" k-"+L[10]).trim()}
+  N.forEach((n,i)=>n&&S.setProperty("--pl-"+n,L[i]));S.setProperty("--pl-tab",/%/.test(L[5])?"99px":L[5]);H.dataset.pl=(L[12]+" k-"+L[10]).trim()}

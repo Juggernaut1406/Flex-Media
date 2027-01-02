@@ -341,6 +341,7 @@ async function pollArt(started){
       `<p>${j.error?esc(j.error)+" ":""}${j.finished?(got?`Added ${got}. `:"Nothing new found. "):""}${left?`Missing: ${left}.${j.finished?" No matching picture was found for these.":""}`:"Nothing is missing."}</p>`;
   }
   if(!j.running&&started){
+    if(got)mxTilesOf.drop("");
     try{LIB=await (await fetch("/api/library")).json();applyDoubles()}catch(e){}
     toast(got?"Added "+got:"No new artwork found");
   }
@@ -373,7 +374,7 @@ function openArtPicker(item){
       const x=j.found[+b.dataset.art];toast("Saving…");
       const r=await post("/api/art/use",{id:item.id,kind:x.kind,src:x.src,name:x.name,url:x.url});
       if(!r.ok){toast(r.error||"Could not save that picture");return}
-      if(x.kind==="label")item.label=1;
+      mxTilesOf.drop(item.id);if(x.kind==="label")item.label=1;
       toast(x.kind==="label"?"New label saved":"New cover saved");
       if(view==="detail"&&detailItem&&detailItem.id===item.id)openDetail(item.id);
     });
