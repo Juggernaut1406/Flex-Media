@@ -93,10 +93,8 @@ function dawnDress(force){
   if(force||t!==dawnTheme){dawnTheme=t;dawnSend(t)}
 }
 function musicTabsHTML(){
-  return `<div class="mtabs" role="group" aria-label="Music">${MUSIC_TABS.map(([k,l])=>`<button data-mgo="${k}">${l}</button>`).join("")}<button data-mtab="files" class="${musicTab==="files"?"on":""}">My files</button>${musicTab==="dawn"?`<button id="mxTapeBtn" class="${mxTapeOn?"on":""}" aria-pressed="${mxTapeOn}" title="Show albums as cassettes, or as plain covers">Cassettes</button><button id="mxBoomBtn" class="${mxBoomOn?"on":""}" aria-pressed="${mxBoomOn}" title="Put the tape or the CD in the boombox before it plays">Boombox</button><button id="mxDiscBtn" class="${mxDiscs?"on":""}" aria-pressed="${mxDiscs}" title="Albums from 1983 on are CDs. Older ones stay tapes.">CDs</button>`:""}</div>`;
+  return `<div class="mtabs" role="group" aria-label="Music">${MUSIC_TABS.map(([k,l])=>`<button data-mgo="${k}">${l}</button>`).join("")}<button data-mtab="files" class="${musicTab==="files"?"on":""}">My files</button>${musicTab==="dawn"?`${mxFmtHTML()}`:""}</div>`;
 }
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#mxTapeBtn");if(!b)return;mxTapeOn=!mxTapeOn;localStorage.setItem("tf-cassettes",mxTapeOn?"1":"0");b.classList.toggle("on",mxTapeOn);b.setAttribute("aria-pressed",mxTapeOn);mxDraw()});
-document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("#mxBoomBtn,#mxDiscBtn");if(!b)return;const disc=b.id==="mxDiscBtn",on=disc?(mxDiscs=!mxDiscs):(mxBoomOn=!mxBoomOn);localStorage.setItem(disc?"tf-mx-format":"tf-boombox",disc?(on?"cd":"tape"):on?"1":"0");b.classList.toggle("on",on);b.setAttribute("aria-pressed",on);if(disc){mxIn="";mxDraw()}});
 function markMusicTab(){document.querySelectorAll("[data-mgo]").forEach(b=>{const on=musicTab==="dawn"&&b.dataset.mgo===dawnPage;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
 function wireMusicTabs(sec){
   sec.querySelectorAll("[data-mgo]").forEach(b=>b.onclick=()=>{

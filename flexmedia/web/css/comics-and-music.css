@@ -95,3 +95,5 @@ html.dawn-on body::before{opacity:0}
 @media(max-width:1000px){#musicNow span{display:none}}
 
 .mxboom .go-room{--ac:#8a5a34}
+#mxFmtBtn{display:flex;align-items:center;gap:8px;border-color:var(--line);color:var(--text)}#mxFmtBtn svg{width:16px;height:16px;transition:rotate .2s}#mxFmtBtn[aria-expanded=true] svg{rotate:180deg}
+#mxFmtMenu button{position:relative;padding:10px 40px 10px 13px}#mxFmtMenu b{display:block;font-size:15px;font-weight:650}#mxFmtMenu small{display:block;margin-top:1px;color:var(--muted);font-size:13px}#mxFmtMenu [aria-checked=true]::after{content:"";position:absolute;right:16px;top:50%;width:6px;height:12px;border:solid var(--accent);border-width:0 2.5px 2.5px 0;transform:translateY(-62%) rotate(45deg)}

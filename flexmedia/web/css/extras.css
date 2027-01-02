@@ -1,5 +1,5 @@
 /* ===== music as cassettes ===== */
-.mxc .poster.e3mx,.mxart.tape .poster.e3mx{aspect-ratio:.70!important;border-radius:0;overflow:visible;background:none;border:0;box-shadow:none;width:100%}
+.mxc .poster.e3mx,.mxart.tape .poster.e3mx{aspect-ratio:var(--car,.70)!important;border-radius:0;overflow:visible;background:none;border:0;box-shadow:none;width:100%}
 .e3mx>.e3f,.card:hover .poster.cartpak.e3mx>.e3f{display:block;inset:auto 5% 0;width:90%;height:90.5%;background:var(--card);border-radius:3px;overflow:hidden}
 .mxc .poster.e3mx .e3f img,.mxart .poster.e3mx .e3f img{position:absolute;inset:0 0 auto;width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:0;transform:none}
 .poster.cartpak.e3mx.e3ok>.mxgo,.poster.cartpak.e3mx.e3ok>.mxgo *{visibility:visible!important}.e3mx>.mxgo{z-index:6;right:12px}
