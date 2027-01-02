@@ -220,7 +220,7 @@ function renderLibrary(){
     (isLib?`<button id="filtersBtn" class="${filtersOpen?"active":""}">≡ Filters</button>`:"")+
     (view==="games"?`<span class="tilesize" title="Make every game tile bigger or smaller"><label for="tileSize">Tile size</label><input type="range" id="tileSize" min="100" max="440" step="1" value="${gameTileSize}"><span id="tileSizeVal">${Math.round(gameTileSize/1.76)}%</span></span>`:"");
   document.querySelectorAll("#sortpills button[data-sort]").forEach(b=>b.onclick=()=>{sort=b.dataset.sort;
-    if(view==="games"&&!libFilter&&!gamesFlat){leavePlace();gamesFlat=true;renderLibrary();landPlace()}else renderLibrary()});
+    if(view==="games"&&!libFilter&&!gamesFlat){leavePlace();gamesFlat=true;renderLibrary();landPlace()}else{renderLibrary();listTop()}});
   document.querySelectorAll("#sortpills [data-vid]").forEach(b=>b.onclick=()=>{const k=b.dataset.vid;
     if(k==="all"){if(vidAll)return;leavePlace();vidAll=true;libFilter=null;letter="";shown=PAGE;renderLibrary();landPlace()}
     else if(vidAll||view!==k){leavePlace();vidAll=false;go(k)}});
@@ -285,7 +285,7 @@ function renderLibrary(){
   $("rail").innerHTML="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(L=>
     `<button data-letter="${L}" class="${letter===L?"active":""}" ${letters.has(L)?"":"disabled"}>${L}</button>`).join("");
   document.querySelectorAll("#rail button").forEach(b=>b.onclick=()=>{
-    letter=letter===b.dataset.letter?"":b.dataset.letter;shown=PAGE;renderLibrary()});
+    letter=letter===b.dataset.letter?"":b.dataset.letter;shown=PAGE;renderLibrary();listTop()});
   const items=currentItems(),page=items.slice(0,shown);
   const gt=$("gridtitle");
   renderDupBar();

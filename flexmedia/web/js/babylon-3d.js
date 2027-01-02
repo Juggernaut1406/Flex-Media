@@ -16,7 +16,7 @@ function babStudio(x,y,z){
 async function babStart(){
   const B=BABYLON,cv=document.createElement("canvas");cv.width=cv.height=64;B.Logger.LogLevels=B.Logger.ErrorLogLevel;
   const e=new B.Engine(cv,true,{preserveDrawingBuffer:true,alpha:true,premultipliedAlpha:true,stencil:false,powerPreference:"high-performance",doNotHandleContextLost:true,audioEngine:false},false),g=e._gl;if(!g||e.webGLVersion<2)throw Error("no WebGL 2");
-  e.getCaps().parallelShaderCompile=undefined;const s=new B.Scene(e);s.useRightHandedSystem=true;s.clearColor=new B.Color4(0,0,0,0);s.autoClearDepthAndStencil=true;s.skipFrustumClipping=true;s.skipPointerMovePicking=true;s.ambientColor=new B.Color3(0,0,0);s.detachControl();
+  Bab.par=!!e.getCaps().parallelShaderCompile;const s=new B.Scene(e);s.useRightHandedSystem=true;s.clearColor=new B.Color4(0,0,0,0);s.autoClearDepthAndStencil=true;s.skipFrustumClipping=true;s.skipPointerMovePicking=true;s.ambientColor=new B.Color3(0,0,0);s.detachControl();
   // the room, as light from every side
   const N=128,F=[],dir=[(a,b)=>[1,-b,-a],(a,b)=>[-1,-b,a],(a,b)=>[a,1,b],(a,b)=>[a,-1,-b],(a,b)=>[a,-b,1],(a,b)=>[-a,-b,-1]];for(const d of dir){const f=new Float32Array(N*N*4);for(let j=0;j<N;j++)for(let i=0;i<N;i++){const c=babStudio(...d((i+.5)/N*2-1,(j+.5)/N*2-1)),o=(j*N+i)*4;f[o]=c[0];f[o+1]=c[1];f[o+2]=c[2];f[o+3]=1}F.push(f)}
   const env=new B.RawCubeTexture(s,F,N,5,1,true,false,3);env.gammaSpace=false;env.sphericalPolynomial=B.CubeMapToSphericalPolynomialTools.ConvertCubeMapToSphericalPolynomial({size:N,right:F[0],left:F[1],up:F[2],down:F[3],front:F[4],back:F[5],format:5,type:1,gammaSpace:false});
@@ -99,7 +99,11 @@ const babTri={
     let tb=null;if(stand){tb=Tri.table();if(tb){const m=put(tb,Tri.move(0,fy-.001,0));m.alphaIndex=-1;const P=m.material._flex;P.fl=[0,H-h,w,h];P.mirror=lv==="low"?0:1;P.ground=lv==="low"?m.material._flex.pic&&Bab.none:Bab.mir}}
     for(const t of things){if(t.hide||t.fade===0)continue;for(const p of t.parts){if(p.gen!==Tri.gen||!p.a||!p.a.m)continue;const M=t.nodes&&t.nodes[p.node]?Tri.mul(t.M||Tri.id(),t.nodes[p.node]):t.M||Tri.id(),m=put(p,M,t);if(p.mat.a<2&&(t.fade===undefined||t.fade>=.5))cast.push(m)}}
     Bab.K.getShadowMap().renderList=real?cast:[];Bab.T.getShadowMap().renderList=real?cast:[];Bab.key.shadowEnabled=Bab.top.shadowEnabled=real;const mi=Bab.mir,on=stand&&tb&&lv!=="low",R=s.customRenderTargets;R.length=0;if(on){mi.mirrorPlane=new B.Plane(0,-1,0,fy);mi.renderList=L.filter(m=>m!==tb.a.m);R.push(mi)}
-    babClean();s.render(false,true);return c}};
+    babClean();
+    // a kind of material seen for the first time needs its programs; a tile asks for them ahead and waits (triSoon), anything else waits here
+    // only what is drawn now is asked; every piece, so that all of them start at once
+    if(Bab.par){const ask=()=>{let ok=true;for(const m of L)if(!m.isReady(true))ok=false;if(on&&!mi.isReadyForRendering())ok=false;return ok};let ok=ask();if(Bab.dry)return Bab.dry=ok?2:1,c;for(const t=performance.now();!ok&&performance.now()-t<4000;)ok=ask()}
+    s.render(false,true);return c}};
 // one of our materials as Babylon wants it; made once, and kept in step with what the page changes on it
 function babMat(m,mesh,glow){
   const B=BABYLON,s=Bab.scene;let x=Bab.mats.get(m);const sig=[m.a,m.q,m.T[2]?m.mm:0,m.disc>0,m.disc<0,m.table].join();
@@ -115,3 +119,8 @@ function babWarm(){
   const e=Bab.eng,kinds=[{},{a:3},{a:2},{a:1},{disc:.03},{disc:.95,m:.8},{disc:-1},{q:true}],v=new Float32Array([0,0,0,0,0,1,0,0,1,1,1,.1,0,0,0,0,1,1,0,1,1,1,0,.1,0,0,0,1,0,1,1,1,1]),todo=[];for(const real of [false,true])for(const k of kinds)todo.push([real,k]);
   const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:1500}):f=>setTimeout(f,120);
   const next=()=>{if(Bab.eng!==e||!Tri.gl||!todo.length){Bab.warm=!todo.length;return}const [real,k]=todo.shift(),p={node:"w",mat:triMat({...k}),...Tri.mesh(v,new Uint32Array([0,1,2]))};try{Tri.render(16,16,[{parts:[p]}],{dist:3,real,...(real?{floor:-.1}:{})})}catch(x){}p.a.bab();idle(next)};setTimeout(()=>idle(next),900)}
+// a tile's turn comes when the page stands still; false: it is far off by then
+let triMoved=0;addEventListener("scroll",()=>{triMoved=performance.now()},{passive:true,capture:true});
+async function triCalm(e){for(;;){const left=150-(performance.now()-triMoved);if(left<=0)break;await new Promise(r=>setTimeout(r,left+5))}await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));if(!e.isConnected)return false;const q=e.getBoundingClientRect();return q.bottom>-700&&q.top<innerHeight+700}
+// draw(): what will be drawn; comes back once the graphics card is ready for it, without holding up the page
+async function triSoon(draw){if(!Bab.on||!Bab.par||!Bab.scene)return;for(let i=0;i<120;i++){Bab.dry=1;let ok=false;try{draw();ok=Bab.dry===2}catch(e){ok=true}finally{Bab.dry=0}if(ok)return;await new Promise(r=>setTimeout(r,25))}}

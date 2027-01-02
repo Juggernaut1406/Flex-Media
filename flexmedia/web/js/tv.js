@@ -595,11 +595,11 @@ async function redrawHere(){
   if(["tv","detail","settings","archive"].includes(view)||$("playerOverlay").classList.contains("open"))return;
   const a=document.activeElement;
   if(a&&a.id==="gameSearch")return;
-  const y=window.scrollY,was=view,rows=placeRows().map(r=>r.scrollLeft);
+  const spot=placeSpot(),was=view,t0=performance.now();
   if(view==="home")await renderHome();else renderLibrary();
   if(view!==was)return;
-  placeRows().forEach((r,i)=>{if(rows[i])r.scrollLeft=rows[i]});
-  window.scrollTo({top:y,behavior:"instant"});
+  // moved by hand while it was being drawn: leave it there
+  if(placeHand>t0)placeRows().forEach((r,i)=>{if(spot.rows[i])r.scrollLeft=spot.rows[i]});else placeScroll(spot,true);
 }
 async function refreshLibrary(){
   const j=await (await fetch("/api/library")).json();

@@ -92,37 +92,57 @@ function leavePlace(item){
   if(!placeNow)return;
   // the words in the search box may have changed since the page was opened
   const key=placeNow.state.view==="search"?placeKey(placeNow.state):placeNow.key;
-  PLACES.set(key,{y:window.scrollY,rows:placeRows().map(r=>r.scrollLeft),shown,letter,
-    gameSearch:placeNow.state.view==="games"?gameSearch:"",sort,item:item||null});
+  PLACES.delete(key);PLACES.set(key,placeSpot(item));
   LASTIN[placeNow.state.view]=placeNow.state;
-  placeNow=null;
+  placeNow=null;placeKeep();
 }
-function placeScroll(s){
-  const same=s&&(s.sort===sort||view==="home"||view==="archive");
-  window.scrollTo({top:same?s.y:0,behavior:"instant"});
-  if(s)placeRows().forEach((r,i)=>{if(s.rows[i])r.scrollTo({left:s.rows[i],behavior:"instant"})});
+// Where one is: the tile that was opened, or the first whole one on the screen, and how high it stands. A distance from
+// the top alone goes wrong as soon as something above it changes its height.
+const PLACE_TILE=".card[data-id],.systile[data-system]",placeName=e=>e.dataset.id||e.dataset.system;
+const placeAt=e=>{let y=0;for(let x=e;x;x=x.offsetParent)y+=x.offsetTop;return y};
+function placeSpot(item){
+  const all=[...document.querySelectorAll(".view.on :is(.card[data-id],.systile[data-system])")],on=e=>{const r=e.getBoundingClientRect();return r.width&&r.top>90&&r.top<innerHeight-60};
+  const e=window.scrollY<60?null:(item&&all.find(c=>c.dataset.id===item&&on(c)))||all.find(on),n=e&&placeName(e);
+  return {y:window.scrollY,tile:e?{n,i:all.filter(c=>placeName(c)===n).indexOf(e),top:Math.round(placeAt(e)-window.scrollY),tall:innerHeight}:null,
+    rows:placeRows().map(r=>r.scrollLeft),shown,letter,gameSearch:placeNow&&placeNow.state.view==="games"?gameSearch:"",sort,item:item||null};
+}
+// Kept for the next time the app is opened as well; Home then starts at its top.
+function placeKeep(){
+  try{const here=placeNow&&[placeNow.key,placeSpot()],m=new Map([...PLACES].slice(-60));if(here){m.delete(here[0]);m.set(...here)}
+    localStorage.setItem("tf-places",JSON.stringify({p:[...m].filter(([k])=>!/^(home|search)\|/.test(k)),l:here?{...LASTIN,[placeNow.state.view]:placeNow.state}:LASTIN}))}catch(e){}
+}
+try{const j=JSON.parse(localStorage.getItem("tf-places"))||{};(j.p||[]).forEach(([k,s])=>PLACES.set(k,s));Object.assign(LASTIN,j.l||{});delete LASTIN.home;delete LASTIN.search}catch(e){}
+if("scrollRestoration" in history)history.scrollRestoration="manual";
+addEventListener("pagehide",placeKeep);let placeT=0;addEventListener("scroll",()=>{clearTimeout(placeT);placeT=setTimeout(()=>{if(placeNow)placeKeep()},700)},{passive:true});
+// Puts the page where it was and holds it there while pictures above still come in, until a hand moves it. A wheel
+// that was still rolling when the page changed does not count: it belongs to the page before.
+let placeHand=0,placeHeld=0;
+for(const k of ["wheel","touchstart","pointerdown","keydown"])addEventListener(k,()=>{placeHand=performance.now()},{passive:true,capture:true});
+function placeScroll(s,here){ // here: the same page drawn again, so nothing is rolling on from another one
+  const same=s&&(s.sort===sort||view==="home"||view==="archive"),me=++placeHeld,t0=performance.now(),key=placeNow&&placeNow.key,end=same&&s.y>0?2200:700,late=here?0:350;let e=null,was=null;
+  const tile=()=>e&&e.isConnected?e:e=same&&s.tile?[...document.querySelectorAll(".view.on :is(.card[data-id],.systile[data-system])")].filter(c=>placeName(c)===s.tile.n)[s.tile.i]||null:null;
+  const look=()=>{const c=tile();return [window.scrollY,c&&c.offsetHeight?placeAt(c):-1,document.documentElement.scrollHeight]};
+  const put=n=>{const h=n[1]<0?0:e.offsetHeight,y=h?Math.round(n[1]-(innerHeight<s.tile.tall?Math.min(s.tile.top,Math.max(100,innerHeight-Math.min(h,innerHeight*.5)-40)):s.tile.top)):same?s.y:0;if(Math.abs(window.scrollY-y)>1)window.scrollTo({top:y,behavior:"instant"});was=look()};
+  put(look());if(s)placeRows().forEach((r,i)=>{if(s.rows[i])r.scrollTo({left:s.rows[i],behavior:"instant"})});
+  const hold=()=>{const now=performance.now()-t0;if(me!==placeHeld||now>end||placeHand>t0+late||(placeNow&&placeNow.key)!==key)return;const n=look();
+    // it moved though nothing on it changed: that was the one who sits here
+    if(Math.abs(n[0]-was[0])>1&&n[1]===was[1]&&n[2]===was[2]&&now>late)return;
+    if(n.some((v,i)=>v!==was[i]))put(n);requestAnimationFrame(hold)};requestAnimationFrame(hold);
 }
 function landPlace(){
   const st=placeState(),key=placeKey(st);
   placeTurn++;
-  if(!key){placeNow=null;window.scrollTo({top:0,behavior:"instant"});return null}
+  if(!key){placeNow=null;placeHeld++;window.scrollTo({top:0,behavior:"instant"});return null}
   placeNow={key,state:st};
   let s=PLACES.get(key);
   // picked fresh rather than gone back to: a search or letter is not put back
-  if(s&&(s.letter!==letter||view==="games"&&s.gameSearch!==gameSearch))s=null;
+  if(s&&(s.letter!==letter||view==="games"&&(s.gameSearch||"")!==gameSearch))s=null;
   placeScroll(s);
-  if(s&&s.item){
-    // the tile you opened, wherever it is after a change of window or tile size
-    const all=[...document.querySelectorAll(".view.on .card")].filter(c=>c.dataset.id===s.item);
-    const seen=c=>{const r=c.getBoundingClientRect();return r.width&&r.bottom>90&&r.top<innerHeight-60};
-    const c=all.find(seen)||all[0];
-    if(c){
-      if(!seen(c))c.scrollIntoView({block:"center",behavior:"instant"});
-      c.classList.add("washere");setTimeout(()=>c.classList.remove("washere"),1800);
-    }
-  }
+  if(s&&s.item){const c=[...document.querySelectorAll(".view.on .card")].find(c=>c.dataset.id===s.item);if(c){c.classList.add("washere");setTimeout(()=>c.classList.remove("washere"),1800)}}
   return s;
 }
+// A letter, another order or a filter: the list starts anew, so show where it starts.
+function listTop(){const g=$("gridtitle");if(!g||!g.offsetWidth)return;const y=g.getBoundingClientRect().top+window.scrollY-110;placeHeld++;if(window.scrollY>y)window.scrollTo({top:Math.max(0,y),behavior:"instant"})}
 // Go back to a page exactly as it was left.
 function backTo(p){
   leavePlace();
@@ -210,7 +230,7 @@ function go(next,keepFilter){
   if(next==="home"){
     // drawn once the TV guide has answered; until then the old page is still there
     const s=landPlace(),turn=placeTurn;
-    renderHome().then(()=>{if(turn===placeTurn&&s&&(Math.abs(window.scrollY-s.y)<4||window.scrollY===0))placeScroll(s)});
+    const t0=performance.now();renderHome().then(()=>{if(turn===placeTurn&&s&&placeHand<t0+220)placeScroll(s)});
     return;
   }
   if(next==="settings")renderSettings();
