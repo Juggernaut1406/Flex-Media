@@ -14,7 +14,7 @@ html.vs-on,html.vs-on body{overflow:hidden}
 .vscard small{color:#ffc629;font-weight:700;font-size:14px}.vscard h2{margin:8px 0 6px;font-size:28px;line-height:1.15;letter-spacing:-.015em;text-wrap:balance;color:#fff}.vscard p{margin:0 0 20px;color:rgba(255,255,255,.76);font-size:15px}.vscard div{display:flex;flex-wrap:wrap;gap:10px}.vscard .glassbtn{color:#fff;background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.18)}
 @media(max-width:900px){.vscard{left:50%;top:auto;bottom:90px;width:calc(100% - 40px);transform:translate(-50%,20px)}.vscard.on{transform:translate(-50%,0)}}
 @media(prefers-reduced-motion:reduce){#vstore,.vscard,.vsname{animation:none;transition:none}}
-.vscard .pillbtn svg{width:20px;height:20px}html.vs-on .player-overlay{z-index:120}html.vs-on #toast{z-index:130}
+.vscard .pillbtn svg{width:20px;height:20px}html.vs-on .player-overlay{z-index:120}html.vs-on #toast{z-index:130}html.vs-on #bookreader{z-index:125}
 .vsfree.glassbtn{position:absolute;top:20px;left:20px;z-index:3}#vstore.free :is(.vsfree,.vsnav,.vsx){opacity:0;pointer-events:none}
 .vscross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.55);opacity:0;pointer-events:none;z-index:2}#vstore:is(.free,.pad):not(:has(.vscard.on)) .vscross{opacity:.9}
 .vsring{position:absolute;left:0;top:0;width:120px;height:120px;border-radius:50%;border:9px solid rgba(255,255,255,.85);background:rgba(255,255,255,.14);opacity:0;pointer-events:none;transition:opacity .12s ease;z-index:1}.vsring.on{opacity:.8}#vstore:has(.vscard.on) .vsring{opacity:0}

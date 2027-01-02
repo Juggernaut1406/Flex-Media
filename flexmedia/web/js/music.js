@@ -129,7 +129,7 @@ async function mxPoll(){
       else if(!mxView)$("mxBody").innerHTML=`<div class="mxempty"><b>${say[j.state]||say.error}</b></div><div class="mxwait">${"<i></i>".repeat(6)}</div>`;return}
     dawnUsed=true;dawnNow=j.now||{};mxExSend();
     if(first){mxDo({a:"hello"});if(!dawnPage||dawnPage==="settings")dawnPage="home";if(dawnNow.page!==dawnPage&&dawnPage!=="search")dawnSend("go "+dawnPage)}
-    if(dawnNow.view!==mxSeen.view){const v=await fetch("/api/music/view").then(r=>r.json()).catch(()=>null);if(v&&$("mx")){const moved=!mxView||v.page!==mxView.page||(v.head||{}).id!==(mxView.head||{}).id;mxView=v;mxSeen.view=dawnNow.view;mxDraw();if(moved){window.scrollTo(0,0);$("mxBody").classList.remove("in");void $("mxBody").offsetWidth;$("mxBody").classList.add("in")}
+    if(dawnNow.view!==mxSeen.view){const v=await fetch("/api/music/view").then(r=>r.json()).catch(()=>null);if(v&&$("mx")){const moved=!mxView||v.page!==mxView.page||(v.head||{}).id!==(mxView.head||{}).id;mxView=v;StoreStock.saw(v);mxSeen.view=dawnNow.view;mxDraw();if(moved){window.scrollTo(0,0);$("mxBody").classList.remove("in");void $("mxBody").offsetWidth;$("mxBody").classList.add("in")}
       if(Date.now()-(mxPoll.go||0)>900){dawnPage=v.page;markMusicTab()}}}
     if(dawnNow.queue!==mxSeen.queue){const q=await fetch("/api/music/queue").then(r=>r.json()).catch(()=>null);if(q){mxQueue=q;mxSeen.queue=dawnNow.queue;mxSide()}}
     if(dawnNow.toast&&dawnNow.toast!==mxToast)toast(dawnNow.toast.replace(/^Added 1 songs to queue$/,"Added to the queue"));mxToast=dawnNow.toast||"";mxBar();

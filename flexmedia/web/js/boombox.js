@@ -2,7 +2,7 @@
 let mxIn="",mxBoomBusy=false;
 // item: {key,title,by,im,mk}; the scene draws itself at any moment t, in seconds
 // the big black one plays tapes, the round silver one CDs
-const mxBoomOf=()=>({cd:"own-boombox-cd",vinyl:"own-turntable","8track":"own-weltron"})[mxFmt]||"own-boombox-tapes";
+const mxBoomOf=(f=mxFmt)=>({cd:"own-boombox-cd",vinyl:"own-turntable","8track":"own-weltron"})[f]||"own-boombox-tapes";
 // figures as an LCD shows them: seven strokes each, a little slanted
 const LCD7={0:119,1:36,2:93,3:109,4:46,5:107,6:123,7:37,8:127,9:111,A:63,B:122,C:83,D:124,E:91,F:27,G:115,H:62,I:36,L:82,N:55,O:119,P:31,R:24,S:107,T:90,U:118,"-":8," ":0};
 function lcdText(x,s,l,t,h,w,ink){
@@ -12,7 +12,7 @@ function lcdText(x,s,l,t,h,w,ink){
     const m=LCD7[c]||0,a=l,b=l+w,y=t,z=t+h/2,e=t+h;if(m&1)bar(a,y,b,y);if(m&2)bar(a,y,a,z);if(m&4)bar(b,y,b,z);if(m&8)bar(a,z,b,z);if(m&16)bar(a,z,a,e);if(m&32)bar(b,z,b,e);if(m&64)bar(a,e,b,e);l+=w*1.42}
   x.restore()}
 async function mxBoomScene(host,item,cd){
-  const M=await Tri.load(mxBoomOf());if(!M||!Tri.gl)return null;const F=M.fit,mm=F.k;Tri.table();await Tri.wood;
+  const M=await Tri.load(mxBoomOf(item.fmt));if(!M||!Tri.gl)return null;const F=M.fit,mm=F.k;Tri.table();await Tri.wood;
   const media=cd?await mxDisc(item):await mxCassette(item);
   if(!media||!Tri.gl)return null;
   const cv=document.createElement("canvas");cv.className="go-3d";host.appendChild(cv);const fit=()=>{const d=Math.min(devicePixelRatio||1,1.5);cv.width=Math.round(host.clientWidth*d);cv.height=Math.round(host.clientHeight*d)};fit();
@@ -37,7 +37,7 @@ async function mxBoomScene(host,item,cd){
 }
 // Puts the album in and then runs act(), which starts the music. What plays now is paused meanwhile.
 async function mxPutIn(item,act){
-  const has=await triList();if(mxFmt==="plain"||mxIn===item.key||!has.has(mxBoomOf())||!Tri.start()||document.hidden||matchMedia("(prefers-reduced-motion:reduce)").matches){mxIn=item.key;return act()}
+  const has=await triList();if(!item.store&&(mxFmt==="plain"||mxIn===item.key)||!has.has(mxBoomOf(item.fmt))||!Tri.start()||document.hidden||matchMedia("(prefers-reduced-motion:reduce)").matches){mxIn=item.key;return act()}
   if(mxBoomBusy)return;mxBoomBusy=true;if(dawnNow.playing){dawnNow.pos=mxPos();dawnNow.at=Date.now();dawnNow.playing=false;mxBar();dawnSend("toggle")}
   const el=document.createElement("div"),back=document.activeElement;el.id="goIn";el.className="mxboom";el.tabIndex=-1;el.setAttribute("role","status");el.innerHTML=`<div class="go-room"></div><p class="go-skip">Press anything to skip</p>`;document.body.appendChild(el);el.focus({preventScroll:true});
   let skip=false,done=false,stop=null;const jump=e=>{if(e&&e.type==="keydown"&&(/^(Shift|Control|Alt|Meta|Audio|Media)/.test(e.key)||e.repeat))return;if(e){e.preventDefault();e.stopPropagation()}skip=true;goHush();if(stop)stop()},start=()=>{if(done)return;done=true;mxIn=item.key;act()};
