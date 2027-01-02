@@ -65,6 +65,8 @@ fetch("/api/watchlist").then(r=>r.json()).then(j=>{
   }}).catch(()=>{});
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// the right mouse button: copy and paste where there is text, nothing anywhere else. A phone keeps its own
+if(!/Android|iPhone|iPad/i.test(navigator.userAgent))document.addEventListener("contextmenu",e=>{const t=e.target,f=t.closest&&t.closest('textarea,[contenteditable=""],[contenteditable=true],input:not([type=range],[type=checkbox],[type=radio],[type=button],[type=color],[type=file])'),s=getSelection();if(!f&&!(s&&!s.isCollapsed&&s.containsNode(t,true)))e.preventDefault()});
 function toast(msg){if(typeof uiSound==="function")uiSound("pop");const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",3400)}
 const TF_TOKEN="__TF_TOKEN__";async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-TF-Token":TF_TOKEN},body:JSON.stringify(body||{})});return r.json()}
 function setTheme(name,save=true){

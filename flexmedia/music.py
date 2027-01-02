@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 from . import core
-from .core import APP_DIR, FROZEN, POSTER_DIR, PYTHON312, log
+from .core import APP_DIR, FROZEN, POSTER_DIR, PYTHON312, log, write_whole
 
 # parts that load after this one; flexmedia/__init__.py hands these over
 LATER = {
@@ -71,6 +71,15 @@ try:
     url = sys.argv[2]
     storage = sys.argv[3]
     os.makedirs(storage, exist_ok=True)
+    try:
+        from webview.platforms.edgechromium import EdgeChrome
+
+        def load(self, url, old=EdgeChrome.load_url):
+            self.webview.CoreWebView2.Settings.AreDefaultContextMenusEnabled = True
+            old(self, url)
+        EdgeChrome.load_url = load          # right-click, to paste
+    except Exception:
+        slog("no right-click menu:\n" + traceback.format_exc())
     slog("service view starting: %s -> %s (storage %s)" % (title, url, storage))
     webview.create_window(title, url, width=1180, height=800,
                           min_size=(700, 500), resizable=True,
@@ -393,6 +402,103 @@ def music_sheet(name):
     return (p / ("flex-%s.json" % name)).read_bytes()
 
 
+# ----------------------------------------------------------- kept queues
+QUEUES_PATH = APP_DIR / "music-queues.json"
+_queues_lock = threading.Lock()
+
+
+def music_lists():
+    """The queues kept under a name."""
+    try:
+        got = json.loads(QUEUES_PATH.read_text(encoding="utf-8"))
+        return [q for q in got if isinstance(q, dict) and q.get("id")
+                and isinstance(q.get("songs"), list)]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, TypeError) as exc:
+        # Never written over by an empty one: put aside, so it can be looked at.
+        log("music queues: could not be read (%r)" % exc)
+        try:
+            os.replace(QUEUES_PATH, QUEUES_PATH.with_suffix(".damaged.json"))
+        except OSError:
+            pass
+        return []
+
+
+def _queue_songs(songs):
+    """Only what the player and the page need of each song."""
+    def link(x):
+        x = x if isinstance(x, list) and x else [None]
+        return [str(x[0] or "")[:200],
+                str(x[1])[:200] if len(x) > 1 and x[1] else None]
+    out = []
+    for s in songs if isinstance(songs, list) else []:
+        if not isinstance(s, dict) or not s.get("id") or not s.get("t"):
+            continue
+        d, al = s.get("d"), s.get("al")
+        out.append({"id": str(s["id"])[:200], "t": str(s["t"])[:300],
+                    "a": [link(x) for x in (s.get("a") or [])[:12]],
+                    "al": link(al) if al else None,
+                    "d": int(d) if isinstance(d, (int, float)) else None,
+                    "im": str(s["im"])[:900] if s.get("im") else None,
+                    "e": bool(s.get("e"))})
+    return out[:2000]
+
+
+def _queue_play(songs, kind, at=0):
+    """Hand songs to the player: too many for one line, so through a file."""
+    if not songs:
+        return {"ok": False, "error": "There are no songs in it yet"}
+    folder = Path(os.environ.get("YTM_DATA_DIR") or
+                  Path(os.environ.get("APPDATA", "")) / "DawnFM" / "data")
+    try:
+        write_whole(folder / "flex-load.json", json.dumps(songs))
+    except OSError as exc:
+        log("music queues: could not hand over (%r)" % exc)
+        return {"ok": False, "error": "The music player isn\u2019t ready"}
+    line = {"a": "load", "k": kind if kind in ("next", "end") else "now",
+            "i": max(0, min(len(songs) - 1, int(at or 0)))}
+    if not dawn_send("do " + json.dumps(line)):
+        return {"ok": False, "error": "The music player isn\u2019t ready"}
+    return {"ok": True}
+
+
+def music_lists_do(body):
+    """Make, change, delete or play a kept queue."""
+    act, name = body.get("do"), " ".join(str(body.get("name") or "").split())[:60]
+    songs = _queue_songs(body.get("songs"))
+    if act == "once":
+        return _queue_play(songs, body.get("k"))
+    with _queues_lock:
+        lists = music_lists()
+        one = next((q for q in lists if q["id"] == body.get("id")), None)
+        if act == "save" and name:
+            lists.insert(0, {"id": "%x" % time.time_ns(), "name": name,
+                             "songs": songs})
+        elif not one:
+            return {"ok": False, "lists": lists,
+                    "error": "That queue isn\u2019t there any more"}
+        elif act == "play":
+            return dict(_queue_play(one["songs"], body.get("k"),
+                                    body.get("i")), lists=lists)
+        elif act == "add":
+            one["songs"] = (one["songs"] + songs)[:2000]
+        elif act == "songs" and isinstance(body.get("songs"), list):
+            one["songs"] = songs
+        elif act == "name" and name:
+            one["name"] = name
+        elif act == "delete":
+            lists.remove(one)
+        else:
+            return {"ok": False, "lists": lists}
+        try:
+            write_whole(QUEUES_PATH, json.dumps(lists, ensure_ascii=False))
+        except OSError as exc:
+            log("music queues: not saved (%r)" % exc)
+            return {"ok": False, "lists": music_lists()}
+        return {"ok": True, "lists": lists}
+
+
 def boot_sounds():
     """Consoles whose own start-up sound is here."""
     try:
@@ -593,6 +699,13 @@ def dawn_state():
 def open_desktop_app(exe):
     try:
         if exe == FLEX_MUSIC:
+            new = exe.with_name("dawnfm-new.exe")
+            if new.is_file():        # it came while the old one was playing
+                try:
+                    os.replace(new, exe)
+                    log("music player: the new one is in place")
+                except OSError as exc:
+                    log("music player: still the old one (%r)" % exc)
             subprocess.Popen([str(exe), "--flex"], cwd=str(exe.parent))
             return True
         os.startfile(str(exe), cwd=str(exe.parent))

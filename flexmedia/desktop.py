@@ -304,6 +304,25 @@ def window_geometry():
             "width": min(1280, vw - 160), "height": min(900, vh - 140)}
 
 
+def allow_right_click():
+    """The window's own right-click menu (cut, copy, paste). pywebview has it
+    off; the page says where it may open (see start.js)."""
+    try:
+        from webview.platforms.edgechromium import EdgeChrome
+        old = EdgeChrome.load_url
+
+        def load(self, url):
+            try:
+                self.webview.CoreWebView2.Settings \
+                    .AreDefaultContextMenusEnabled = True
+            except Exception as exc:
+                log("right-click menu failed: %r" % exc)
+            old(self, url)
+        EdgeChrome.load_url = load
+    except Exception as exc:
+        log("right-click menu failed: %r" % exc)
+
+
 def run_desktop_window(webview, url):
     """Open the native window and block until the user closes it."""
     if os.name == "nt":
@@ -349,6 +368,7 @@ def run_desktop_window(webview, url):
         log("window events failed: %r" % exc)
     storage = APP_DIR / "webview-data"
     storage.mkdir(parents=True, exist_ok=True)
+    allow_right_click()
     try:
         webview.start(gui="edgechromium", private_mode=False,
                       storage_path=str(storage), icon=str(ICON_PATH))

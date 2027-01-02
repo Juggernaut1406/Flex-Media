@@ -93,7 +93,7 @@ function dawnDress(force){
   if(force||t!==dawnTheme){dawnTheme=t;dawnSend(t)}
 }
 function musicTabsHTML(){
-  return `<div class="mtabs" role="group" aria-label="Music">${MUSIC_TABS.map(([k,l])=>`<button data-mgo="${k}">${l}</button>`).join("")}<button data-mtab="files" class="${musicTab==="files"?"on":""}">My files</button>${musicTab==="dawn"?`${mxFmtHTML()}`:""}</div>`;
+  return `<div class="mtabs" role="group" aria-label="Music">${MUSIC_TABS.map(([k,l])=>`<button data-mgo="${k}">${l}</button>`).join("")}<button data-mtab="files" class="${musicTab==="files"?"on":""}">My files</button>${musicTab==="dawn"?mxExHTML()+mxFmtHTML():""}</div>`;
 }
 function markMusicTab(){document.querySelectorAll("[data-mgo]").forEach(b=>{const on=musicTab==="dawn"&&b.dataset.mgo===dawnPage;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)})}
 function wireMusicTabs(sec){

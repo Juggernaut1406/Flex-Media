@@ -30,7 +30,8 @@ from .musiccovers import cover_file, real_cover
 from .music import (
     FLEX_MUSIC, _dawn, _dawn_api, _dawn_find, boot_sounds, dawn_again,
     dawn_dock, dawn_get, dawn_hide, dawn_send, dawn_settings, dawn_state,
-    desktop_app, model_dirs, music_art, music_engine, music_quit, music_sheet,
+    desktop_app, model_dirs, music_art, music_engine, music_lists,
+    music_lists_do, music_quit, music_sheet,
     open_desktop_app, open_service_view,
 )
 from .controllers import (
@@ -891,6 +892,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(music_sheet(path[11:]), "application/json")
             except OSError:
                 self.send_json({}, 404)
+        elif path == "/api/music/lists":
+            self.send_json({"ok": True, "lists": music_lists()})
         elif path == "/api/models":
             # 3D consoles that are here, or that came with the program
             have = sorted({f.stem for d in model_dirs() if d.is_dir()
@@ -1305,7 +1308,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/emulators/use", "/api/emulators/stop",
                 "/api/emusettings/set", "/api/emusettings/buttons", "/api/emusettings/restore",
                 "/api/podcasts/subscribe", "/api/podcasts/unsubscribe",
-                "/api/dawn", "/api/service/open", "/api/pick-folder", "/api/pick-file"):
+                "/api/dawn", "/api/music/lists", "/api/service/open", "/api/pick-folder", "/api/pick-file"):
             self.send_json({"ok": False,
                             "error": "That action only works on the PC"}, 403)
             return
@@ -1650,6 +1653,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 log("free comics: %r" % exc)
                 self.send_json({"ok": False})
+        elif path == "/api/music/lists":
+            self.send_json(music_lists_do(body))
         elif path == "/api/dawn":
             act = body.get("do")
             try:
