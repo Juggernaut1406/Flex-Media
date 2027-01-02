@@ -208,6 +208,9 @@ Flex Media is built with, and grateful to, these projects and services:
 - **[pywebview](https://pywebview.flowrl.com/)** (BSD-3-Clause License) —
   the desktop window, running on the **Microsoft Edge WebView2 Runtime**
   (© Microsoft Corporation).
+- **[Babylon.js](https://www.babylonjs.com/)** (Apache License 2.0) —
+  draws everything in 3D: the video store, the consoles, the arcade and the
+  music players
 - **[Phosphor Icons](https://phosphoricons.com/)** (MIT License) — the
   sidebar icon set.
 - **Menu icon packs** - [Lucide](https://lucide.dev/) (ISC License),

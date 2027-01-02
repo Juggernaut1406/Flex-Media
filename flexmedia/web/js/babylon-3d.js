@@ -1,8 +1,10 @@
 // ---- the 3D engine: Babylon.js draws what the page's own small engine drew before, through the same few functions
 // It is fetched the first time something in 3D is wanted. Where it cannot start, the old one goes on.
 const Bab={on:localStorage.getItem("tf-3d")!=="classic",ready:null,old:null,eng:null,scene:null,frame:0,rt:new WeakMap(),mats:new WeakMap(),
-  // how much the computer is asked to do; "auto" follows how fast it draws
-  level(){const q=localStorage.getItem("tf-3dq")||"auto";return q==="auto"?((Tri.q||1)>.8?"high":"medium"):q}};
+  // how much the computer is asked to do; "auto" starts high and steps down for good when drawing takes too long
+  level(){const q=localStorage.getItem("tf-3dq")||"auto";return q==="auto"?localStorage.getItem("tf-3dauto")||"high":q},
+  slower(){if((localStorage.getItem("tf-3dq")||"auto")!=="auto")return false;const n={high:"medium",medium:"low"}[Bab.level()];if(!n)return false;localStorage.setItem("tf-3dauto",n);Tri.q=1;Tri.slow=0;return true},
+  choose(q){localStorage.setItem("tf-3dq",q);localStorage.removeItem("tf-3dauto");Tri.q=1;Tri.slow=0;dispatchEvent(new Event("tri-lost"))}};
 const babScript=()=>window.BABYLON?Promise.resolve():new Promise((r,x)=>{const s=document.createElement("script");s.src="/lib/babylon.js";s.onload=r;s.onerror=()=>x(Error("no engine"));document.head.appendChild(s)});
 function babReady(){if(!Bab.on)return Promise.resolve(false);return Bab.ready||(Bab.ready=babScript().then(babStart).catch(e=>{console.warn("the new 3D did not start",e);Bab.on=false;if(Bab.old)Object.assign(Tri,Bab.old);Tri.gl=null;return false}))}
 // the room the things are photographed in: two soft boxes, a strip behind, a dark floor
@@ -28,12 +30,12 @@ async function babStart(){
   for(const [l,d] of [[key,[-.55,.95,.6]],[top,[.02,1,.03]]]){const n=Math.hypot(...d);l.position=new B.Vector3(...d.map(v=>v/n*4.5));l.orthoLeft=l.orthoBottom=-2.7;l.orthoRight=l.orthoTop=2.7}
   // what comes back from the walls and from the one who looks: nothing is ever quite black
   const fill=new B.HemisphericLight("fill",new B.Vector3(0,.55,.83).normalize(),s);fill.intensity=.52;fill.diffuse=new B.Color3(.95,.97,1);fill.groundColor=new B.Color3(.52,.47,.45);fill.specular=B.Color3.Black();
-  const shade=(l,S,w)=>{const G=new B.ShadowGenerator(S,l);G.useContactHardeningShadow=true;G.contactHardeningLightSizeUVRatio=w;G.filteringQuality=B.ShadowGenerator.QUALITY_MEDIUM;G.bias=.0011;G.normalBias=.006;G.darkness=0;G.transparencyShadow=false;G.getShadowMap().refreshRate=1;return G},K=shade(key,2048,.045),T=shade(top,1024,.16);T.filteringQuality=B.ShadowGenerator.QUALITY_LOW;
+  const shade=(l,S)=>{const G=new B.ShadowGenerator(S,l);G.usePercentageCloserFiltering=true;G.filteringQuality=B.ShadowGenerator.QUALITY_HIGH;G.bias=.0011;G.normalBias=.006;G.darkness=0;G.transparencyShadow=false;G.getShadowMap().refreshRate=1;return G},K=shade(key,1024),T=shade(top,256);
   const mir=new B.MirrorTexture("m",1024,s,true);mir.mirrorPlane=new B.Plane(0,-1,0,0);mir.adaptiveBlurKernel=7;mir.clearColor=new B.Color4(0,0,0,0);
-  const none=new B.RawTexture(new Uint8Array(4),1,1,5,s,false,false,1);Object.assign(Bab,{none,eng:e,scene:s,cam,key,top,side,K,T,mir,cv,list:[]});s.getActiveMeshCandidates=()=>({data:Bab.list,length:Bab.list.length});
+  const dot=(...c)=>{const x=new B.RawTexture(new Uint8Array(c),1,1,5,s,false,false,1);x.wrapU=x.wrapV=1;return x},none=dot(0,0,0,0);Object.assign(Bab,{none,white:dot(255,255,255,255),flat:dot(128,128,255,255),eng:e,scene:s,cam,key,top,side,K,T,mir,cv,list:[]});s.getActiveMeshCandidates=()=>({data:Bab.list,length:Bab.list.length});
   // what the page deletes by hand: our meshes, not only the card's own things
   const dv=g.deleteVertexArray.bind(g),db=g.deleteBuffer.bind(g);g.deleteVertexArray=a=>a&&a.bab?a.bab():dv(a);g.deleteBuffer=b=>b&&b._ours?0:db(b);
-  babPlugins(B);Bab.old=Bab.old||{start:Tri.start,texture:Tri.texture,mesh:Tri.mesh,render:Tri.render,table:Tri.table};Object.assign(Tri,babTri);Tri.gl=g;Tri.bad=false;Tri.aniso=g.getExtension("EXT_texture_filter_anisotropic");Tri.models={};Tri.tb=undefined;Tri.wood=null;
+  babPlugins(B);Bab.old=Bab.old||{start:Tri.start,texture:Tri.texture,mesh:Tri.mesh,render:Tri.render,table:Tri.table};Object.assign(Tri,babTri);Tri.gl=g;Tri.bad=false;Tri.aniso=g.getExtension("EXT_texture_filter_anisotropic");Tri.models={};Tri.tb=undefined;Tri.wood=null;babWarm();
   cv.addEventListener("webglcontextlost",x=>{x.preventDefault();if(Bab.eng!==e)return;Tri.gl=null;Tri.gen++;Tri.models={};Tri.tex.clear();Tri.tb=undefined;Tri.wood=null;vKitP=null;vMade={};nSleeve=null;cabMade.base=null;Bab.ready=null;Bab.rt=new WeakMap();Bab.mats=new WeakMap();try{e.dispose()}catch(y){}console.warn("3D started over");babReady().then(()=>dispatchEvent(new Event("tri-lost")))});
   return true}
 // what Babylon's materials do not know: the groove of a record, the rainbow of a disc, painted corners, the polished table
@@ -104,7 +106,12 @@ function babMat(m,mesh,glow){
   if(!x||x.sig!==sig){if(x)x.p.dispose();const p=new B.PBRMaterial("m",s);s.materials.pop();x={p,sig,t:[],w:[]};Bab.mats.set(m,x);p.backFaceCulling=false;p.twoSidedLighting=false;p.depthFunction=513;p.enableSpecularAntiAliasing=true;p.maxSimultaneousLights=4;p.forceIrradianceInFragment=true;p.environmentIntensity=m.table?.24:1;p._flex=new Bab.Plug(p,{groove:m.disc<0,rain:m.disc>0,quick:!!m.q,table:!!m.table,gloss:!!m.T[2]&&m.mm===1,disc:m.disc||0});
     p.transparencyMode=m.a===1?1:m.a>=2||m.table?2:0;if(m.a===3){p.useRadianceOverAlpha=false;p.useSpecularOverAlpha=false}p.metallic=m.m;if(m.T[2]&&m.mm===3){p.metallic=null;p.roughness=null;p.useMicroSurfaceFromReflectivityMapAlpha=true}}
   const p=x.p,wrap=(i,lin)=>{const t=m.T[i]||null,key=t;if(x.t[i]!==key){x.t[i]=key;if(x.w[i]){x.w[i]._texture=null;x.w[i]=null}if(t){let it=Bab.rt.get(t);if(!it){it=Bab.eng.wrapWebGLTexture(t,true,3,t._w||4,t._h||4);it.isReady=true;Bab.rt.set(t,it)}const w=new B.Texture(null,s);s.textures.pop();w._texture=it;w.gammaSpace=!lin;w.uScale=m.st[0];w.vScale=m.st[1];w.uOffset=m.st[2];w.vOffset=m.st[3];w.wrapU=w.wrapV=1;w.hasAlpha=m.a>=1;w.isBlocking=false;x.w[i]=w}}return x.w[i]||null};
-  const f=p._flex,a=wrap(0),L=v=>Math.pow(Math.max(0,v),2.2);if(m.q||m.table){f.pic=a;p.albedoTexture=null}else{if(p.albedoTexture!==a){p.albedoTexture=a;p.useAlphaFromAlbedoTexture=!!a&&m.a>=1}}
+  const f=p._flex,a=wrap(0),L=v=>Math.pow(Math.max(0,v),2.2);if(m.q||m.table){f.pic=a||Bab.white;p.albedoTexture=null}else{const b=a||Bab.white;if(p.albedoTexture!==b){p.albedoTexture=b;p.useAlphaFromAlbedoTexture=m.a>=1;if(m.a>=1&&!a)Bab.white.hasAlpha=true}}
   if(m.q){mesh.useVertexColors=true;p.albedoColor.set(1,1,1)}else p.albedoColor.set(Math.max(.004,L(m.c[0])),Math.max(.004,L(m.c[1])),Math.max(.004,L(m.c[2])));p.alpha=m.a>=2?m.c[3]:1;if(m.a===1)p.alphaCutOff=m.cut||.5;
-  const n=wrap(1,true);if(p.bumpTexture!==n)p.bumpTexture=n;const g=wrap(2,m.mm===1);if(m.mm===1){f.mg=g;f.smooth=m.s}else if(m.mm===3&&p.reflectivityTexture!==g)p.reflectivityTexture=g;if(m.mm===3&&g)p.microSurface=Math.min(.94,m.s);else{p.metallic=m.m;p.roughness=Math.min(1,Math.max(.07,1-m.s))}
-  const em=wrap(3);if(p.emissiveTexture!==em)p.emissiveTexture=em;if(em){p.roughness=Math.max(.34,p.roughness||0);p.environmentIntensity=.45;p.directIntensity=.35}{const k=.62*glow;p.emissiveColor.set(m.e[0]*k,m.e[1]*k,m.e[2]*k)};f.disc=m.disc||0;return p}
+  const n=wrap(1,true)||(m.q||m.table?null:Bab.flat);if(p.bumpTexture!==n)p.bumpTexture=n;const g=wrap(2,m.mm===1);if(m.mm===1){f.mg=g||Bab.white;f.smooth=m.s}else if(m.mm===3&&p.reflectivityTexture!==g)p.reflectivityTexture=g;if(m.mm===3&&g)p.microSurface=Math.min(.94,m.s);else{p.metallic=m.m;p.roughness=Math.min(1,Math.max(.07,1-m.s))}
+  const em0=wrap(3),em=em0||Bab.white;if(p.emissiveTexture!==em)p.emissiveTexture=em;if(em0){p.roughness=Math.max(.34,p.roughness||0);p.environmentIntensity=.45;p.directIntensity=.35}{const k=.62*glow;p.emissiveColor.set(m.e[0]*k,m.e[1]*k,m.e[2]*k)};f.disc=m.disc||0;return p}
+// the graphics card gets to know each kind of material while nothing else is going on, one at a time
+function babWarm(){
+  const e=Bab.eng,kinds=[{},{a:3},{a:2},{a:1},{disc:.03},{disc:.95,m:.8},{disc:-1},{q:true}],v=new Float32Array([0,0,0,0,0,1,0,0,1,1,1,.1,0,0,0,0,1,1,0,1,1,1,0,.1,0,0,0,1,0,1,1,1,1]),todo=[];for(const real of [false,true])for(const k of kinds)todo.push([real,k]);
+  const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:1500}):f=>setTimeout(f,120);
+  const next=()=>{if(Bab.eng!==e||!Tri.gl||!todo.length){Bab.warm=!todo.length;return}const [real,k]=todo.shift(),p={node:"w",mat:triMat({...k}),...Tri.mesh(v,new Uint32Array([0,1,2]))};try{Tri.render(16,16,[{parts:[p]}],{dist:3,real,...(real?{floor:-.1}:{})})}catch(x){}p.a.bab();idle(next)};setTimeout(()=>idle(next),900)}

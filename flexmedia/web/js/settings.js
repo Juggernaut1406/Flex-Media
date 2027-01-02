@@ -115,7 +115,8 @@ async function renderSettings(){
       <div class="twocol">${[["movies","Movies"],["shows","TV Shows"],["games","Games"],["music","Music"],["music_videos","Music Videos"],["audiobooks","Audiobooks"],["podcasts","Podcasts"],["books","Books"],["gallery","Gallery"],["verticals","Verticals"]].map(([k,label])=>
         `<div class="toggle"><span>${label}</span><button class="autotoggle ${(cfg.auto_scan||{})[k]!==false?"on":""}" data-autoscan="${k}" aria-label="Auto-scan ${label}"><i></i></button></div>`).join("")}</div>
     </div>
-    </div><div class="setpanel" data-panel="appearance"><div class="setcard"><h2>Appearance</h2>
+    </div><div class="setpanel" data-panel="appearance"><div class="setcard" id="gfxCard"><h2>3D graphics</h2><p>For the video store, the consoles, the arcade and the music players. If it stutters on this PC, pick a lower one.</p>
+      <div class="ei-ch gfx" role="radiogroup" aria-label="3D graphics">${[["auto","Auto","Starts high and steps down by itself if this PC can\u2019t keep up"],["high","High","Everything: soft shadows, reflections, glow"],["medium","Medium","Lighter shadows and reflections"],["low","Low","For older PCs. No shadows or reflections"]].map(([k,n,s])=>`<button type="button" role="radio" data-gfx="${k}" aria-checked="${(localStorage.getItem("tf-3dq")||"auto")===k}" class="${(localStorage.getItem("tf-3dq")||"auto")===k?"on":""}"><b>${n}</b><small>${s}</small></button>`).join("")}</div></div><div class="setcard"><h2>Appearance</h2>
       <p>Graphite gray/black is the default. Your theme is saved and stays after restart.</p>
       <div id="themes"><div class="themes">${THEME_LIST.filter(t=>!CONSOLE_LOOK[t[0]]).map(t=>
         `<button data-theme="${t[0]}"><span class="dot" style="background:${t[2]}"></span>${t[1]}</button>`).join("")}</div>
@@ -305,6 +306,7 @@ async function renderSettings(){
     };
   });
   $("addEmulator").onclick=()=>emuAdd(mapping);
+  document.querySelectorAll("[data-gfx]").forEach(b=>b.onclick=()=>{Bab.choose(b.dataset.gfx);document.querySelectorAll("[data-gfx]").forEach(x=>{const on=x===b;x.classList.toggle("on",on);x.setAttribute("aria-checked",on)});toast("3D graphics: "+b.firstElementChild.textContent)});
   $("saveEmulators").onclick=async()=>{
     const emulators={};
     document.querySelectorAll(".emurow").forEach(row=>{
